@@ -239,7 +239,7 @@ export const TOPICS: Topic[] = [
         ["No images", "The archive has no preview image, and none was found beside it in its folder"],
         ["Nested archive", "The archive contains another archive"],
         ["No printable files", "No printable model file inside"],
-        ["File name does not match the pattern", "Off by default. The archive's name is not the one its folder's [path pattern](path-patterns) gives for the model's data; the Files tab shows the name expected. Letter case, characters that file names cannot have, and the `_1` Sort files adds to a taken name do not count. Patterns whose last part has no field, or has a `*`, are not checked"],
+        ["File name does not match the pattern", "Off by default. The archive's name is not the one its folder's [path pattern](path-patterns) gives for the model's data; the Files tab shows the name expected. Letter case, characters that file names cannot have, the `_1` Sort files adds to a taken name and the `.part1` of a multi-part archive do not count. Patterns whose last part has no field, or has a `*`, are not checked. [Rename to match pattern…](archives) renames the files"],
         ["File name pattern needs: …", "Off by default, with the one above. The name cannot be built: the model has no value in these fields"],
         ["Low compression", "Off by default. The archive's size is at least the threshold (default 0.95) times the size of its files unpacked; set when crawling and by Rescan, and listed under Warnings in the filters"],
       ] } },
@@ -320,7 +320,7 @@ export const TOPICS: Topic[] = [
     id: "archives",
     group: "Browsing and editing",
     title: "Working with archive files",
-    summary: "Rescan, regenerate thumbnails, sort files into folders, delete files.",
+    summary: "Rescan, regenerate thumbnails, sort files into folders, rename and delete files.",
     blocks: [
       { p: "Select models, then open **Actions** above the table (or right-click them); the *Archive files* part runs as [jobs](jobs)." },
       { list: [
@@ -328,9 +328,10 @@ export const TOPICS: Topic[] = [
         "Right-click a folder in the filter pane's **Path** section to **crawl** it (new and changed archives) or **rescan** it (every archive read again) as a part of its library: it uses the folder's [path pattern](path-patterns) (the library's, unless it has its own), and is not added to *Libraries* as a folder of its own. **Set pattern…** gives it a pattern of its own.",
         "**Generate thumbnails** replaces the models' images with new ones from their archives, up to *Thumbnails per archive*.",
         "**Sort files…** moves the archives into a folder tree built from a [pattern](path-patterns) under a target folder (*Browse…* can make a new folder there with **New folder**). When every archive of a folder goes to one folder, the folder's other files (pictures, links, `info.json`) go with them (*FILE* in the preview); subfolders stay, and a folder left empty is removed. The **?** beside the pattern lists the tokens (click one to add it), and **Saved** keeps patterns with your account to pick again later. **Missing fields** chooses what a field without a value becomes: *unknown*, nothing, or a text of yours. Left empty, a folder level is left out and an empty file name keeps the archive's name; separators you typed in the pattern stay (`{date} - {title}` gives `- Dragon`). A folder the archives go to that has a [path pattern](path-patterns) of its own names its files by that pattern's last part, whatever you typed (the preview says so); the other folders keep the pattern you typed, so later crawls and the file name check use it. Only its file name part is kept when crawls would read other values from the folders (`{creator:1}`, a *Missing fields* text). Choosing a target folder starts from the pattern used there. The dialog opens on the target folder, pattern and *Missing fields* of your last preview in this browser. **Preview** shows every move first (*COLLISION*: a file of that name exists, or another move goes there, and a numbered name is used; *MISS*: the archive is not on disk). **Move** moves all or none: if one move fails, the others are put back. Drag the dialog's bottom-right corner to make it larger. Needs *Allow file sorting* in the settings.",
+        "**Rename to match pattern…** gives the archives the names their folders' [path patterns](path-patterns) build from the models' data (the folder's own pattern, else the library folder's), each archive staying in its folder: the fix for the warning *File name does not match the pattern*. The preview lists the new names, and why an archive cannot be renamed: its model lacks a field the name needs, its folder has no pattern that names files, or it is one part of a multi-part archive (`.part1.rar`). Names that fit already are left alone, and a number is added to a name that is taken. All files are renamed, or none. Needs *Allow Sort files* in the settings.",
         "**Delete files…** deletes the archive files and their records. With a trash folder set, files go there with a small `.json` note for recovery. Needs *Allow file delete* in the settings.",
       ] },
-      { warn: "Sort files and Delete files change your disk. Preview first, and keep backups of archives you cannot download again." },
+      { warn: "Sort files, Rename to match pattern and Delete files change your disk. Preview first, and keep backups of archives you cannot download again." },
     ],
   },
 
@@ -529,7 +530,7 @@ export const TOPICS: Topic[] = [
       { table: { head: ["Section", "Settings"], rows: [
         ["Crawler", "Thumbnails per archive, thumbnail size, the size of model viewer captures (the thumbnail size unless set), parallel workers, detect changed archives by size only, check monitored folders every N minutes, crawl subfolders, AI image embeddings, compute embeddings during crawls (the list of STL files is always stored)"],
         ["Warnings", "Which warnings crawls raise, the low-compression threshold, presupport file-name patterns"],
-        ["Archive files", "Allow Sort files, allow Delete files, the trash folder"],
+        ["Archive files", "Allow Sort files and Rename to match pattern, allow Delete files, the trash folder"],
         ["AI tagger", "Temperature"],
       ] } },
       { p: "Library settings live in the data directory (`settings.json`) and apply to everyone." },

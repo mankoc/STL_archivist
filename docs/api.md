@@ -18,13 +18,13 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
   or `GET /api/jobs/{id}`.
 - Writes that change the library are announced on `/api/events` as `library_changed`.
 
-## Endpoints (109)
+## Endpoints (110)
 
 - [Sign-in and sessions](#sign-in-and-sessions) (5)
 - [Users and preferences](#users-and-preferences) (7)
 - [System](#system) (1)
 - [Browsing the library](#browsing-the-library) (12)
-- [Editing models](#editing-models) (13)
+- [Editing models](#editing-models) (14)
 - [Lookups (sculptors, collections, tags…)](#lookups-sculptors-collections-tags) (13)
 - [Thumbnails and images](#thumbnails-and-images) (3)
 - [Files and folders](#files-and-folders) (3)
@@ -103,6 +103,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 | `POST /api/models/{id}/images` | Add images to a model (multipart form, one file per part). Each becomes a thumbnail (resized to the library's thumbnail size, or its view capture size with `view`); the original is not kept. | path `id`: integer<br>query `view`?: boolean<br>body: `multipart/form-data` | 200 [AddedImages](#addedimages) | 404, 413 |
 | `PUT /api/models/{id}/images/order` | Reorder a model's images (and so choose its cover, the first). | path `id`: integer<br>body: [ImageOrder](#imageorder) | 204 | 403, 404 |
 | `POST /api/sort/preview` | Where the archives would go (nothing is moved). A destination folder with a path pattern of its own names its files; the others keep the pattern given once the archives are there. | body: [SortRequest](#sortrequest) | 200 [SortRow](#sortrow)[] | 403 |
+| `POST /api/sort/rename-preview` | The names the archives would get from the path patterns of their folders, each staying in its folder (nothing is renamed). Rows that are not renamed say why in `to`. | body: [RenameRequest](#renamerequest) | 200 [SortRow](#sortrow)[] | 403 |
 
 ### Lookups (sculptors, collections, tags…)
 
@@ -890,6 +891,7 @@ One of:
 - `kind: "rescan"` — `ids`: Re-read the models' archives: metadata, presupports, warnings, scales, hash (Rescan).
 - `kind: "generate_thumbnails"` — `ids`, `max_thumbnails`: Replace the models' images with ones from their archives, at most `max_thumbnails` each (default: the library setting).
 - `kind: "sort_files"` — `ids`, `missing`, `pattern`, `target_dir`: Move the models' archives into a folder tree under `target_dir` built from `pattern` (Sort Files), fields without a value becoming `missing` (default `_unknown`; `""` leaves them empty). Needs *file sorting* in the settings.
+- `kind: "rename_files"` — `ids`: Rename the models' archives, each in its folder, to the name the folder's path pattern gives (`POST /api/sort/rename-preview` shows them). Needs *file sorting* in the settings.
 - `kind: "relocate_library"` — `apply`, `fix_case`, `id`, `root`: Move a library's folder to a new root: check every archive there and, with `apply`, set the root (and those of the folders inside it). With `fix_case`, paths found only with another letter case take the spelling on disk. Nothing is re-read.
 - `kind: "delete_files"` — `ids`: Move the models' archive files to the trash folder (or delete them, without one) and remove the records. Needs *allow file delete*.
 - `kind: "ai_suggest"` — `collections`, `id`, `ignore_meta`, `max_tags`: Ask the AI tagger for one model's tags and metadata; nothing is saved (save the reviewed result with `/api/ai/commit/{id}`).
@@ -1351,6 +1353,12 @@ A remote as the API shows it (without its token).
 |---|---|---|
 | `name` | string |  |
 
+### RenameRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `ids` | integer[] |  |
+
 ### Role
 
 What a user may do. Ordered: each role includes the ones before it.
@@ -1547,8 +1555,8 @@ The settings, with their effective values (defaults filled in).
 |---|---|---|
 | `from` | string |  |
 | `id` | integer |  |
-| `pattern` (optional) | string \| null | The destination folder's own path pattern, when it names the file instead of the one given. |
-| `status` | string | `OK`, `COLLISION` (a free name is used), `MISS`, `SKIP`, `ERROR`, or `FILE`: another file of a folder whose archives all go to one folder, moved with them. |
+| `pattern` (optional) | string \| null | The destination folder's own path pattern, when it names the file instead of the one given; in a rename preview the pattern the name comes from. |
+| `status` | string | `OK`, `COLLISION` (a free name is used), `MISS`, `SKIP`, `ERROR`, or `FILE`: another file of a folder whose archives all go to one folder, moved with them. A rename preview also has `SAME`: the name fits already. |
 | `to` | string |  |
 
 ### StlFile

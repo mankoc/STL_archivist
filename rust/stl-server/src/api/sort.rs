@@ -1,5 +1,6 @@
 //! Sort files: preview where a pattern would move the selected archives (the
-//! move itself is the `sort_files` job).
+//! move itself is the `sort_files` job), or the names their folders' patterns would give
+//! them (the `rename_files` job).
 
 use std::path::PathBuf;
 
@@ -8,7 +9,7 @@ use axum::extract::State;
 use serde::{Deserialize, Serialize};
 use stl_core::sort_files;
 use stl_core::storage::model_files;
-use stl_core::storage::names::OwnPatterns;
+use stl_core::storage::names::{self, OwnPatterns};
 use utoipa::ToSchema;
 
 use crate::accounts::Role;
@@ -33,13 +34,26 @@ pub struct SortRequest {
 pub struct SortRow {
     pub id: i64,
     /// `OK`, `COLLISION` (a free name is used), `MISS`, `SKIP`, `ERROR`, or `FILE`:
-    /// another file of a folder whose archives all go to one folder, moved with them.
+    /// another file of a folder whose archives all go to one folder, moved with them. A
+    /// rename preview also has `SAME`: the name fits already.
     pub status: String,
     pub from: String,
     pub to: String,
     /// The destination folder's own path pattern, when it names the file instead of the one
-    /// given.
+    /// given; in a rename preview the pattern the name comes from.
     pub pattern: Option<String>,
+}
+
+impl From<sort_files::PlanRow> for SortRow {
+    fn from(r: sort_files::PlanRow) -> SortRow {
+        SortRow { id: r.id, status: r.status.into(), from: r.from, to: r.to, pattern: r.pattern }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RenameRequest {
+    pub ids: Vec<i64>,
 }
 
 /// Where the archives would go (nothing is moved). A destination folder with a path pattern
@@ -59,5 +73,20 @@ pub async fn preview(State(lib): State<AppState>, me: CurrentUser, Json(req): Js
             Ok::<_, ApiError>(sort_files::preview(&sources, &req.ids, &PathBuf::from(&req.target_dir), &req.pattern, missing, &|dir| own.of(&dir.to_string_lossy()).map(str::to_string)))
         })
         .await?;
-    Ok(Json(rows.into_iter().map(|r| SortRow { id: r.id, status: r.status.into(), from: r.from, to: r.to, pattern: r.pattern }).collect()))
+    Ok(Json(rows.into_iter().map(SortRow::from).collect()))
+}
+
+/// The names the archives would get from the path patterns of their folders, each staying
+/// in its folder (nothing is renamed). Rows that are not renamed say why in `to`.
+#[utoipa::path(post, path = "/api/sort/rename-preview", tag = "editing", request_body = RenameRequest,
+    responses((status = 200, body = Vec<SortRow>), (status = 403, body = crate::error::ErrorBody)))]
+pub async fn rename_preview(State(lib): State<AppState>, me: CurrentUser, Json(req): Json<RenameRequest>) -> Result<Json<Vec<SortRow>>, ApiError> {
+    me.require(Role::Editor)?;
+    let rows = lib
+        .run(move |lib| {
+            let (sources, patterns) = lib.db.with(|c| Ok::<_, rusqlite::Error>((model_files::sort_sources(c, &req.ids)?, names::patterns_of(c, &req.ids)?)))?;
+            Ok::<_, ApiError>(sort_files::renames(&sources, &req.ids, &patterns))
+        })
+        .await?;
+    Ok(Json(rows.into_iter().map(SortRow::from).collect()))
 }

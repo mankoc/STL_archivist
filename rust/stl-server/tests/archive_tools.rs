@@ -261,3 +261,62 @@ async fn sorting_follows_and_keeps_folder_patterns() {
     assert_eq!(kept, "Known={creator}/{date} - {title};New={creator}/{title} ({date})");
     assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM models WHERE warning LIKE '%File name%'"), 0, "sorted names fit their patterns");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn archives_are_renamed_to_match_their_pattern() {
+    let lib = empty_library();
+    let settings = |sorting: bool| {
+        let s = json!({"file_sorting_enabled": sorting, "warn_file_names": true});
+        std::fs::write(lib.dir.path().join("settings.json"), s.to_string()).unwrap();
+    };
+    settings(false);
+    let (ed, viewer) = (lib.user("ed", Role::Editor), lib.user("v", Role::Viewer));
+    let root = lib.dir.path().join("archives");
+    for name in ["One", "Two", "2025-11 - Three"] {
+        write_zip(&root.join("In").join(format!("{name}.zip")), &[("x.stl", name.as_bytes())]);
+    }
+    run(&lib, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy()})).await;
+    lib.state
+        .db
+        .with(|c| {
+            c.execute_batch(
+                "UPDATE models SET release_year = 2025, release_month = 11;
+                 UPDATE models SET title = 'Three' WHERE title LIKE '%Three';
+                 UPDATE models SET release_year = NULL, release_month = NULL WHERE title = 'Two';
+                 INSERT INTO folder_patterns (library_id, rel_folder, pattern) SELECT id, 'In', '{creator}/{date} - {title}' FROM libraries",
+            )
+        })
+        .unwrap();
+    let ids: Vec<i64> = ["One", "Two", "Three"].iter().map(|t| scalar(&lib, &format!("SELECT id FROM models WHERE title = '{t}'"))).collect();
+    let body = json!({"ids": ids});
+
+    assert_eq!(call(&lib.state, "POST", "/api/sort/rename-preview", Some(&viewer), Some(body.clone())).await.status, 403);
+    let rows = call(&lib.state, "POST", "/api/sort/rename-preview", Some(&ed), Some(body.clone())).await.json();
+    let status: Vec<&str> = rows.as_array().unwrap().iter().map(|r| r["status"].as_str().unwrap()).collect();
+    assert_eq!(status, ["OK", "SKIP", "SAME"], "{rows}");
+    let renamed = root.join("In").join("2025-11 - One.zip");
+    assert_eq!(rows[0]["to"], json!(renamed.to_string_lossy()));
+    assert_eq!(rows[0]["pattern"], "{creator}/{date} - {title}");
+    assert_eq!(rows[1]["to"], "the name needs: date");
+    assert!(!renamed.exists(), "a preview renames nothing");
+
+    // Off by default, as Sort files.
+    let job = json!({"kind": "rename_files", "ids": ids});
+    assert_eq!(finish(&lib, &ed, job.clone()).await["job"]["state"], "failed");
+    assert!(!renamed.exists());
+    settings(true);
+    let v = run(&lib, &ed, job).await;
+    assert_eq!(v["job"]["message"], "renamed 1 archive(s), 1 had their name already, 1 left as they are (see the log)");
+    assert!(v["log"].to_string().contains("Renamed: "), "{v}");
+    assert!(renamed.is_file() && !root.join("In").join("One.zip").exists() && root.join("In").join("Two.zip").is_file());
+    let path: String = scalar(&lib, &format!("SELECT archive_path FROM models_view WHERE id = {}", ids[0]));
+    assert_eq!(std::path::Path::new(&path), renamed);
+    assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM models"), 3);
+    let warning: Option<String> = scalar(&lib, &format!("SELECT warning FROM models WHERE id = {}", ids[0]));
+    assert!(!warning.unwrap_or_default().contains("File name"), "its warning is gone");
+
+    // The archive is still the same model after a crawl.
+    run(&lib, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy()})).await;
+    assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM models WHERE is_missing = 0"), 3);
+    assert_eq!(scalar::<String>(&lib, &format!("SELECT title FROM models WHERE id = {}", ids[0])), "One");
+}

@@ -137,6 +137,43 @@ pub(super) fn sort_files(lib: &Library, job: &Job, ids: &[i64], target_dir: &str
     })
 }
 
+/// *Rename to match pattern*: plan, rename every archive or none, then update the records.
+pub(super) fn rename_files(lib: &Library, job: &Job, ids: &[i64]) -> Result<String, String> {
+    if !LibrarySettings::load(&lib.config.data_dir).file_sorting_enabled() {
+        return Err("renaming files is disabled in the library settings (file sorting)".into());
+    }
+    let (sources, patterns) = lib
+        .db
+        .with(|c| Ok::<_, rusqlite::Error>((storage::model_files::sort_sources(c, ids)?, storage::names::patterns_of(c, ids)?)))
+        .map_err(db_err)?;
+    let rows = stl_core::sort_files::renames(&sources, ids, &patterns);
+    let left: Vec<_> = rows.iter().filter(|r| !r.moves() && r.status != "SAME").collect();
+    for r in &left {
+        lib.job_log(job, format!("{}: {} ({})", r.status, r.from, r.to));
+    }
+    job.ctl.set_total(rows.len() as u64);
+    let moved = stl_core::sort_files::execute(&rows)?;
+    let recorded = lib.db.with_tx(|tx| storage::model_files::set_archive_paths(tx, &moved, None));
+    job.ctl.advance(rows.len() as u64);
+    // `execute` returns the rows that move, in their order.
+    for (r, (_, to)) in rows.iter().filter(|r| r.moves()).zip(&moved) {
+        lib.job_log(job, format!("Renamed: {} → {to}", r.from));
+    }
+    job.touch_sidecars(moved.iter().map(|(_, p)| p.clone()));
+    if let Err(e) = recorded {
+        return Err(format!("the files were renamed but their records could not be updated ({e}): crawl their folders to find them again"));
+    }
+    let same = rows.iter().filter(|r| r.status == "SAME").count();
+    let mut summary = format!("renamed {} archive(s)", moved.len());
+    if same > 0 {
+        summary.push_str(&format!(", {same} had their name already"));
+    }
+    if !left.is_empty() {
+        summary.push_str(&format!(", {} left as they are (see the log)", left.len()));
+    }
+    Ok(summary)
+}
+
 // ── AI tagger ────────────────────────────────────────────────────────────────
 
 pub(super) fn ai_suggest(lib: &Library, job: &Job, id: i64, max_tags: usize, ignore_meta: bool, collections: bool) -> Result<String, String> {

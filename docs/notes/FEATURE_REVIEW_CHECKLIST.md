@@ -45,6 +45,7 @@ yet**, so the items marked (UI) have never been seen running.
 
 - [ ] Table sorts by Date, with undated models last in both directions.
 - [ ] Sort files: *Missing fields* (unknown, nothing, your text), and the last target folder is remembered.
+- [ ] *Rename to match pattern…*: the preview's names and reasons, a taken name is numbered, the warning goes afterwards.
 - [ ] Jobs page: *Clear finished* keeps jobs holding results.
 - [ ] Model viewer: an `.ags` file shows its raft and bracing.
 

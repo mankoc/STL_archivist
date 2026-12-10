@@ -56,4 +56,4 @@ Decisions taken:
 
 ## 4. Rename to match pattern
 
-- [ ] *Rename to match pattern…* on the selected models: a preview, then all or none, with Sort files' moves.
+- [x] *Rename to match pattern…* on the selected models: a preview, then all or none, with Sort files' moves.

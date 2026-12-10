@@ -23,6 +23,11 @@
   is never changed by a sort.
 - **Sort files suggests a pattern:** choosing a target folder starts from the pattern used there, unless one was typed,
   and *Saved* also lists the patterns folders use. `SortRow` carries `pattern`.
+- **Rename to match pattern…** in *Actions* and the right-click menu gives the selected archives the names their
+  folders' patterns build from the models' data, each in its own folder: what the file name check marks. A preview lists
+  the new names and why an archive cannot be renamed; then all files are renamed, or none. It needs *Allow Sort files*
+  in the library settings. API: `POST /api/sort/rename-preview` and the `rename_files` job.
+- **File name check:** the `.part1` of a multi-part archive does not count as part of its name.
 
 ## 2026.48.4 — 2026-11-26
 

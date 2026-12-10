@@ -117,6 +117,7 @@ pub const DOWNLOAD_CHUNK: usize = 256 * 1024;
         archive::view,
         views::grid,
         sort::preview,
+        sort::rename_preview,
         views::folders,
         views::folder,
         archive::warnings,
@@ -252,6 +253,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/models/{id}/view", post(archive::view))
         .route("/api/views/grid", post(views::grid))
         .route("/api/sort/preview", post(sort::preview))
+        .route("/api/sort/rename-preview", post(sort::rename_preview))
         .route("/api/views/folder", post(views::folder))
         .route("/api/folders", get(views::folders))
         .route("/api/models/{id}/warnings", get(archive::warnings))

@@ -125,7 +125,7 @@ export function LibrarySettingsForm({ editable }: { editable: boolean }) {
           Archive files
         </Title>
         <Stack gap="xs">
-          {check("file_sorting_enabled", "Allow Sort files (moves archives)")}
+          {check("file_sorting_enabled", "Allow Sort files and Rename to match pattern (moves and renames archives)")}
           {check("allow_file_delete", "Allow Delete files")}
           {check("use_trash_folder", "Move deleted archives to the trash folder instead of deleting them")}
           <TextInput

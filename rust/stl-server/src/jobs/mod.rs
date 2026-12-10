@@ -552,6 +552,7 @@ fn run(lib: &Library, job: &Job) -> Result<String, String> {
         JobRequest::Rescan { ids } => rescan(lib, job, &ids),
         JobRequest::GenerateThumbnails { ids, max_thumbnails } => generate_thumbnails(lib, job, &ids, max_thumbnails),
         JobRequest::DeleteFiles { ids } => delete_files(lib, job, &ids),
+        JobRequest::RenameFiles { ids } => rename_files(lib, job, &ids),
         JobRequest::SortFiles { ids, target_dir, pattern, missing } => {
             sort_files(lib, job, &ids, &target_dir, &pattern, missing.as_deref().unwrap_or(stl_core::sort_files::UNKNOWN))
         }

@@ -104,10 +104,18 @@ pub fn matches(expected: &str, stem: &str) -> bool {
     is(stem) || stem.rsplit_once('_').is_some_and(|(s, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && is(s))
 }
 
-/// The name of an archive at `rel_path`, without its extension.
+/// The name without the `.part1` of a volume of a multi-part archive, when it has one.
+pub fn volume(stem: &str) -> Option<&str> {
+    let (name, part) = stem.rsplit_once('.')?;
+    let n = part.get(..4).filter(|p| p.eq_ignore_ascii_case("part")).map(|_| &part[4..])?;
+    (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then_some(name)
+}
+
+/// The name of an archive at `rel_path`, without its extension and the number of a volume.
 fn stem(rel_path: &str) -> &str {
     let name = rel_path.rsplit('/').next().unwrap_or(rel_path);
-    name.rsplit_once('.').map_or(name, |(s, _)| s).trim()
+    let stem = name.rsplit_once('.').map_or(name, |(s, _)| s).trim();
+    volume(stem).unwrap_or(stem)
 }
 
 /// The warning for an archive at `rel_path` whose folder has `pattern`.
@@ -336,6 +344,16 @@ pub fn explain(conn: &Connection, id: i64) -> Result<Option<(String, Expected)>>
     Ok(out)
 }
 
+/// The pattern that names each of the models `ids` (its folder's own, else the library
+/// folder's); none for a model whose folder has no pattern.
+pub fn patterns_of(conn: &Connection, ids: &[i64]) -> Result<HashMap<i64, String>> {
+    let mut out = HashMap::new();
+    each(conn, "m.id IN (SELECT value FROM json_each(?1))", &super::id_json(ids), |r, patterns| {
+        out.extend(patterns.of(&r.rel_folder).map(|p| (r.source.id, p.to_string())));
+    })?;
+    Ok(out)
+}
+
 /// Keep `pattern` for `target` (`""` forgets it). With `below`, the folders below it that
 /// hold archives get it too; below the root of a library folder, they forget theirs, which
 /// comes to the same. Returns the folders whose pattern changed (`""`: the root).
@@ -489,6 +507,14 @@ mod tests {
         differs("model a", "model a 2");
     }
 
+    #[test]
+    fn a_volumes_number_is_not_part_of_its_name() {
+        assert_eq!(stem("Dated/Dragon.part1.rar"), "Dragon");
+        assert_eq!(stem("Dragon v1.5.zip"), "Dragon v1.5");
+        assert_eq!(volume("Dragon.PART02"), Some("Dragon"));
+        assert_eq!([volume("Dragon.part"), volume("Dragon.parts"), volume("part1"), volume("a.été1")], [None; 4]);
+    }
+
     /// Library 1 (`{title}`), with `Dated` (`{date} - {title}`) and `Dated/Deep`.
     fn library() -> (tempfile::TempDir, Connection) {
         let dir = tempfile::tempdir().unwrap();
@@ -531,6 +557,8 @@ mod tests {
             explain(&tx, 1).unwrap(),
             Some(("{date} - {title}".into(), Expected::Name("2025-11 - model a".into())))
         );
+        let used = patterns_of(&tx, &[1, 4, 99]).unwrap();
+        assert_eq!((used.len(), used[&1].as_str(), used[&4].as_str()), (2, "{date} - {title}", "{title}"));
 
         // A value filled in: only the model listed is checked again.
         tx.execute_batch("UPDATE models SET release_year = 2025; UPDATE models SET warning = NULL WHERE id = 5").unwrap();

@@ -3505,6 +3505,50 @@
         }
       }
     },
+    "/api/sort/rename-preview": {
+      "post": {
+        "tags": [
+          "editing"
+        ],
+        "summary": "The names the archives would get from the path patterns of their folders, each staying\nin its folder (nothing is renamed). Rows that are not renamed say why in `to`.",
+        "operationId": "post_sort_rename_preview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SortRow"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/stats/column": {
       "get": {
         "tags": [
@@ -7271,6 +7315,29 @@
           },
           {
             "type": "object",
+            "description": "Rename the models' archives, each in its folder, to the name the folder's path\npattern gives (`POST /api/sort/rename-preview` shows them). Needs *file sorting* in\nthe settings.",
+            "required": [
+              "ids",
+              "kind"
+            ],
+            "properties": {
+              "ids": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "rename_files"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Move a library's folder to a new root: check every archive there and,\nwith `apply`, set the root (and those of the folders inside it). With\n`fix_case`, paths found only with another letter case take the\nspelling on disk. Nothing is re-read.",
             "required": [
               "id",
@@ -9172,6 +9239,22 @@
         },
         "additionalProperties": false
       },
+      "RenameRequest": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "Role": {
         "type": "string",
         "description": "What a user may do. Ordered: each role includes the ones before it.",
@@ -9914,11 +9997,11 @@
               "string",
               "null"
             ],
-            "description": "The destination folder's own path pattern, when it names the file instead of the one\ngiven."
+            "description": "The destination folder's own path pattern, when it names the file instead of the one\ngiven; in a rename preview the pattern the name comes from."
           },
           "status": {
             "type": "string",
-            "description": "`OK`, `COLLISION` (a free name is used), `MISS`, `SKIP`, `ERROR`, or `FILE`:\nanother file of a folder whose archives all go to one folder, moved with them."
+            "description": "`OK`, `COLLISION` (a free name is used), `MISS`, `SKIP`, `ERROR`, or `FILE`:\nanother file of a folder whose archives all go to one folder, moved with them. A\nrename preview also has `SAME`: the name fits already."
           },
           "to": {
             "type": "string"
