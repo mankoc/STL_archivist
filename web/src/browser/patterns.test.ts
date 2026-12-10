@@ -1,5 +1,5 @@
 import {
-  fieldLabel, folderPlace, missingChoice, missingValue, nameCheckText, namedByFolders, savedPatterns, sortPattern, usedPatterns, withoutPattern, withPattern } from "./patterns";
+  fieldLabel, folderPlace, missingChoice, missingValue, nameCheckText, namedByFolders, renamePlan, savedPatterns, sortPattern, usedPatterns, withoutPattern, withPattern } from "./patterns";
 
 const libraries = [
   {
@@ -89,6 +89,26 @@ describe("missing fields in Sort files", () => {
     expect(missingValue({ mode: "unknown", text: "x" })).toBeUndefined();
     expect(missingValue({ mode: "empty", text: "x" })).toBe("");
     expect(missingValue({ mode: "text", text: "x" })).toBe("x");
+  });
+});
+
+describe("renamePlan", () => {
+  it("separates what is renamed from what stays", () => {
+    const pattern = "{date} - {title}";
+    const plan = renamePlan([
+      { id: 1, status: "OK", from: "D:\\STL\\a.zip", to: "D:\\STL\\2025 - a.zip", pattern },
+      { id: 2, status: "COLLISION", from: "/stl/b.zip", to: "/stl/2025 - a_1.zip", pattern },
+      { id: 3, status: "SAME", from: "/stl/c.zip", to: "/stl/c.zip", pattern },
+      { id: 4, status: "SKIP", from: "/stl/d.zip", to: "the name needs: date", pattern },
+      { id: 5, status: "ERROR", from: "model id=5", to: "not found in database" },
+    ]);
+    expect(plan.renames).toEqual([
+      { id: 1, folder: "D:\\STL", from: "a.zip", to: "2025 - a.zip", pattern, numbered: false },
+      { id: 2, folder: "/stl", from: "b.zip", to: "2025 - a_1.zip", pattern, numbered: true },
+    ]);
+    expect(plan.left.map((r) => [r.folder, r.from, r.to])).toEqual([["/stl", "d.zip", "the name needs: date"], ["", "model id=5", "not found in database"]]);
+    expect(plan.summary).toBe("2 archives to rename, 1 archive with the right name already, 2 archives that cannot be renamed.");
+    expect(renamePlan([]).summary).toBe("No archives.");
   });
 });
 

@@ -91,6 +91,44 @@ export function namedByFolders(rows: { pattern?: string | null }[]): { pattern: 
   return [...files].map(([pattern, n]) => ({ pattern, files: n }));
 }
 
+/** "1 archive", "1,200 archives". */
+export const archives = (n: number) => `${n.toLocaleString()} archive${n === 1 ? "" : "s"}`;
+
+interface RenameLine {
+  id: number;
+  folder: string;
+  from: string;
+  /** The new name, or why the archive keeps its own. */
+  to: string;
+  pattern: string | null;
+  /** The name was taken: a number was added. */
+  numbered: boolean;
+}
+
+/** A rename preview as its dialog shows it: what is renamed, what cannot be, and a summary. */
+export function renamePlan(rows: { id: number; status: string; from: string; to: string; pattern?: string | null }[]): { renames: RenameLine[]; left: RenameLine[]; summary: string } {
+  const renames: RenameLine[] = [];
+  const left: RenameLine[] = [];
+  let same = 0;
+  for (const r of rows) {
+    if (r.status === "SAME") {
+      same += 1;
+      continue;
+    }
+    const moves = r.status === "OK" || r.status === "COLLISION";
+    const name = (path: string) => path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
+    const from = name(r.from);
+    const line = { id: r.id, folder: r.from.slice(0, -from.length - 1), from, to: moves ? name(r.to) : r.to, pattern: r.pattern ?? null, numbered: r.status === "COLLISION" };
+    (moves ? renames : left).push(line);
+  }
+  const parts = [
+    renames.length > 0 && `${archives(renames.length)} to rename`,
+    same > 0 && `${archives(same)} with the right name already`,
+    left.length > 0 && `${archives(left.length)} that cannot be renamed`,
+  ];
+  return { renames, left, summary: `${parts.filter(Boolean).join(", ") || "No archives"}.` };
+}
+
 /** The patterns the libraries' folders use, the most used first. */
 export function usedPatterns(libraries: { folders: PatternFolder[] }[]): string[] {
   const uses = new Map<string, number>();

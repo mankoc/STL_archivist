@@ -82,7 +82,8 @@ Version: 2026.48.4
 - **Maintenance** (*Settings* tabs) — verify archives, re-read links and `info.json`, find moved and duplicate records, search a folder for
   missing archives, remove the records of missing archives, re-check warnings, recompute image hashes and embeddings, prune images,
   compact the database, rescan archives, regenerate thumbnails, delete files to a trash
-  folder, sort files into a folder tree by pattern (fields without a value become *unknown*, your own text, or nothing)
+  folder, sort files into a folder tree by pattern (fields without a value become *unknown*, your own text, or nothing),
+  rename files to match their folder's pattern
 - **Metadata sidecars** — a `METADATA.7z` per archive folder lets a new library restore its
   records without re-crawling; *Clean sidecars* rewrites stale ones and deletes orphans
 - **Backups, export and import** — database, thumbnails and settings in one `.7z`; import one
@@ -249,7 +250,7 @@ are cancelled, and the `METADATA.7z` sidecars of the latest edits are written fi
 2. **Library**: filter, search, edit; the columns icon (right end of the table header) chooses
    the table's columns, the images icon shows a grid. Select models (click, Ctrl+click,
    Shift+click, a row's checkbox, or the header's checkbox / Ctrl+A for all) for *Mass edit* or
-   *Actions* (AI tagger, clear warnings, rescan, thumbnails, sort files, delete files, remove),
+   *Actions* (AI tagger, clear warnings, rescan, thumbnails, sort files, rename to match the pattern, delete files, remove),
    or right-click them for the same actions and, for one model, its archive (download, open,
    copy path). In the filter tree, a folder opens on a click and filters on a double-click.
 3. **Libraries → Update all** (or **Update** at the top of any page) re-crawls every library later, keeping the records of archives moved
@@ -378,7 +379,8 @@ placeholders. **Infer with AI** in the crawl dialogs asks the AI model for a pat
 below the folder and the library's known names. Right-click a folder → **Set pattern…** keeps a pattern for it; with
 the file name check on (*Settings → Library → Warnings*), archives whose name is not the one the pattern's last part
 gives (`{date} - {title}` → `2025-11 - model a.zip`) get a warning. *Sort files* names files by the pattern of the
-folder they go to, and keeps the one you type for folders without one.
+folder they go to, and keeps the one you type for folders without one; *Rename to match pattern…* renames archives in
+place.
 
 | Placeholder | Aliases | Maps to |
 |---|---|---|

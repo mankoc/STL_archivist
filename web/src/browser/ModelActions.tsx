@@ -7,6 +7,7 @@ import { notifications } from "@mantine/notifications";
 import {
   IconAlertTriangleOff,
   IconCopy,
+  IconCursorText,
   IconDownload,
   IconEdit,
   IconExternalLink,
@@ -33,6 +34,7 @@ export interface ModelActionHandlers {
   clearWarnings: (ids: number[]) => void;
   queueJob: (body: JobRequest, what: string) => void;
   sortFiles: () => void;
+  renameFiles: () => void;
   deleteFiles: () => void;
   remove: () => void;
 }
@@ -69,6 +71,7 @@ export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; wh
             Generate thumbnails
           </Menu.Item>
           <Menu.Item leftSection={<IconFolders size={14} />} onClick={on.sortFiles}>Sort files…</Menu.Item>
+          <Menu.Item leftSection={<IconCursorText size={14} />} onClick={on.renameFiles}>Rename to match pattern…</Menu.Item>
           <Menu.Item color="red" leftSection={<IconFileX size={14} />} onClick={on.deleteFiles}>Delete files…</Menu.Item>
           <Menu.Divider />
           <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={on.remove} data-testid="remove-models">

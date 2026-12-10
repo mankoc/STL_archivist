@@ -3,7 +3,8 @@
 //! Every move is planned first; if one fails, the files already moved go back
 //! and the caller leaves the database unchanged. When every archive of a folder
 //! goes to one folder, the folder's other files (pictures, links, `info.json`)
-//! go with them.
+//! go with them. [`renames`] plans the other use of the same moves: each archive stays in
+//! its folder and gets the name its folder's pattern gives.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -111,12 +112,14 @@ pub struct PlanRow {
     /// The model (0 for a file that goes with its folder's archives).
     pub id: i64,
     /// `OK`, `COLLISION` (the target exists: a free name is used), `MISS`
-    /// (the archive is not on disk), `SKIP` (no path), `ERROR` (no model) or
-    /// `FILE` (another file of a folder whose archives all go to one folder).
+    /// (the archive is not on disk), `SKIP` (no path; in [`renames`] also no name to give),
+    /// `ERROR` (no model), `FILE` (another file of a folder whose archives all go to one
+    /// folder) or `SAME` ([`renames`]: the name fits already).
     pub status: &'static str,
     pub from: String,
     pub to: String,
-    /// The destination folder's own pattern, when it names the file instead of the one given.
+    /// The destination folder's own pattern, when it names the file instead of the one given;
+    /// in [`renames`] the pattern the name comes from.
     pub pattern: Option<String>,
 }
 
@@ -231,6 +234,48 @@ pub fn preview(sources: &[SortSource], ids: &[i64], base: &Path, pattern: &str, 
         }
     }
     rows
+}
+
+/// *Rename to match pattern*: the plan that gives the archives of `ids`, each in its own
+/// folder, the name that its pattern in `patterns` ([`names::patterns_of`]) gives. Names that
+/// fit already ([`names::matches`]) stay. `to` is the name used, also for a `COLLISION`.
+pub fn renames(sources: &[SortSource], ids: &[i64], patterns: &HashMap<i64, String>) -> Vec<PlanRow> {
+    let by_id: HashMap<i64, &SortSource> = sources.iter().map(|s| (s.id, s)).collect();
+    let mut taken = HashSet::new();
+    let mut seen = HashSet::new();
+    ids.iter()
+        .filter(|id| seen.insert(**id))
+        .map(|&id| {
+            let row = |status, from: String, to: &str| PlanRow { id, status, from, to: to.into(), pattern: patterns.get(&id).cloned() };
+            let Some(s) = by_id.get(&id) else { return row("ERROR", format!("model id={id}"), "not found in database") };
+            let Some(src) = s.archive_path.clone().filter(|p| !p.is_empty()) else {
+                return row("SKIP", s.title.clone().unwrap_or_else(|| id.to_string()), "no archive_path set");
+            };
+            let name = match patterns.get(&id).map(|p| names::expected(p, s)) {
+                None => return row("SKIP", src, "its folder has no path pattern"),
+                Some(names::Expected::Unchecked) => return row("SKIP", src, "its folder's pattern does not name files"),
+                Some(names::Expected::Missing(f)) => return row("SKIP", src, &format!("the name needs: {}", f.join(", "))),
+                Some(names::Expected::Name(n)) => n,
+            };
+            let path = Path::new(&src);
+            let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let volume = names::volume(stem.trim());
+            if names::matches(&name, volume.unwrap_or(stem.trim())) {
+                return row("SAME", src.clone(), &src);
+            }
+            if volume.is_some() {
+                return row("SKIP", src, "one part of a multi-part archive: its parts must keep one name");
+            }
+            if !path.exists() {
+                return row("MISS", src, "source file not found on disk");
+            }
+            let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+            let wanted = path.with_file_name(format!("{name}{ext}"));
+            let to = unique_target(&wanted, &taken);
+            taken.insert(path_key(&to));
+            row(if to == wanted { "OK" } else { "COLLISION" }, src, &to.to_string_lossy())
+        })
+        .collect()
 }
 
 /// How two paths of a plan compare (letter case aside on Windows).
@@ -475,6 +520,57 @@ mod tests {
         assert_eq!(row("{creator}/{date} - {title}", "Sanix", own), ("Sanix/2024 - Dragon.zip".into(), None), "the same name");
         assert_eq!(row("{title}", "", own), ("2024 - Dragon.zip".into(), Some(own.into())), "straight into the target");
         assert_eq!(row("{creator}/{title}", "Sanix", "{creator}/*"), ("Sanix/Dragon.zip".into(), None), "it names no files");
+    }
+
+    #[test]
+    fn archives_are_renamed_in_their_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        std::fs::write(d.join("cover.jpg"), "cover").unwrap();
+        std::fs::write(d.join("METADATA.7z"), "sidecar").unwrap();
+        let s = |id: i64, name: &str, title: &str| source(id, &file(d, name, name), Some(title), Some("Sanix"));
+        let mut sources = vec![
+            s(1, "dragon.7Z", "Dragon"),
+            s(2, "2024 - dragon.zip", "Dragon"),
+            s(3, "other.zip", "Dragon"),
+            s(4, "Big.part1.rar", "Big One"),
+            s(5, "2024 - Big.part1.rar", "Big"),
+            s(6, "undated.zip", "Undated"),
+            s(7, "free.zip", "Free"),
+            s(8, "files.zip", "Files"),
+            source(9, &d.join("gone.zip").to_string_lossy(), Some("Gone"), None),
+        ];
+        sources[5].release_year = Value::Null;
+        let mut patterns: HashMap<i64, String> = (1..=9).map(|i| (i, "{creator}/{date} - {title}".to_string())).collect();
+        patterns.remove(&7);
+        patterns.insert(8, "{creator}/*".into());
+        let rows = renames(&sources, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1], &patterns);
+        let got: Vec<(&str, String)> = rows
+            .iter()
+            .map(|r| (r.status, Path::new(&r.to).strip_prefix(d).map_or(r.to.clone(), |p| p.to_string_lossy().into_owned())))
+            .collect();
+        let skip = |t: &str| ("SKIP", t.to_string());
+        assert_eq!(got[0], ("OK", "2024 - Dragon.7Z".into()), "the extension stays");
+        assert_eq!(got[1], ("SAME", "2024 - dragon.zip".into()), "letter case does not count");
+        assert_eq!(got[2], ("COLLISION", "2024 - Dragon_1.zip".into()), "the name used");
+        assert_eq!(got[3], skip("one part of a multi-part archive: its parts must keep one name"));
+        assert_eq!(got[4].0, "SAME");
+        assert_eq!(got[5], skip("the name needs: date"));
+        assert_eq!(got[6], skip("its folder has no path pattern"));
+        assert_eq!(got[7], skip("its folder's pattern does not name files"));
+        assert_eq!((got[8].0, got[9].0, got.len()), ("MISS", "ERROR", 10), "a model listed twice is renamed once");
+
+        let moved = execute(&rows).unwrap();
+        assert_eq!((moved.len(), moved[0].0, moved[1].0), (2, 1, 3));
+        assert_eq!(std::fs::read_to_string(&moved[1].1).unwrap(), "other.zip");
+        assert_eq!(std::fs::read_to_string(d.join("2024 - dragon.zip")).unwrap(), "2024 - dragon.zip", "never overwritten");
+        assert!(d.join("cover.jpg").is_file() && d.join("METADATA.7z").is_file());
+
+        // Nothing left to rename.
+        for (id, path) in moved {
+            sources.iter_mut().find(|s| s.id == id).unwrap().archive_path = Some(path);
+        }
+        assert!(renames(&sources, &[1, 2, 3], &patterns).iter().all(|r| r.status == "SAME"));
     }
 
     #[test]

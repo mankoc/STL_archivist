@@ -175,6 +175,10 @@ pub enum JobRequest {
         #[serde(default)]
         missing: Option<String>,
     },
+    /// Rename the models' archives, each in its folder, to the name the folder's path
+    /// pattern gives (`POST /api/sort/rename-preview` shows them). Needs *file sorting* in
+    /// the settings.
+    RenameFiles { ids: Vec<i64> },
     /// Move a library's folder to a new root: check every archive there and,
     /// with `apply`, set the root (and those of the folders inside it). With
     /// `fix_case`, paths found only with another letter case take the
@@ -295,6 +299,7 @@ impl JobRequest {
             JobRequest::Rescan { ids }
             | JobRequest::GenerateThumbnails { ids, .. }
             | JobRequest::SortFiles { ids, .. }
+            | JobRequest::RenameFiles { ids }
             | JobRequest::DeleteFiles { ids }
             | JobRequest::AiTag { ids, .. }
             | JobRequest::AiCheck { ids }
@@ -324,6 +329,7 @@ impl JobRequest {
             JobRequest::GenerateThumbnails { .. } => "generate_thumbnails",
             JobRequest::DeleteFiles { .. } => "delete_files",
             JobRequest::SortFiles { .. } => "sort_files",
+            JobRequest::RenameFiles { .. } => "rename_files",
             JobRequest::RelocateLibrary { .. } => "relocate_library",
             JobRequest::AiSuggest { .. } => "ai_suggest",
             JobRequest::AiTag { .. } => "ai_tag",
@@ -386,6 +392,7 @@ impl JobRequest {
             | J::RecheckWarnings { .. }
             | J::RecomputeDhashes { .. }
             | J::RelocateLibrary { .. }
+            | J::RenameFiles { .. }
             | J::RemoveSidecars
             | J::RereadLinks { .. }
             | J::Rescan { .. }
@@ -450,6 +457,7 @@ impl JobRequest {
             | JobRequest::GenerateThumbnails { ids, .. }
             | JobRequest::DeleteFiles { ids }
             | JobRequest::SortFiles { ids, .. }
+            | JobRequest::RenameFiles { ids }
                 if ids.is_empty() =>
             {
                 Err("no records given".into())

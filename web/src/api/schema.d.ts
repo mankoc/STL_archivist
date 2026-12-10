@@ -1274,6 +1274,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sort/rename-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The names the archives would get from the path patterns of their folders, each staying
+         *     in its folder (nothing is renamed). Rows that are not renamed say why in `to`.
+         */
+        post: operations["post_sort_rename_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/stats/column": {
         parameters: {
             query?: never;
@@ -2516,6 +2536,10 @@ export interface components {
             pattern: string;
             target_dir: string;
         } | {
+            ids: number[];
+            /** @enum {string} */
+            kind: "rename_files";
+        } | {
             apply?: boolean;
             fix_case?: boolean;
             /**
@@ -3148,6 +3172,9 @@ export interface components {
         Rename: {
             name: string;
         };
+        RenameRequest: {
+            ids: number[];
+        };
         /**
          * @description What a user may do. Ordered: each role includes the ones before it.
          * @enum {string}
@@ -3394,12 +3421,13 @@ export interface components {
             id: number;
             /**
              * @description The destination folder's own path pattern, when it names the file instead of the one
-             *     given.
+             *     given; in a rename preview the pattern the name comes from.
              */
             pattern?: string | null;
             /**
              * @description `OK`, `COLLISION` (a free name is used), `MISS`, `SKIP`, `ERROR`, or `FILE`:
-             *     another file of a folder whose archives all go to one folder, moved with them.
+             *     another file of a folder whose archives all go to one folder, moved with them. A
+             *     rename preview also has `SAME`: the name fits already.
              */
             status: string;
             to: string;
@@ -6117,6 +6145,37 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SortRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SortRow"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_sort_rename_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameRequest"];
             };
         };
         responses: {

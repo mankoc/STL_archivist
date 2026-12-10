@@ -17,6 +17,7 @@ import { usePaneWidths } from "./usePaneWidths";
 import { ColumnsMenu } from "./ColumnsMenu";
 import { ConfirmModal } from "./ConfirmModal";
 import { FolderMenu, type FolderMenuAt } from "./FolderMenu";
+import { RenameModal } from "./RenameModal";
 import { SortModal } from "./SortModal";
 import { AiCheckDrawer } from "./AiCheckDrawer";
 import { AiTaggerDrawer } from "./AiTaggerDrawer";
@@ -71,6 +72,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   const relativePaths = prefs.data?.[RELATIVE_PATHS] === true;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [sorting, setSorting] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   // The right-click menu: where, and the models it acts on.
   const [menu, setMenu] = useState<{ x: number; y: number; ids: number[] } | null>(null);
   // The Path section's right-click menu: where, and the folder.
@@ -89,6 +91,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     setConfirmRemove(false);
     setConfirmDelete(false);
     setSorting(false);
+    setRenaming(false);
     setMenu(null);
     setFolderMenu(null);
   }, [active]);
@@ -154,6 +157,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     clearWarnings: (ids) => void clearWarnings(ids),
     queueJob: (body, what) => void queueJob(body, what),
     sortFiles: () => setSorting(true),
+    renameFiles: () => setRenaming(true),
     deleteFiles: () => setConfirmDelete(true),
     remove: () => setConfirmRemove(true),
   };
@@ -290,6 +294,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
       {/* Only while shown: leaving the page drops a half-typed pattern crawl. */}
       {active && <FolderMenu at={folderMenu} onClose={() => setFolderMenu(null)} queueJob={queueJob} />}
       {sorting && <SortModal ids={selected} opened onClose={() => setSorting(false)} />}
+      {renaming && <RenameModal ids={selected} onClose={() => setRenaming(false)} />}
       <ConfirmModal
         opened={confirmDelete}
         title="Delete archive files"

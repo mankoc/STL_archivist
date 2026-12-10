@@ -308,6 +308,12 @@ Select models, then open **Archives** above the table (or right-click a row or i
   says so); the other folders keep the pattern you typed for later crawls and the file name check, or
   only its file name part when crawls would read other values from the folders (`{creator:1}`). The
   library folder's own pattern is never changed. Choosing a target starts from the pattern used there.
+- **Rename to match pattern…** gives the archives the names their folders' [path patterns](#path-patterns)
+  build from the models' data (the folder's own pattern, else the library folder's). Each archive stays in
+  its folder. The preview lists the new names, and the archives that cannot be renamed with the reason: the
+  model lacks a field the name needs, the folder has no pattern that names files, or the archive is one part
+  of a multi-part archive (`.part1.rar`). Names that fit already are left alone, and a number is added to a
+  name that is taken. All files are renamed, or none. Needs *file sorting* on in the library settings.
 - **Delete files…** deletes the archive files and removes their records. With a trash folder
   set in the library settings, the files are moved there with a small note (`.json`) for
   recovery. Needs *allow file delete* on in the library settings.
@@ -466,7 +472,7 @@ at the bottom of the page.
   - *Warnings* — which warnings crawls raise, the [file name check](#file-name-check) (with how
     many archives it would mark), the low-compression threshold, and the file name patterns that
     mark presupported STLs;
-  - *Archive files* — allow *Sort files*, allow *Delete files*, and the trash folder deleted
+  - *Archive files* — allow *Sort files* and *Rename to match pattern*, allow *Delete files*, and the trash folder deleted
     archives go to;
   - *AI tagger* — the temperature (lower keeps suggestions literal).
 - **Users** (administrators) — add users with a role, change roles, set a new password,
@@ -506,8 +512,10 @@ named. With `{date} - {title}`, the model *model a* of 2025-11 is expected in `2
   the name expected);
 - a model without a date gives *File name pattern needs: date*.
 
-Letter case, characters that file names cannot have, and the `_1` *Sort files* adds to a taken name
-do not count. Patterns whose last part has no field, or has a `*`, are not checked. The warnings
+*Actions → Rename to match pattern…* renames the archives it marks.
+
+Letter case, characters that file names cannot have, the `_1` *Sort files* adds to a taken name and the
+`.part1` of a multi-part archive do not count. Patterns whose last part has no field, or has a `*`, are not checked. The warnings
 follow when the model, its file or the pattern changes; one you cleared stays cleared until then, or
 until a rescan. **Set pattern…** shows how many archives would not fit before you save.
 
