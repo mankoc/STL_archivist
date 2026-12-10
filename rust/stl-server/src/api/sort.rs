@@ -8,6 +8,7 @@ use axum::extract::State;
 use serde::{Deserialize, Serialize};
 use stl_core::sort_files;
 use stl_core::storage::model_files;
+use stl_core::storage::names::OwnPatterns;
 use utoipa::ToSchema;
 
 use crate::accounts::Role;
@@ -36,9 +37,13 @@ pub struct SortRow {
     pub status: String,
     pub from: String,
     pub to: String,
+    /// The destination folder's own path pattern, when it names the file instead of the one
+    /// given.
+    pub pattern: Option<String>,
 }
 
-/// Where the archives would go (nothing is moved).
+/// Where the archives would go (nothing is moved). A destination folder with a path pattern
+/// of its own names its files; the others keep the pattern given once the archives are there.
 #[utoipa::path(post, path = "/api/sort/preview", tag = "editing", request_body = SortRequest,
     responses((status = 200, body = Vec<SortRow>), (status = 403, body = crate::error::ErrorBody)))]
 pub async fn preview(State(lib): State<AppState>, me: CurrentUser, Json(req): Json<SortRequest>) -> Result<Json<Vec<SortRow>>, ApiError> {
@@ -49,10 +54,10 @@ pub async fn preview(State(lib): State<AppState>, me: CurrentUser, Json(req): Js
     let rows = lib
         .run(move |lib| {
             super::files::check_access(lib, &me, &PathBuf::from(&req.target_dir))?;
-            let sources = lib.db.with(|c| model_files::sort_sources(c, &req.ids))?;
+            let (sources, own) = lib.db.with(|c| Ok::<_, rusqlite::Error>((model_files::sort_sources(c, &req.ids)?, OwnPatterns::load(c)?)))?;
             let missing = req.missing.as_deref().unwrap_or(sort_files::UNKNOWN);
-            Ok::<_, ApiError>(sort_files::preview(&sources, &req.ids, &PathBuf::from(&req.target_dir), &req.pattern, missing))
+            Ok::<_, ApiError>(sort_files::preview(&sources, &req.ids, &PathBuf::from(&req.target_dir), &req.pattern, missing, &|dir| own.of(&dir.to_string_lossy()).map(str::to_string)))
         })
         .await?;
-    Ok(Json(rows.into_iter().map(|r| SortRow { id: r.id, status: r.status.into(), from: r.from, to: r.to }).collect()))
+    Ok(Json(rows.into_iter().map(|r| SortRow { id: r.id, status: r.status.into(), from: r.from, to: r.to, pattern: r.pattern }).collect()))
 }

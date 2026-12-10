@@ -102,7 +102,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 | `PUT /api/models/{id}/editor` | Save the editor's form for one model. | path `id`: integer<br>body: [EditorSave](#editorsave) | 204 | 400, 404 |
 | `POST /api/models/{id}/images` | Add images to a model (multipart form, one file per part). Each becomes a thumbnail (resized to the library's thumbnail size, or its view capture size with `view`); the original is not kept. | path `id`: integer<br>query `view`?: boolean<br>body: `multipart/form-data` | 200 [AddedImages](#addedimages) | 404, 413 |
 | `PUT /api/models/{id}/images/order` | Reorder a model's images (and so choose its cover, the first). | path `id`: integer<br>body: [ImageOrder](#imageorder) | 204 | 403, 404 |
-| `POST /api/sort/preview` | Where the archives would go (nothing is moved). | body: [SortRequest](#sortrequest) | 200 [SortRow](#sortrow)[] | 403 |
+| `POST /api/sort/preview` | Where the archives would go (nothing is moved). A destination folder with a path pattern of its own names its files; the others keep the pattern given once the archives are there. | body: [SortRequest](#sortrequest) | 200 [SortRow](#sortrow)[] | 403 |
 
 ### Lookups (sculptors, collections, tags…)
 
@@ -1547,6 +1547,7 @@ The settings, with their effective values (defaults filled in).
 |---|---|---|
 | `from` | string |  |
 | `id` | integer |  |
+| `pattern` (optional) | string \| null | The destination folder's own path pattern, when it names the file instead of the one given. |
 | `status` | string | `OK`, `COLLISION` (a free name is used), `MISS`, `SKIP`, `ERROR`, or `FILE`: another file of a folder whose archives all go to one folder, moved with them. |
 | `to` | string |  |
 

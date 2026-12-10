@@ -228,3 +228,36 @@ async fn sort_files_by_pattern() {
     assert!(target.join("In").join("cover.jpg").is_file());
     assert!(!root.join("In").exists(), "the emptied folder (its sidecar left alone) is removed");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sorting_follows_and_keeps_folder_patterns() {
+    let lib = empty_library();
+    std::fs::write(lib.dir.path().join("settings.json"), r#"{"file_sorting_enabled": true, "warn_file_names": true}"#).unwrap();
+    let ed = lib.user("ed", Role::Editor);
+    let root = lib.dir.path().join("archives");
+    for name in ["One", "Two"] {
+        write_zip(&root.join("In").join(format!("{name}.zip")), &[("x.stl", name.as_bytes())]);
+    }
+    run(&lib, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy()})).await;
+    let set = async |sql: &str| lib.state.db.with(|c| c.execute_batch(sql)).unwrap();
+    set("UPDATE models SET release_year = 2025, release_month = 11, creator = 'New';
+         UPDATE models SET creator = 'Known' WHERE title = 'One';
+         INSERT INTO folder_patterns (library_id, rel_folder, pattern) SELECT id, 'Known', '{creator}/{date} - {title}' FROM libraries").await;
+    let ids: Vec<i64> = ["One", "Two"].iter().map(|t| scalar(&lib, &format!("SELECT id FROM models WHERE title = '{t}'"))).collect();
+    let mut body = json!({"ids": ids, "target_dir": root.to_string_lossy(), "pattern": "{creator}/{title} ({date})"});
+
+    let rows = call(&lib.state, "POST", "/api/sort/preview", Some(&ed), Some(body.clone())).await.json();
+    assert_eq!(rows[0]["to"], json!(root.join("Known").join("2025-11 - One.zip").to_string_lossy()), "{rows}");
+    assert_eq!(rows[0]["pattern"], "{creator}/{date} - {title}");
+    assert_eq!(rows[1]["to"], json!(root.join("New").join("Two (2025-11).zip").to_string_lossy()));
+    assert_eq!(rows[1]["pattern"], Value::Null);
+
+    body["kind"] = json!("sort_files");
+    let v = run(&lib, &ed, body).await;
+    assert!(root.join("Known").join("2025-11 - One.zip").is_file() && root.join("New").join("Two (2025-11).zip").is_file());
+    let log = v["log"].to_string();
+    assert!(log.contains("Pattern kept for") && log.contains("{creator}/{title} ({date})"), "{log}");
+    let kept: String = scalar(&lib, "SELECT group_concat(rel_folder || '=' || pattern, ';') FROM (SELECT * FROM folder_patterns ORDER BY rel_folder)");
+    assert_eq!(kept, "Known={creator}/{date} - {title};New={creator}/{title} ({date})");
+    assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM models WHERE warning LIKE '%File name%'"), 0, "sorted names fit their patterns");
+}

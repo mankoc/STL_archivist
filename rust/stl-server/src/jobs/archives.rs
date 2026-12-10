@@ -96,24 +96,38 @@ pub(super) fn sort_files(lib: &Library, job: &Job, ids: &[i64], target_dir: &str
     if !LibrarySettings::load(&lib.config.data_dir).file_sorting_enabled() {
         return Err("sorting files is disabled in the library settings (file sorting)".into());
     }
-    let sources = lib.db.with(|c| storage::model_files::sort_sources(c, ids)).map_err(db_err)?;
-    let rows = stl_core::sort_files::preview(&sources, ids, std::path::Path::new(target_dir), pattern, missing);
+    let (sources, own) = lib
+        .db
+        .with(|c| Ok::<_, rusqlite::Error>((storage::model_files::sort_sources(c, ids)?, storage::names::OwnPatterns::load(c)?)))
+        .map_err(db_err)?;
+    let own = |dir: &std::path::Path| own.of(&dir.to_string_lossy()).map(str::to_string);
+    let rows = stl_core::sort_files::preview(&sources, ids, std::path::Path::new(target_dir), pattern, missing, &own);
     for r in rows.iter().filter(|r| !r.moves()) {
         lib.job_log(job, format!("{}: {} ({})", r.status, r.from, r.to));
     }
     job.ctl.set_total(rows.len() as u64);
     let moved = stl_core::sort_files::execute(&rows)?;
-    let recorded = lib.db.with_tx(|tx| storage::model_files::set_archive_paths(tx, &moved, Some(target_dir)));
+    let recorded = lib.db.with_tx(|tx| {
+        storage::model_files::set_archive_paths(tx, &moved, Some(target_dir))?;
+        storage::names::keep_sorted(tx, pattern, &sources, &moved)
+    });
     job.ctl.advance(rows.len() as u64);
     // The files have moved either way: say where, and refresh both folders' sidecars.
     for r in rows.iter().filter(|r| r.moves()) {
         lib.job_log(job, format!("Moved: {} → {}", r.from, r.to));
     }
     job.touch_sidecars(rows.iter().filter(|r| r.moves()).map(|r| r.from.clone()).chain(moved.iter().map(|(_, p)| p.clone())));
-    if let Err(e) = recorded {
-        return Err(format!(
-            "the files were moved but their records could not be updated ({e}): crawl {target_dir} to find them again"
-        ));
+    match recorded {
+        Ok(kept) => {
+            for (folder, pattern) in kept {
+                lib.job_log(job, format!("Pattern kept for {folder}: {pattern}"));
+            }
+        }
+        Err(e) => {
+            return Err(format!(
+                "the files were moved but their records could not be updated ({e}): crawl {target_dir} to find them again"
+            ));
+        }
     }
     let others = rows.iter().filter(|r| r.status == "FILE").count();
     Ok(if others > 0 {

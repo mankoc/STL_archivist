@@ -47,10 +47,10 @@ Decisions taken:
 - [x] Bug: *Crawl with a pattern…* prefills a parent folder's pattern, which crawls do not use for that folder
       (`folderPattern` in `web/src/browser/patterns.ts`).
 
-## 3. Sort files follows the pattern
+## 3. Sort files follows the pattern (`feature/sort-follows-pattern`)
 
-- [ ] The receiving folder's own pattern always names the file; the preview says when it replaces what was typed.
-- [ ] Otherwise the typed pattern is used, and saved on the receiving folders. Saved whole only when it reads the models'
+- [x] The receiving folder's own pattern always names the file; the preview says when it replaces what was typed.
+- [x] Otherwise the typed pattern is used, and saved on the receiving folders. Saved whole only when it reads the models'
       values back from the new paths, else only its file name part: from `{creator:1}/{title}` a crawl would read the
       creator "S", and from an `_unknown` folder the creator "_unknown".
 

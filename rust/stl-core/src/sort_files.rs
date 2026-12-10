@@ -12,6 +12,7 @@ use rusqlite::types::Value;
 
 use crate::path_pattern;
 use crate::storage::model_files::SortSource;
+use crate::storage::names;
 use crate::storage::sidecar::METADATA_FILENAME;
 
 /// What a field without a value becomes unless the user chose otherwise.
@@ -115,6 +116,8 @@ pub struct PlanRow {
     pub status: &'static str,
     pub from: String,
     pub to: String,
+    /// The destination folder's own pattern, when it names the file instead of the one given.
+    pub pattern: Option<String>,
 }
 
 impl PlanRow {
@@ -177,29 +180,46 @@ fn companions(rows: &[PlanRow]) -> Vec<PlanRow> {
             status: "FILE",
             from: dir.join(&name).to_string_lossy().into_owned(),
             to: target.join(&name).to_string_lossy().into_owned(),
+            pattern: None,
         }));
     }
     out
 }
 
-/// `_refresh_preview`: the plan for `ids`, in that order, then the [`companions`].
-pub fn preview(sources: &[SortSource], ids: &[i64], base: &Path, pattern: &str, missing: &str) -> Vec<PlanRow> {
+/// [`target`], where a destination folder with a pattern of its own (`own`) names the
+/// file: that pattern's last part replaces the one of `pattern`. With the folder's pattern
+/// when the name is another one for it.
+fn named_target(base: &Path, pattern: &str, s: &SortSource, missing: &str, own: &dyn Fn(&Path) -> Option<String>) -> (PathBuf, Option<String>) {
+    let typed = target(base, pattern, s, missing);
+    let Some(own) = typed.parent().and_then(own) else { return (typed, None) };
+    let Some(part) = names::file_part(&own) else { return (typed, None) };
+    let normal = pattern.replace('\\', "/");
+    let named = match normal.trim_matches('/').rsplit_once('/') {
+        Some((folders, _)) => target(base, &format!("{folders}/{part}"), s, missing),
+        None => target(base, part, s, missing),
+    };
+    if named == typed { (typed, None) } else { (named, Some(own)) }
+}
+
+/// `_refresh_preview`: the plan for `ids`, in that order, then the [`companions`]. `own`
+/// gives the pattern a destination folder has of its own ([`names::OwnPatterns`]).
+pub fn preview(sources: &[SortSource], ids: &[i64], base: &Path, pattern: &str, missing: &str, own: &dyn Fn(&Path) -> Option<String>) -> Vec<PlanRow> {
     let by_id: HashMap<i64, &SortSource> = sources.iter().map(|s| (s.id, s)).collect();
     let mut rows: Vec<PlanRow> = ids
         .iter()
         .map(|&id| {
             let Some(s) = by_id.get(&id) else {
-                return PlanRow { id, status: "ERROR", from: format!("model id={id}"), to: "not found in database".into() };
+                return PlanRow { id, status: "ERROR", from: format!("model id={id}"), to: "not found in database".into(), pattern: None };
             };
             let Some(src) = s.archive_path.clone().filter(|p| !p.is_empty()) else {
-                return PlanRow { id, status: "SKIP", from: s.title.clone().unwrap_or_else(|| id.to_string()), to: "no archive_path set".into() };
+                return PlanRow { id, status: "SKIP", from: s.title.clone().unwrap_or_else(|| id.to_string()), to: "no archive_path set".into(), pattern: None };
             };
             if !Path::new(&src).exists() {
-                return PlanRow { id, status: "MISS", from: src, to: "source file not found on disk".into() };
+                return PlanRow { id, status: "MISS", from: src, to: "source file not found on disk".into(), pattern: None };
             }
-            let to = target(base, pattern, s, missing);
+            let (to, named_by) = named_target(base, pattern, s, missing, own);
             let collision = to.exists() && to != Path::new(&src);
-            PlanRow { id, status: if collision { "COLLISION" } else { "OK" }, from: src, to: to.to_string_lossy().into_owned() }
+            PlanRow { id, status: if collision { "COLLISION" } else { "OK" }, from: src, to: to.to_string_lossy().into_owned(), pattern: named_by }
         })
         .collect();
     rows.extend(companions(&rows));
@@ -353,7 +373,7 @@ mod tests {
         let (a, b) = (file(&dir.path().join("a"), "Dragon.zip", "first"), file(&dir.path().join("b"), "Dragon.zip", "second"));
         let base = dir.path().join("sorted");
         let sources = [source(1, &a, Some("Dragon"), Some("Sanix")), source(2, &b, Some("Dragon"), Some("Sanix"))];
-        let rows = preview(&sources, &[1, 2], &base, "{title}", UNKNOWN);
+        let rows = preview(&sources, &[1, 2], &base, "{title}", UNKNOWN, &|_| None);
         assert_eq!(rows.iter().map(|r| r.status).collect::<Vec<_>>(), ["OK", "COLLISION"], "the plan shows it");
         let moved = execute(&rows).unwrap();
         assert_eq!(contents(&base), ["first", "second"]);
@@ -370,7 +390,7 @@ mod tests {
         file(&db, "cover.jpg", "cover of b");
         let base = dir.path().join("sorted");
         let sources = [source(1, &one, Some("One"), Some("Studio")), source(2, &two, Some("Two"), Some("Studio"))];
-        execute(&preview(&sources, &[1, 2], &base, "{creator}/{title}", UNKNOWN)).unwrap();
+        execute(&preview(&sources, &[1, 2], &base, "{creator}/{title}", UNKNOWN, &|_| None)).unwrap();
         assert_eq!(contents(&base.join("Studio")), ["cover of a", "cover of b", "one", "two"]);
     }
 
@@ -379,7 +399,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let base = dir.path().join("sorted");
         let a = file(&base, "Dragon.zip", "first");
-        let rows = preview(&[source(1, &a, Some("Dragon"), None)], &[1], &base, "{title}", UNKNOWN);
+        let rows = preview(&[source(1, &a, Some("Dragon"), None)], &[1], &base, "{title}", UNKNOWN, &|_| None);
         assert_eq!(execute(&rows).unwrap(), vec![(1, a)]);
         assert_eq!(std::fs::read_dir(&base).unwrap().count(), 1, "not renamed to Dragon_1.zip");
     }
@@ -438,6 +458,26 @@ mod tests {
     }
 
     #[test]
+    fn a_folders_own_pattern_names_its_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().join("sorted");
+        let old = dir.path().join("x.zip");
+        std::fs::write(&old, b"x").unwrap();
+        let s = [source(1, &old.to_string_lossy(), Some("Dragon"), Some("Sanix"))];
+        let row = |typed: &str, folder: &str, own: &'static str| {
+            let folder = base.join(folder);
+            let rows = preview(&s, &[1], &base, typed, UNKNOWN, &move |d| (d == folder).then(|| own.to_string()));
+            (Path::new(&rows[0].to).strip_prefix(&base).unwrap().to_string_lossy().replace('\\', "/"), rows[0].pattern.clone())
+        };
+        let own = "{creator}/{date} - {title}";
+        assert_eq!(row("{creator}/{title}", "Sanix", own), ("Sanix/2024 - Dragon.zip".into(), Some(own.into())));
+        assert_eq!(row("{creator}/{title}", "Other", own), ("Sanix/Dragon.zip".into(), None));
+        assert_eq!(row("{creator}/{date} - {title}", "Sanix", own), ("Sanix/2024 - Dragon.zip".into(), None), "the same name");
+        assert_eq!(row("{title}", "", own), ("2024 - Dragon.zip".into(), Some(own.into())), "straight into the target");
+        assert_eq!(row("{creator}/{title}", "Sanix", "{creator}/*"), ("Sanix/Dragon.zip".into(), None), "it names no files");
+    }
+
+    #[test]
     fn moves_and_rolls_back() {
         let dir = tempfile::tempdir().unwrap();
         let old = dir.path().join("old");
@@ -452,7 +492,7 @@ mod tests {
             source(1, &old.join("a.zip").to_string_lossy(), Some("Same"), None),
             source(2, &old.join("b.zip").to_string_lossy(), Some("Other"), None),
         ];
-        let rows = preview(&sources, &[1, 2, 3], &new, "{collection}/{title}", UNKNOWN);
+        let rows = preview(&sources, &[1, 2, 3], &new, "{collection}/{title}", UNKNOWN, &|_| None);
         assert_eq!(rows.iter().map(|r| r.status).collect::<Vec<_>>(), ["COLLISION", "OK", "ERROR"]);
         let done = execute(&rows).unwrap();
         assert_eq!(done[0].1, new.join("Fantasy").join("Same_1.zip").to_string_lossy());
@@ -463,8 +503,8 @@ mod tests {
         std::fs::create_dir_all(&old).unwrap();
         std::fs::write(old.join("c.zip"), "c").unwrap();
         let rows = vec![
-            PlanRow { id: 4, status: "OK", from: old.join("c.zip").to_string_lossy().into(), to: new.join("c.zip").to_string_lossy().into() },
-            PlanRow { id: 5, status: "OK", from: old.join("gone.zip").to_string_lossy().into(), to: new.join("g.zip").to_string_lossy().into() },
+            PlanRow { id: 4, status: "OK", from: old.join("c.zip").to_string_lossy().into(), to: new.join("c.zip").to_string_lossy().into(), pattern: None },
+            PlanRow { id: 5, status: "OK", from: old.join("gone.zip").to_string_lossy().into(), to: new.join("g.zip").to_string_lossy().into(), pattern: None },
         ];
         assert!(execute(&rows).unwrap_err().contains("no files were moved"));
         assert!(old.join("c.zip").is_file());
@@ -488,7 +528,7 @@ mod tests {
             source(1, &old.join("oola.zip").to_string_lossy(), Some("Oola"), None),
             source(2, &mixed.join("a.zip").to_string_lossy(), Some("A"), None),
         ];
-        let rows = preview(&sources, &[1, 2], &new, "{collection}/{title}", UNKNOWN);
+        let rows = preview(&sources, &[1, 2], &new, "{collection}/{title}", UNKNOWN, &|_| None);
         let files: Vec<(&str, String)> = rows.iter().filter(|r| r.status == "FILE").map(|r| (r.status, r.to.clone())).collect();
         let target = new.join("Fantasy");
         assert_eq!(
@@ -505,12 +545,12 @@ mod tests {
         // A folder left with only its sidecar is removed.
         std::fs::remove_dir_all(old.join("extra")).unwrap();
         let both = [source(3, &target.join("Oola.zip").to_string_lossy(), Some("Oola"), None), source(5, &target.join("A.zip").to_string_lossy(), Some("A"), None)];
-        let rows = preview(&both, &[3, 5], &dir.path().join("again"), "{title}", UNKNOWN);
+        let rows = preview(&both, &[3, 5], &dir.path().join("again"), "{title}", UNKNOWN, &|_| None);
         execute(&rows).unwrap();
         assert!(dir.path().join("again").join("info.json").is_file());
         assert!(!target.exists(), "emptied");
         std::fs::write(old.join("x.zip"), "x").unwrap();
-        let rows = preview(&[source(4, &old.join("x.zip").to_string_lossy(), Some("X"), None)], &[4], &dir.path().join("third"), "{title}", UNKNOWN);
+        let rows = preview(&[source(4, &old.join("x.zip").to_string_lossy(), Some("X"), None)], &[4], &dir.path().join("third"), "{title}", UNKNOWN, &|_| None);
         execute(&rows).unwrap();
         assert!(!old.exists(), "a folder holding only its sidecar goes too");
     }

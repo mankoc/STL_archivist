@@ -16,6 +16,13 @@
 - **Settings → Patterns: several folders at once:** tick folders and *Set the pattern of N folders…*.
 - API: `GET /api/libraries/name-check`, `folder_patterns` in `PATCH /api/libraries/folders/{id}`, `note` in a model's
   warning details, and `warn_file_names` in the library settings (`PUT` needs it, as every other field).
+- **Sort files follows folder patterns:** a folder with a path pattern of its own names the files sorted into it by that
+  pattern's last part, whatever was typed; the preview says which. Every other folder archives go to keeps the typed
+  pattern, so later crawls and the file name check use it: whole when crawls read the models' values back with it, else
+  only its file name part (from `{creator:1}/{title}` they would read the creator "S"). The library folder's own pattern
+  is never changed by a sort.
+- **Sort files suggests a pattern:** choosing a target folder starts from the pattern used there, unless one was typed,
+  and *Saved* also lists the patterns folders use. `SortRow` carries `pattern`.
 
 ## 2026.48.4 — 2026-11-26
 

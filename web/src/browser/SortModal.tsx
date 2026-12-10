@@ -1,12 +1,13 @@
 // Sort files: move the selected archives into a folder tree built from a path
 // pattern, after a preview (the desktop's Sort / Organise Files dialog).
-import { Alert, Badge, Button, Group, Modal, Select, Stack, Table, Text, TextInput } from "@mantine/core";
+import { Alert, Badge, Button, Code, Group, Modal, Select, Stack, Table, Text, TextInput } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, type Schemas, unwrap } from "../api/client";
 import { FolderPicker } from "../jobs/FolderPicker";
-import { type MissingChoice, type MissingMode, missingChoice, missingValue } from "./patterns";
+import { folderPlace, type MissingChoice, type MissingMode, missingChoice, missingValue, namedByFolders, sortPattern, usedPatterns } from "./patterns";
 import { PatternTools } from "./PatternTools";
 import classes from "./SortModal.module.css";
 
@@ -66,15 +67,29 @@ function rememberSize(stack: HTMLDivElement | null) {
 
 export function SortModal({ ids, opened, onClose }: { ids: number[]; opened: boolean; onClose: () => void }) {
   const [target, setTarget] = useState(() => stored(TARGET_KEY, ""));
+  const [targetTyped, setTargetTyped] = useState(false);
   const [pattern, setPattern] = useState(() => stored(PATTERN_KEY, "{collection}/{creator}/{title}"));
+  // Typed or picked here: choosing another target no longer replaces it.
+  const [patternChosen, setPatternChosen] = useState(false);
+  const libraries = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
   const [missing, setMissing] = useState(storedMissing);
   const [picker, setPicker] = useState(false);
   const [rows, setRows] = useState<Schemas["SortRow"][] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const moving = (rows ?? []).filter((r) => r.status === "OK" || r.status === "COLLISION" || r.status === "FILE").length;
+  const named = namedByFolders(rows ?? []);
   const changePattern = (p: string) => {
     setPattern(p);
+    setPatternChosen(true);
     setRows(null);
+  };
+  /** Start from the pattern used at a target just chosen. */
+  const suggestPattern = (folder: string) => {
+    const suggested = sortPattern(folderPlace(folder, libraries.data ?? []));
+    if (!patternChosen && suggested && suggested !== pattern) {
+      setPattern(suggested);
+      setRows(null);
+    }
   };
   const changeMissing = (m: MissingChoice) => {
     setMissing(m);
@@ -118,19 +133,19 @@ export function SortModal({ ids, opened, onClose }: { ids: number[]; opened: boo
     >
       <Stack ref={rememberSize} className={classes.stack}>
         <Group align="flex-end">
-          <TextInput label="Target folder" value={target} onChange={(e) => { setTarget(e.currentTarget.value); setRows(null); }} style={{ flex: 1 }} />
+          <TextInput label="Target folder" value={target} onChange={(e) => { setTarget(e.currentTarget.value); setTargetTyped(true); setRows(null); }} onBlur={() => { if (targetTyped) suggestPattern(target.trim()); setTargetTyped(false); }} style={{ flex: 1 }} data-testid="sort-target" />
           <Button variant="default" onClick={() => setPicker(true)}>Browse…</Button>
         </Group>
         <Group align="flex-end" gap="xs" wrap="nowrap">
           <TextInput
             label="Path pattern"
-            description="Folders, then the file name, for example {creator}/{type}/{date} - {title}"
+            description="Folders, then the file name, for example {creator}/{type}/{date} - {title}. A folder with a pattern of its own names its files by it; the others keep this one."
             value={pattern}
             onChange={(e) => changePattern(e.currentTarget.value)}
             style={{ flex: 1 }}
             data-testid="sort-pattern"
           />
-          <PatternTools pattern={pattern} onChange={changePattern} mode="sort" />
+          <PatternTools pattern={pattern} onChange={changePattern} mode="sort" more={[{ label: "Used by folders", patterns: usedPatterns(libraries.data ?? []) }]} />
         </Group>
         <Group align="flex-end" gap="xs">
           <Select
@@ -159,6 +174,15 @@ export function SortModal({ ids, opened, onClose }: { ids: number[]; opened: boo
           <Button variant="light" onClick={preview} disabled={!target || !pattern} data-testid="sort-preview">Preview</Button>
           <Button onClick={move} disabled={!moving} data-testid="sort-move">Move {moving || ""} file(s)</Button>
         </Group>
+        {named.length > 0 && (
+          <Alert color="blue" data-testid="sort-named">
+            {named.map((n) => (
+              <Text key={n.pattern} size="sm">
+                {n.files} file{n.files === 1 ? " is" : "s are"} named by the pattern of the folder {n.files === 1 ? "it goes" : "they go"} to, not the one above: <Code>{n.pattern}</Code>
+              </Text>
+            ))}
+          </Alert>
+        )}
         {rows && (
           <div className={classes.rows}>
             <Table fz="xs" striped data-testid="sort-rows">
@@ -167,7 +191,10 @@ export function SortModal({ ids, opened, onClose }: { ids: number[]; opened: boo
                   <Table.Tr key={`${r.id} ${r.from}`}>
                     <Table.Td w={100}><Badge size="xs" color={STATUS_COLOR[r.status] ?? "gray"}>{r.status}</Badge></Table.Td>
                     <Table.Td style={{ wordBreak: "break-all" }}>{r.from}</Table.Td>
-                    <Table.Td style={{ wordBreak: "break-all" }}>{r.to}</Table.Td>
+                    <Table.Td style={{ wordBreak: "break-all" }}>
+                      {r.to}
+                      {r.pattern && <Text size="xs" c="blue">named by its folder’s pattern</Text>}
+                    </Table.Td>
                   </Table.Tr>
                 ))}
               </Table.Tbody>
@@ -180,7 +207,7 @@ export function SortModal({ ids, opened, onClose }: { ids: number[]; opened: boo
           settings.
         </Text>
       </Stack>
-      <FolderPicker canCreate opened={picker} onClose={() => setPicker(false)} onPick={(p) => { setTarget(p); setPicker(false); setRows(null); }} />
+      <FolderPicker canCreate opened={picker} onClose={() => setPicker(false)} onPick={(p) => { setTarget(p); setPicker(false); setRows(null); suggestPattern(p); }} />
     </Modal>
   );
 }

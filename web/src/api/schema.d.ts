@@ -1263,7 +1263,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Where the archives would go (nothing is moved). */
+        /**
+         * Where the archives would go (nothing is moved). A destination folder with a path pattern
+         *     of its own names its files; the others keep the pattern given once the archives are there.
+         */
         post: operations["post_sort_preview"];
         delete?: never;
         options?: never;
@@ -3389,6 +3392,11 @@ export interface components {
             from: string;
             /** Format: int64 */
             id: number;
+            /**
+             * @description The destination folder's own path pattern, when it names the file instead of the one
+             *     given.
+             */
+            pattern?: string | null;
             /**
              * @description `OK`, `COLLISION` (a free name is used), `MISS`, `SKIP`, `ERROR`, or `FILE`:
              *     another file of a folder whose archives all go to one folder, moved with them.
