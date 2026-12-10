@@ -12,7 +12,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction};
 use unicode_normalization::UnicodeNormalization;
 
 use super::Result;
-use super::libraries::FolderPatterns;
+use super::libraries::{FolderPatterns, Roots};
 use super::model_files::{SORT_COLUMNS, SORT_JOINS, SortSource, sort_source};
 use crate::relpath::path_key;
 use crate::{path_pattern, sort_files};
@@ -53,18 +53,23 @@ fn field_name(field: &'static str) -> &'static str {
     }
 }
 
-/// The name `pattern` gives the archive of `s`.
-pub fn expected(pattern: &str, s: &SortSource) -> Expected {
-    let pattern = pattern.trim().replace('\\', "/");
-    let last = pattern.trim_matches('/').rsplit('/').next().unwrap_or("");
-    // A pattern may name the extension; names are compared without it.
+/// The last part of `pattern`, without an extension it may name; `None` when it does not
+/// name files (no field in it, or a `*`).
+pub fn file_part(pattern: &str) -> Option<&str> {
+    let last = pattern.trim().trim_matches(['/', '\\']).rsplit(['/', '\\']).next()?;
     let lower = last.to_lowercase();
     let last = crate::rules::ARCHIVE_SUFFIXES
         .iter()
         .find(|e| lower.ends_with(**e))
         .and_then(|e| last.get(..last.len() - e.len()))
         .unwrap_or(last);
-    let Some(tokens) = path_pattern::name_tokens(last) else { return Expected::Unchecked };
+    path_pattern::name_tokens(last).map(|_| last)
+}
+
+/// The name `pattern` gives the archive of `s`.
+pub fn expected(pattern: &str, s: &SortSource) -> Expected {
+    let Some(last) = file_part(pattern) else { return Expected::Unchecked };
+    let tokens = path_pattern::name_tokens(last).unwrap_or_default();
     let values = sort_files::values(s, "");
     let mut missing: Vec<&'static str> = Vec::new();
     for t in &tokens {
@@ -360,6 +365,76 @@ pub fn set_pattern(tx: &Transaction, target: &Target, pattern: &str) -> Result<V
     Ok(changed(&before, &patterns(tx)?).into_iter().map(|t| t.folder).collect())
 }
 
+/// The patterns folders have of their own, which name the files sorted into them.
+pub struct OwnPatterns {
+    roots: Roots,
+    libraries: HashMap<i64, FolderPatterns>,
+}
+
+impl OwnPatterns {
+    pub fn load(conn: &Connection) -> Result<OwnPatterns> {
+        let mut st = conn.prepare("SELECT id FROM libraries")?;
+        let ids: Vec<i64> = st.query_map([], |r| r.get(0))?.collect::<Result<_>>()?;
+        let libraries = ids.into_iter().map(|id| Ok((id, FolderPatterns::load(conn, id)?))).collect::<Result<_>>()?;
+        Ok(OwnPatterns { roots: Roots::load(conn)?, libraries })
+    }
+
+    /// The pattern of the folder `dir` itself (an absolute path): the root's is the library
+    /// folder's. A folder that only uses the library folder's has none.
+    pub fn of(&self, dir: &str) -> Option<&str> {
+        let (library, rel) = self.roots.locate_folder(dir)?;
+        let patterns = self.libraries.get(&library)?;
+        if rel.is_empty() { patterns.library() } else { patterns.own(&rel).filter(|p| !p.is_empty()) }
+    }
+}
+
+/// Whether a crawl would read from `rel_path` the values `s` has in the fields that name
+/// folders in `pattern`.
+fn reads_back(pattern: &str, rel_path: &str, s: &SortSource) -> bool {
+    let Some((folders, _)) = pattern.rsplit_once('/') else { return true };
+    let Some(tokens) = path_pattern::name_tokens(folders) else { return !folders.contains(['{', '*']) };
+    let values = sort_files::values(s, "");
+    let read = path_pattern::parse_path(pattern, rel_path);
+    tokens.iter().all(|t| {
+        let value = values.get(t).map(String::as_str).unwrap_or("");
+        let field = path_pattern::token_field(t);
+        !value.is_empty() && read.iter().any(|(f, v)| Some(f.as_str()) == field && v == value)
+    })
+}
+
+/// After *Sort files* with `pattern` put the archives of `moved` (model, new path) in
+/// place: keep the pattern for each of their folders that has none of its own. Whole when
+/// crawls read the models' values back with it, else only its file name part: from
+/// `{creator:1}/{title}` they would read the creator "S", from a folder `_unknown` the
+/// creator "_unknown". Not for a library folder's root, whose pattern is every folder's.
+/// Returns the folders (absolute) and what was kept.
+pub fn keep_sorted(tx: &Transaction, pattern: &str, sources: &[SortSource], moved: &[(i64, String)]) -> Result<Vec<(String, String)>> {
+    let Some(part) = file_part(pattern) else { return Ok(Vec::new()) };
+    let whole = pattern.trim().replace('\\', "/").trim_matches('/').to_string();
+    let own = OwnPatterns::load(tx)?;
+    let by_id: HashMap<i64, &SortSource> = sources.iter().map(|s| (s.id, s)).collect();
+    let mut folders: BTreeMap<(i64, String), bool> = BTreeMap::new();
+    for (id, path) in moved {
+        let Some((library, rel)) = own.roots.locate(path) else { continue };
+        if rel.folder().is_empty() {
+            continue;
+        }
+        let reads = by_id.get(id).is_some_and(|s| reads_back(&whole, rel.as_str(), s));
+        *folders.entry((library, rel.folder().to_string())).or_insert(true) &= reads;
+    }
+    let mut kept = Vec::new();
+    for ((library, folder), reads) in folders {
+        let patterns = &own.libraries[&library];
+        let pattern = if reads { whole.as_str() } else { part };
+        if patterns.own(&folder).is_some_and(|p| !p.is_empty()) || patterns.library() == Some(pattern) {
+            continue;
+        }
+        super::libraries::set_folder_pattern(tx, library, &folder, pattern)?;
+        kept.push((own.roots.resolve(library, &folder).unwrap_or(folder), pattern.to_string()));
+    }
+    Ok(kept)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -484,6 +559,45 @@ mod tests {
         assert_eq!(refresh(&tx, &Scope::Models(vec![]), false).unwrap(), 2);
         assert_eq!(warnings(&tx)[1], "Nested archives");
         assert!(!any(&tx).unwrap());
+    }
+
+    #[test]
+    fn sorting_keeps_the_pattern_where_there_is_none() {
+        let (_dir, mut conn) = library();
+        let m = |id: i64, creator: Option<&str>| SortSource { id, creator: creator.map(str::to_string), ..model("model a", Some(2025)) };
+        let sources = [m(1, Some("Sanix")), m(2, None), m(3, Some("A: B"))];
+        let mut keep = |pattern: &str, moved: &[(i64, &str)]| {
+            let tx = conn.transaction().unwrap(); // rolled back
+            let moved: Vec<(i64, String)> = moved.iter().map(|(i, p)| (*i, format!("/lib/{p}"))).collect();
+            let kept = keep_sorted(&tx, pattern, &sources, &moved).unwrap();
+            let kept: Vec<_> = kept.into_iter().map(|(f, p)| (f.replace('\\', "/"), p)).collect();
+            let stored = patterns(&tx).unwrap();
+            for (f, p) in &kept {
+                assert_eq!(stored.get(&(1, f.trim_start_matches("/lib/").to_string())), Some(p));
+            }
+            kept.into_iter().map(|(f, p)| format!("{f}: {p}")).collect::<Vec<_>>()
+        };
+        let dated = "{creator}/{date} - {title}";
+        assert_eq!(keep(dated, &[(1, "New/Sanix/2025-11 - model a.zip")]), [format!("/lib/New/Sanix: {dated}")]);
+        assert_eq!(keep("{creator:1}\\{creator}\\{title}", &[(1, "S/Sanix/model a.zip")]), ["/lib/S/Sanix: {creator:1}/{creator}/{title}"]);
+        // Values a crawl would read wrongly: only the file name part is kept.
+        assert_eq!(keep("{creator:1}/{date} {title}", &[(1, "S/2025-11 model a.zip")]), ["/lib/S: {date} {title}"]);
+        assert_eq!(keep(dated, &[(2, "_unknown/2025-11 - model a.zip")]), ["/lib/_unknown: {date} - {title}"]);
+        assert_eq!(keep(dated, &[(3, "A_ B/2025-11 - model a.zip")]), ["/lib/A_ B: {date} - {title}"]);
+        // Nothing to keep: a pattern of its own, the root, the library's pattern, no file name in it.
+        let none: [String; 0] = [];
+        assert_eq!(keep("{creator} {title}", &[(1, "Dated/Sanix model a.zip"), (1, "Sanix model a.zip")]), none);
+        assert_eq!(keep("{title}", &[(1, "New/model a.zip")]), none);
+        assert_eq!(keep("{creator}/files", &[(1, "Sanix/files.zip")]), none);
+    }
+
+    #[test]
+    fn a_folders_own_pattern_is_found_by_its_path() {
+        let (_dir, conn) = library();
+        let own = OwnPatterns::load(&conn).unwrap();
+        assert_eq!(own.of("/lib/Dated"), Some("{date} - {title}"));
+        assert_eq!(own.of("/lib"), Some("{title}"));
+        assert_eq!((own.of("/lib/Dated/Deep"), own.of("/elsewhere")), (None, None));
     }
 
     #[test]

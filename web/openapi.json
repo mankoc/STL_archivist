@@ -3466,7 +3466,7 @@
         "tags": [
           "editing"
         ],
-        "summary": "Where the archives would go (nothing is moved).",
+        "summary": "Where the archives would go (nothing is moved). A destination folder with a path pattern\nof its own names its files; the others keep the pattern given once the archives are there.",
         "operationId": "post_sort_preview",
         "requestBody": {
           "content": {
@@ -9908,6 +9908,13 @@
           "id": {
             "type": "integer",
             "format": "int64"
+          },
+          "pattern": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The destination folder's own path pattern, when it names the file instead of the one\ngiven."
           },
           "status": {
             "type": "string",

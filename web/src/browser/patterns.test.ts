@@ -1,5 +1,5 @@
 import {
-  fieldLabel, folderPlace, missingChoice, missingValue, nameCheckText, savedPatterns, usedPatterns, withoutPattern, withPattern } from "./patterns";
+  fieldLabel, folderPlace, missingChoice, missingValue, nameCheckText, namedByFolders, savedPatterns, sortPattern, usedPatterns, withoutPattern, withPattern } from "./patterns";
 
 const libraries = [
   {
@@ -22,6 +22,28 @@ describe("folderPlace", () => {
 
   it("does not take the pattern of a folder above, as crawls do not", () => {
     expect(folderPlace("D:/STL/Packs/2024", libraries)).toMatchObject({ rel: "Packs/2024", own: "", library: "{creator}/{title}" });
+  });
+});
+
+describe("sortPattern", () => {
+  const at = (rel: string, own: string, library = "") => sortPattern({ id: 1, root: "D:/STL", rel, own, library });
+  it("starts from the target's pattern, below the target", () => {
+    expect(at("", "{creator}/{date} - {title}")).toBe("{creator}/{date} - {title}");
+    expect(at("Sanix", "", "{creator}/{date} - {title}")).toBe("{date} - {title}");
+    expect(at("Sanix/2024/x", "", "{creator}/{title}")).toBe("{title}");
+    expect(at("Sanix", "{title}", "{creator}/{date}")).toBe("{title}");
+  });
+
+  it("has nothing to suggest without a usable one", () => {
+    expect(sortPattern(null)).toBe("");
+    expect(at("Sanix", "")).toBe("");
+    expect(at("", "{collection}/*/{title}")).toBe("");
+  });
+});
+
+describe("namedByFolders", () => {
+  it("counts the files by the pattern that names them", () => {
+    expect(namedByFolders([{ pattern: "a" }, { pattern: null }, {}, { pattern: "a" }, { pattern: "b" }])).toEqual([{ pattern: "a", files: 2 }, { pattern: "b", files: 1 }]);
   });
 });
 

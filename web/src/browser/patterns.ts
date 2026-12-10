@@ -75,6 +75,22 @@ export function folderPlace(folder: string, libraries: { folders: PatternFolder[
   return { id: holder.id, root: holder.root, rel, own, library };
 }
 
+/** The pattern Sort files starts from for the target folder `place`: the one used there, without
+ * the levels the target already is in. `""`: none to suggest (no pattern, or a `*` in it, which names nothing). */
+export function sortPattern(place: FolderPlace | null): string {
+  const parts = (place?.own || place?.library || "").replace(/\\/g, "/").split("/").filter(Boolean);
+  const depth = place?.rel ? place.rel.split("/").length : 0;
+  const left = parts.slice(Math.min(depth, parts.length - 1)).join("/");
+  return left.includes("*") ? "" : left;
+}
+
+/** In a Sort files preview: how many files each folder's own pattern names, instead of the typed one. */
+export function namedByFolders(rows: { pattern?: string | null }[]): { pattern: string; files: number }[] {
+  const files = new Map<string, number>();
+  for (const { pattern } of rows) if (pattern) files.set(pattern, (files.get(pattern) ?? 0) + 1);
+  return [...files].map(([pattern, n]) => ({ pattern, files: n }));
+}
+
 /** The patterns the libraries' folders use, the most used first. */
 export function usedPatterns(libraries: { folders: PatternFolder[] }[]): string[] {
   const uses = new Map<string, number>();
