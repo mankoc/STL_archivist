@@ -69,6 +69,18 @@ pub struct CompiledPattern {
 
 static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{\w+(?::\d+)?\}|\*").unwrap());
 
+/// The tokens (lowercase, without their `:n`) of a pattern's last part, when it names
+/// files: `None` with a `*`, a token that is no field, or no token at all.
+pub fn name_tokens(last: &str) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    for m in PLACEHOLDER.find_iter(last) {
+        let token = m.as_str().strip_prefix('{')?.trim_end_matches('}').split(':').next()?.to_lowercase();
+        token_field(&token)?;
+        out.push(token);
+    }
+    (!out.is_empty()).then_some(out)
+}
+
 /// `pattern_to_regex`: `None` when the pattern has no `{token}` or `*`.
 pub fn compile(pattern: &str) -> Option<CompiledPattern> {
     let marks: Vec<regex::Match> = PLACEHOLDER.find_iter(pattern).collect();

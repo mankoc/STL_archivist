@@ -87,6 +87,12 @@ impl LibrarySettings {
         }
     }
 
+    /// Check archives' names against their folder's path pattern (`stl_core::storage::names`).
+    /// Off by default: patterns may have been written for reading paths only.
+    pub fn warn_file_names(&self) -> bool {
+        self.get_bool("warn_file_names", false)
+    }
+
     pub fn ai_embeddings_enabled(&self) -> bool {
         self.get_bool("ai_embeddings_enabled", true)
     }

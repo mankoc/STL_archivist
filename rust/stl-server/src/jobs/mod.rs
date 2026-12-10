@@ -491,7 +491,16 @@ async fn worker(lib: Weak<Library>, wake: Arc<Notify>) {
             })
         };
         let (l2, job2) = (Arc::clone(&l), Arc::clone(&job));
-        let outcome = tokio::task::spawn_blocking(move || run(&l2, &job2))
+        let outcome = tokio::task::spawn_blocking(move || {
+            let request = Arc::clone(&job2.info().request);
+            let before = l2.before_job(&request);
+            let outcome = run(&l2, &job2);
+            // Whatever became of it: a failed or stopped job may have changed records.
+            if let Some(before) = before {
+                l2.after_job(&request, before);
+            }
+            outcome
+        })
             .await
             .unwrap_or_else(|e| Err(format!("the job panicked: {e}")));
         ticker.abort();

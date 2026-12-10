@@ -43,7 +43,8 @@ Version: 2026.48.4
   once even when many archives share them; PDF previews with pdfium
 - **Scale, presupport and warning detection** — scales such as `28mm`, `32mm`, `1/35` (a model
   can have several); Lychee / Chitubox / presupported STL detection; warnings for archives
-  with presupported STLs, no images, no printable files, nested archives or (optionally) low compression, with *Warning
+  with presupported STLs, no images, no printable files, nested archives or (optionally) low compression or a file name that does not
+  match its folder's path pattern, with *Warning
   details* showing which files trigger each and *Files* highlighting them; *Clear warnings* (right-click a row) dismisses
   false positives until the archive is rescanned
 - **Browser** — faceted filters (include / exclude per value, has-value groups, counts, long
@@ -374,7 +375,9 @@ Compared with the earlier desktop application, which could fall back to Python l
 
 Crawls, the mass editor and *Sort files* read and write folder paths with `{token}`
 placeholders. **Infer with AI** in the crawl dialogs asks the AI model for a pattern from the archive paths
-below the folder and the library's known names.
+below the folder and the library's known names. Right-click a folder → **Set pattern…** keeps a pattern for it; with
+the file name check on (*Settings → Library → Warnings*), archives whose name is not the one the pattern's last part
+gives (`{date} - {title}` → `2025-11 - model a.zip`) get a warning.
 
 | Placeholder | Aliases | Maps to |
 |---|---|---|

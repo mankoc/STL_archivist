@@ -55,7 +55,7 @@ export function FileList({ id, warned, onView }: { id: number; warned: boolean; 
                 </Text>
                 <Text span size="xs" c="dimmed">
                   {" — "}
-                  {whyText(s.members.length)}
+                  {s.note ?? whyText(s.members.length)}
                 </Text>
               </Text>
             </Group>

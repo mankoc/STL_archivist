@@ -81,8 +81,9 @@ pub async fn cells(State(lib): State<AppState>, me: CurrentUser, Json(req): Json
     // One path per applied edit: count each model once.
     let paths: BTreeSet<String> = paths.into_iter().collect();
     let models = paths.len();
-    lib.schedule_sidecars(paths);
-    Ok((Extension(Announce(if rows_only { crate::ROWS_CHANGED } else { "models" })), Json(Changed { models })))
+    // A title is part of most file name patterns: its warning may have changed.
+    let warnings_changed = lib.edited(paths.into_iter().collect()).await;
+    Ok((Extension(Announce(if rows_only && !warnings_changed { crate::ROWS_CHANGED } else { "models" })), Json(Changed { models })))
 }
 
 // ── model editor ─────────────────────────────────────────────────────────────
@@ -215,7 +216,7 @@ pub async fn save_editor(
     match saved {
         None => Err(ApiError::not_found(format!("no model {id}"))),
         Some(path) => {
-            lib.schedule_sidecars(path);
+            lib.edited(path.into_iter().collect()).await;
             Ok(StatusCode::NO_CONTENT)
         }
     }
@@ -352,7 +353,7 @@ pub async fn mass_edit(State(lib): State<AppState>, me: CurrentUser, Json(m): Js
             Ok((MassResult { models: paths.len(), pattern_matches }, paths.into_values().collect::<Vec<_>>()))
         })
         .await?;
-    lib.schedule_sidecars(paths);
+    lib.edited(paths).await;
     Ok(Json(result))
 }
 

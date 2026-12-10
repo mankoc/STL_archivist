@@ -43,7 +43,7 @@ pub async fn commit(State(lib): State<AppState>, me: CurrentUser, Path(id): Path
         .run(move |lib| crate::ai::commit(lib, id, req.fields, &tags, req.overwrite).map_err(ApiError::internal))
         .await?
         .ok_or_else(|| ApiError::not_found(format!("no model {id}")))?;
-    lib.schedule_sidecars([path]);
+    lib.edited(vec![path]).await;
     Ok(Json(AiSaved { saved: true }))
 }
 

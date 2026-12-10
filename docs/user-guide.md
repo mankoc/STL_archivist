@@ -104,9 +104,9 @@ any folder on the server.
 can be one library. **Add library** makes a new one from a folder; **Add folder** (the folder
 button on a library) adds another folder to it. Each folder has its root and its own path
 pattern, and is crawled, monitored and moved on its own. Part of a folder laid out differently
-can have a pattern of its own: right-click it in the filter pane's Path section, **Crawl with a
-pattern…**, or set it in *Settings → Patterns*, which lists every folder holding archives with
-the pattern it uses. A folder's pattern is for the archives directly in it: its sub-folders keep
+can have a pattern of its own: right-click it in the filter pane's Path section, **Set
+pattern…** (*Save and crawl* crawls it at once), or set it in *Settings → Patterns*, which lists
+every folder holding archives with the pattern it uses and sets several ticked folders together. A folder's pattern is for the archives directly in it: its sub-folders keep
 their own, or the library folder's when they have none. While you type one, a sample shows what
 it reads from a few of the folder's archives, picked at random (*Other samples* shows others).
 Crawls, monitoring and Rescan use it. Records store their archive's path
@@ -238,7 +238,7 @@ browser.
 - Warnings (for example *Archive without images*) show on the **Files** tab (marked ⚠), with
   the files that trigger each one. *Archive without images* goes once the model has an image
   of its own: one beside the archive, a view added from the model viewer, or an image dropped
-  on the pane.
+  on the pane. A [file name warning](#file-name-check) shows the name expected.
 - Click an image to view it full screen at full resolution: the original is read from the
   archive (the thumbnail shows meanwhile, and stays when the original cannot be read, for
   example for an image added by hand). **←** / **→** or the side arrows step through the
@@ -459,8 +459,9 @@ at the bottom of the page.
     times without changing files; an archive changed in place to the very same size then
     needs *Rescan*),
     AI image embeddings, compute embeddings during crawls (the list of STL files is always stored);
-  - *Warnings* — which warnings crawls raise, the low-compression threshold, and the file
-    name patterns that mark presupported STLs;
+  - *Warnings* — which warnings crawls raise, the [file name check](#file-name-check) (with how
+    many archives it would mark), the low-compression threshold, and the file name patterns that
+    mark presupported STLs;
   - *Archive files* — allow *Sort files*, allow *Delete files*, and the trash folder deleted
     archives go to;
   - *AI tagger* — the temperature (lower keeps suggestions literal).
@@ -490,6 +491,21 @@ level (or the file name for the last one); `*` matches a level to ignore.
 Example: archives stored as `ArtistName/2024-01 Some Release/model_name.zip` use
 `{sculptor}/{release}/{title}`. In *Sort files*, `{token:n}` keeps the first *n* characters:
 `{creator:1}/{creator}/{title}` puts creator *Sanix* under `S/Sanix/`.
+
+### File name check
+
+With *Settings → Library → Warnings → Archives whose name does not match their folder's path
+pattern* on (it is off by default), the last part of a folder's pattern also says how its files are
+named. With `{date} - {title}`, the model *model a* of 2025-11 is expected in `2025-11 - model a.zip`:
+
+- another name gives the warning *File name does not match the pattern* (the **Files** tab shows
+  the name expected);
+- a model without a date gives *File name pattern needs: date*.
+
+Letter case, characters that file names cannot have, and the `_1` *Sort files* adds to a taken name
+do not count. Patterns whose last part has no field, or has a `*`, are not checked. The warnings
+follow when the model, its file or the pattern changes; one you cleared stays cleared until then, or
+until a rescan. **Set pattern…** shows how many archives would not fit before you save.
 
 ## Keyboard and mouse
 

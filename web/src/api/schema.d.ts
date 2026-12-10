@@ -627,6 +627,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/libraries/name-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many archives' names are not the ones their folders' path patterns give, with the
+         *     stored patterns or with one being typed (editors). Nothing is changed.
+         */
+        get: operations["get_libraries_name_check"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/libraries/pattern-sample": {
         parameters: {
             query?: never;
@@ -2136,6 +2156,7 @@ export interface components {
              *     records are deleted (the files stay).
              */
             exclude?: string | null;
+            folder_patterns?: null | components["schemas"]["FolderPatternsChange"];
             /** @description An excluded folder to crawl again (its archives come back with the next crawl). */
             include?: string | null;
             /**
@@ -2161,6 +2182,17 @@ export interface components {
             folder: string;
             /** @description Its own pattern; none: the library folder's. */
             pattern?: string | null;
+        };
+        FolderPatternsChange: {
+            /**
+             * @description The folders below them that hold archives too. Below the root, they forget theirs
+             *     and so use the root's.
+             */
+            below?: boolean;
+            /** @description Relative to the library folder's root (`/` separators); `""` is the root. */
+            folders: string[];
+            /** @description Their path pattern; `""` forgets it. */
+            pattern: string;
         };
         FolderRequest: {
             /** @description A folder from `/api/folders`. */
@@ -2880,6 +2912,25 @@ export interface components {
             /** @description The archive path of the record crawled at the new location. */
             path: string;
         };
+        /** @description What the file name check finds. */
+        NameCheck: {
+            /** @description Models whose folder's pattern names files. */
+            checked: number;
+            /** @description Whether the check is on (`warn_file_names`): only then are warnings raised. */
+            enabled: boolean;
+            /** @description A few of the mismatches. */
+            examples: components["schemas"]["NameMismatch"][];
+            mismatched: number;
+            /** @description Models without a value in a field the name needs. */
+            missing: number;
+        };
+        /** @description An archive whose name is not the one its pattern gives. */
+        NameMismatch: {
+            /** @description The name expected, without the extension. */
+            expected: string;
+            /** @description Below the library folder's root. */
+            path: string;
+        };
         NamedId: {
             /** Format: int64 */
             id: number;
@@ -3275,6 +3326,8 @@ export interface components {
              * @description Longest edge of a thumbnail made from a model viewer capture (default: `max_thumb_size`).
              */
             view_thumb_size: number;
+            /** @description Warn when an archive's name is not the one its folder's path pattern gives. */
+            warn_file_names: boolean;
             warn_low_compression: boolean;
             warn_nested_archive: boolean;
             warn_no_images: boolean;
@@ -3430,6 +3483,8 @@ export interface components {
              *     absence, or ones that no longer reproduce).
              */
             members: components["schemas"]["WarningMember"][];
+            /** @description More about a warning that is not about the archive's files: the file name expected. */
+            note?: string | null;
             warning: string;
         };
         /** @description A connected worker as users see it. */
@@ -4746,6 +4801,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LibraryRemoved"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_libraries_name_check: {
+        parameters: {
+            query?: {
+                /**
+                 * @description A folder of a library, as the filter tree spells it, to try `pattern` on. Without
+                 *     it: every library, with the stored patterns.
+                 */
+                folder?: string | null;
+                /** @description The path pattern being typed; `""` goes back to the library folder's. */
+                pattern?: string;
+                /** @description The folders below `folder` too. */
+                below?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NameCheck"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             404: {

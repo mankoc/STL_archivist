@@ -18,7 +18,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
   or `GET /api/jobs/{id}`.
 - Writes that change the library are announced on `/api/events` as `library_changed`.
 
-## Endpoints (108)
+## Endpoints (109)
 
 - [Sign-in and sessions](#sign-in-and-sessions) (5)
 - [Users and preferences](#users-and-preferences) (7)
@@ -28,7 +28,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 - [Lookups (sculptors, collections, tags…)](#lookups-sculptors-collections-tags) (13)
 - [Thumbnails and images](#thumbnails-and-images) (3)
 - [Files and folders](#files-and-folders) (3)
-- [Libraries and their folders](#libraries-and-their-folders) (8)
+- [Libraries and their folders](#libraries-and-their-folders) (9)
 - [Jobs and events](#jobs-and-events) (8)
 - [Maintenance](#maintenance) (3)
 - [Backups](#backups) (4)
@@ -147,6 +147,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 | `PATCH /api/libraries/folders/{id}` | Set a library folder's pattern, monitor it, exclude a folder below its root from crawls (deleting its records) or include it again, or move it with its records to another library or a new one (editors). A library left without folders goes. | path `id`: integer<br>body: [FolderChange](#folderchange) | 200 [LibraryFolder](#libraryfolder) | 400, 404 |
 | `GET /api/libraries/folders/{id}/folders` | Every folder of a library folder that holds archives, with its own pattern (Settings → Patterns). | path `id`: integer | 200 [FolderPatternRow](#folderpatternrow)[] | 404 |
 | `POST /api/libraries/folders/{id}/remove` | Remove one folder of a library (editors): its records go to the folder around it, or are deleted with their images when there is none. A library left without folders goes too. Files are not touched. | path `id`: integer | 200 [LibraryRemoved](#libraryremoved) | 404 |
+| `GET /api/libraries/name-check` | How many archives' names are not the ones their folders' path patterns give, with the stored patterns or with one being typed (editors). Nothing is changed. | query `folder`?: string \| null<br>query `pattern`?: string<br>query `below`?: boolean | 200 [NameCheck](#namecheck) | 403, 404 |
 | `GET /api/libraries/pattern-sample` | What a crawl with this pattern would read from a few archives directly in the folder, picked at random (editors). Nothing is changed. | query `folder`: string<br>query `pattern`: string | 200 [PatternSample](#patternsample)[] | 403 |
 | `PATCH /api/libraries/{id}` | Rename a library (editors). A name another library has gets a number. | path `id`: integer<br>body: [LibraryChange](#librarychange) | 200 [LibraryInfo](#libraryinfo) | 400, 404 |
 | `POST /api/libraries/{id}/remove` | Remove a library with all its folders (editors): their records go to a folder of another library around them, or are deleted with their images. Files are not touched. | path `id`: integer | 200 [LibraryRemoved](#libraryremoved) | 404 |
@@ -682,6 +683,7 @@ One of:
 | Field | Type | Description |
 |---|---|---|
 | `exclude` (optional) | string \| null | A folder below the root (relative, `/` separators) for crawls to skip: its records are deleted (the files stay). |
+| `folder_patterns` (optional) | null \| [FolderPatternsChange](#folderpatternschange) |  |
 | `include` (optional) | string \| null | An excluded folder to crawl again (its archives come back with the next crawl). |
 | `library` (optional) | integer \| null | Move the folder (with its records) to this library. |
 | `monitored` (optional) | boolean \| null |  |
@@ -698,6 +700,14 @@ A folder below a library folder's root that holds archives.
 | `archives` | integer | Archives directly in it. |
 | `folder` | string | Relative to the root (`/` separators). |
 | `pattern` (optional) | string \| null | Its own pattern; none: the library folder's. |
+
+### FolderPatternsChange
+
+| Field | Type | Description |
+|---|---|---|
+| `below` (optional) | boolean | The folders below them that hold archives too. Below the root, they forget theirs and so use the root's. |
+| `folders` | string[] | Relative to the library folder's root (`/` separators); `""` is the root. |
+| `pattern` | string | Their path pattern; `""` forgets it. |
 
 ### FolderRequest
 
@@ -1086,6 +1096,27 @@ Models with equal or similar values in one column.
 | `id` | integer | The missing record, whose metadata is kept. |
 | `path` | string | The archive path of the record crawled at the new location. |
 
+### NameCheck
+
+What the file name check finds.
+
+| Field | Type | Description |
+|---|---|---|
+| `checked` | integer | Models whose folder's pattern names files. |
+| `enabled` | boolean | Whether the check is on (`warn_file_names`): only then are warnings raised. |
+| `examples` | [NameMismatch](#namemismatch)[] | A few of the mismatches. |
+| `mismatched` | integer |  |
+| `missing` | integer | Models without a value in a field the name needs. |
+
+### NameMismatch
+
+An archive whose name is not the one its pattern gives.
+
+| Field | Type | Description |
+|---|---|---|
+| `expected` | string | The name expected, without the extension. |
+| `path` | string | Below the library folder's root. |
+
 ### NamedId
 
 | Field | Type | Description |
@@ -1457,6 +1488,7 @@ The settings, with their effective values (defaults filled in).
 | `trash_folder_path` | string |  |
 | `use_trash_folder` | boolean | Deleted archives go to `trash_folder_path` (when set) instead of being deleted. |
 | `view_thumb_size` | integer | Longest edge of a thumbnail made from a model viewer capture (default: `max_thumb_size`). |
+| `warn_file_names` | boolean | Warn when an archive's name is not the one its folder's path pattern gives. |
 | `warn_low_compression` | boolean |  |
 | `warn_nested_archive` | boolean |  |
 | `warn_no_images` | boolean |  |
@@ -1621,6 +1653,7 @@ A model file inside an archive that the viewer can show.
 | Field | Type | Description |
 |---|---|---|
 | `members` | [WarningMember](#warningmember)[] | The members that trigger it now (empty for warnings raised by an absence, or ones that no longer reproduce). |
+| `note` (optional) | string \| null | More about a warning that is not about the archive's files: the file name expected. |
 | `warning` | string |  |
 
 ### WorkerInfo

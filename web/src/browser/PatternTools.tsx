@@ -5,11 +5,18 @@ import { ActionIcon, Button, Code, Menu, Popover, Table, Text, Tooltip } from "@
 import { notifications } from "@mantine/notifications";
 import { IconBookmark, IconDeviceFloppy, IconHelp, IconX } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Fragment } from "react";
 
 import { api, unwrap } from "../api/client";
 import { PARSE_PATTERNS, SAVED_PATTERNS, savedPatterns, TOKENS, withoutPattern, withPattern } from "./patterns";
 
-export function PatternTools({ pattern, onChange, mode }: { pattern: string; onChange: (p: string) => void; mode: "sort" | "parse" }) {
+export function PatternTools({ pattern, onChange, mode, more = [] }: {
+  pattern: string;
+  onChange: (p: string) => void;
+  mode: "sort" | "parse";
+  /** Other patterns to pick from, below the saved ones. */
+  more?: { label: string; patterns: string[] }[];
+}) {
   const queryClient = useQueryClient();
   const key = mode === "sort" ? SAVED_PATTERNS : PARSE_PATTERNS;
   const prefs = useQuery({ queryKey: ["me-settings"], queryFn: async () => unwrap(await api.GET("/api/me/settings")) as Record<string, unknown> });
@@ -86,7 +93,7 @@ export function PatternTools({ pattern, onChange, mode }: { pattern: string; onC
             Saved
           </Button>
         </Menu.Target>
-        <Menu.Dropdown maw={480}>
+        <Menu.Dropdown maw={480} mah={420} style={{ overflowY: "auto" }}>
           <Menu.Item
             leftSection={<IconDeviceFloppy size={14} />}
             disabled={!pattern.trim() || saved.includes(pattern.trim())}
@@ -120,6 +127,19 @@ export function PatternTools({ pattern, onChange, mode }: { pattern: string; onC
                 {p}
               </Text>
             </Menu.Item>
+          ))}
+          {more.filter((g) => g.patterns.length > 0).map((g) => (
+            <Fragment key={g.label}>
+              <Menu.Divider />
+              <Menu.Label>{g.label}</Menu.Label>
+              {g.patterns.map((p) => (
+                <Menu.Item key={p} onClick={() => onChange(p)}>
+                  <Text size="xs" ff="monospace">
+                    {p}
+                  </Text>
+                </Menu.Item>
+              ))}
+            </Fragment>
           ))}
         </Menu.Dropdown>
       </Menu>

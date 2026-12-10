@@ -4,6 +4,18 @@
 
 - **Update button at the top of every page:** editors can start *Libraries → Update all* from any page. The button
   shows a spinner and is disabled while such an update waits or runs, and is disabled when there are no libraries.
+- **File name check:** with *Settings → Library → Warnings → Archives whose name does not match their folder's path
+  pattern* on (off by default; the setting says how many it would mark), the last part of a folder's pattern also says
+  how its files are named. With `{date} - {title}`, a model *model a* of 2025-11 in `model a.zip` gets the warning *File
+  name does not match the pattern*, and one without a date *File name pattern needs: date*. The *Files* tab shows the
+  name expected. The warnings follow edits, lookup changes, crawls, sorts and pattern changes by themselves.
+- **Set pattern…** replaces *Crawl with a pattern…* in the folder menu of the filter pane's Path section: it keeps a
+  pattern without crawling (or with *Save and crawl*), can set the folders below too, shows how many archives' names
+  would not fit, and offers the patterns saved in Sort files and those other folders use. It no longer starts from the
+  pattern of a folder above, which crawls do not use for that folder.
+- **Settings → Patterns: several folders at once:** tick folders and *Set the pattern of N folders…*.
+- API: `GET /api/libraries/name-check`, `folder_patterns` in `PATCH /api/libraries/folders/{id}`, `note` in a model's
+  warning details, and `warn_file_names` in the library settings (`PUT` needs it, as every other field).
 
 ## 2026.48.4 — 2026-11-26
 

@@ -118,7 +118,7 @@ pub async fn rename(
     match outcome {
         None => Err(ApiError::not_found(format!("no {id}"))),
         Some(Some(paths)) => {
-            lib.schedule_sidecars(paths);
+            lib.edited(paths).await;
             Ok(StatusCode::NO_CONTENT)
         }
         Some(None) => Err(ApiError::new(StatusCode::CONFLICT, "the name is taken")),
@@ -165,7 +165,7 @@ pub async fn delete(State(lib): State<AppState>, me: CurrentUser, Path((kind, id
         })
         .await?;
     let paths = paths.ok_or_else(|| ApiError::not_found(format!("no {id}")))?;
-    lib.schedule_sidecars(paths);
+    lib.edited(paths).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -206,7 +206,7 @@ pub async fn merge(
         })
         .await?;
     let paths = paths.ok_or_else(|| ApiError::not_found("no such row"))?;
-    lib.schedule_sidecars(paths);
+    lib.edited(paths).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -323,7 +323,7 @@ pub async fn merge_tags(State(lib): State<AppState>, me: CurrentUser, Json(m): J
             })?)
         })
         .await?;
-    lib.schedule_sidecars(paths);
+    lib.edited(paths).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -395,7 +395,7 @@ pub async fn change_author(State(lib): State<AppState>, me: CurrentUser, Json(c)
             })?)
         })
         .await?;
-    lib.schedule_sidecars(paths);
+    lib.edited(paths).await;
     Ok(StatusCode::NO_CONTENT)
 }
 

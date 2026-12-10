@@ -74,33 +74,42 @@ pub struct SortSource {
 pub fn sort_sources(conn: &Connection, ids: &[i64]) -> Result<Vec<SortSource>> {
     let json = super::id_json(ids);
     let mut st = conn.prepare(&format!(
-        "SELECT m.id, {}, m.title, m.source, m.creator, m.release_year, m.release_month, m.url, \
-         m.sequence, scu.name, col.name, sub.name, rel.name FROM models m \
-         LEFT JOIN sculptors scu ON m.sculptor_id = scu.id \
-         LEFT JOIN collections col ON m.collection_id = col.id \
-         LEFT JOIN subcollections sub ON m.subcollection_id = sub.id \
-         LEFT JOIN releases rel ON m.release_id = rel.id \
-         WHERE m.id IN (SELECT value FROM json_each(?1)) ORDER BY m.id",
+        "SELECT {SORT_COLUMNS}, {} FROM models m {SORT_JOINS} WHERE m.id IN (SELECT value FROM json_each(?1)) ORDER BY m.id",
         super::schema_sql::archive_path_sql("m")
     ))?;
     st.query_map([json], |r| {
-        Ok(SortSource {
-            id: r.get(0)?,
-            archive_path: r.get::<_, Option<String>>(1)?.map(|p| crate::relpath::on_disk(&p)),
-            title: r.get(2)?,
-            source: r.get(3)?,
-            creator: r.get(4)?,
-            release_year: r.get(5)?,
-            release_month: r.get(6)?,
-            url: r.get(7)?,
-            sequence: r.get(8)?,
-            sculptor: r.get(9)?,
-            collection: r.get(10)?,
-            subcollection: r.get(11)?,
-            release: r.get(12)?,
-        })
+        let path = r.get::<_, Option<String>>(12)?.map(|p| crate::relpath::on_disk(&p));
+        Ok(SortSource { archive_path: path, ..sort_source(r)? })
     })?
     .collect()
+}
+
+/// The columns [`sort_source`] reads, first in a query of `models m` with [`SORT_JOINS`].
+pub(crate) const SORT_COLUMNS: &str = "m.id, m.title, m.source, m.creator, m.release_year, m.release_month, m.url, \
+     m.sequence, scu.name, col.name, sub.name, rel.name";
+
+pub(crate) const SORT_JOINS: &str = "LEFT JOIN sculptors scu ON m.sculptor_id = scu.id \
+     LEFT JOIN collections col ON m.collection_id = col.id \
+     LEFT JOIN subcollections sub ON m.subcollection_id = sub.id \
+     LEFT JOIN releases rel ON m.release_id = rel.id";
+
+/// A row's [`SORT_COLUMNS`]; the archive's path is left out.
+pub(crate) fn sort_source(r: &rusqlite::Row) -> Result<SortSource> {
+    Ok(SortSource {
+        id: r.get(0)?,
+        archive_path: None,
+        title: r.get(1)?,
+        source: r.get(2)?,
+        creator: r.get(3)?,
+        release_year: r.get(4)?,
+        release_month: r.get(5)?,
+        url: r.get(6)?,
+        sequence: r.get(7)?,
+        sculptor: r.get(8)?,
+        collection: r.get(9)?,
+        subcollection: r.get(10)?,
+        release: r.get(11)?,
+    })
 }
 
 /// Point models at their moved archives (absolute paths); a path outside every

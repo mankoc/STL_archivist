@@ -20,6 +20,8 @@ export const LIBRARY_KEYS = [
   "editor",
   "lookups",
   "libraries",
+  "folder-patterns",
+  "name-check",
   "grid",
   "folders",
   "folder-cells",
