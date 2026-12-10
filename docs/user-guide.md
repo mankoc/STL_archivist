@@ -92,7 +92,8 @@ archive as its sidecar describes it, without opening it (unless its size differs
 one the sidecar recorded).
 
 - **Update all** re-crawls every folder in the list with its saved pattern, matches archives
-  moved from one folder to another, and removes the records of archives that are gone.
+  moved from one folder to another, and removes the records of archives that are gone. The
+  **Update** button at the top of every page does the same (editors).
 - Each folder in the list has buttons to crawl it alone or to remove it from the list
   (removing it from the list does not delete records or files).
 

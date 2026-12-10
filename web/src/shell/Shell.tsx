@@ -25,11 +25,12 @@ import { type FormEvent, lazy, Suspense, useEffect, useState } from "react";
 import { ACCENT_SETTING, DEFAULT_ACCENT, isAccent, useSetAccent } from "../accent";
 import { api, type Schemas, unwrap } from "../api/client";
 import { useServerEvents } from "../api/events";
-import { UserContext } from "../auth/user";
+import { hasRole, UserContext } from "../auth/user";
 import { BrowserPage } from "../browser/BrowserPage";
 import splash from "../help/splash.jpg";
 import { type Page, usePage } from "./route";
 import { STATUS_BAR_HEIGHT, StatusBar } from "./StatusBar";
+import { UpdateAllButton } from "./UpdateAllButton";
 import { UpdateBanner } from "./UpdateBanner";
 import { CHECK_UPDATES } from "./updates";
 
@@ -102,6 +103,7 @@ export function Shell({ user }: { user: Schemas["User"] }) {
                     </Stack>
                   </Button>
                 ))}
+                {hasRole(user, "editor") && <UpdateAllButton />}
               </Group>
             </Group>
             <Group gap="xs">

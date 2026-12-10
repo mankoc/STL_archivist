@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Update button at the top of every page:** editors can start *Libraries → Update all* from any page. The button
+  shows a spinner and is disabled while such an update waits or runs, and is disabled when there are no libraries.
+
 ## 2026.48.4 — 2026-11-26
 
 - **AI tagger: collections from the image tags:** with *Collection and subcollection* ticked, the tags the model

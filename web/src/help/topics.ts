@@ -123,7 +123,7 @@ export const TOPICS: Topic[] = [
       ] },
       { h: "The libraries list" },
       { list: [
-        "**Update all** re-crawls every library with its saved pattern, matches archives moved between libraries, then removes the records of archives that are gone.",
+        "**Update all** re-crawls every library with its saved pattern, matches archives moved between libraries, then removes the records of archives that are gone. The **Update** button at the top of every page does the same (editors).",
         "Each library can be renamed, given another folder, or removed; each of its folders has buttons to **monitor** it, **crawl** it, [move it](libraries) to another place, or remove it.",
         "**Exclude a folder** (the crossed-out folder button) picks a folder inside a library folder that crawls and monitoring skip, with the folders inside it: the records of its archives are removed at once (the files stay). It is listed under the library folder as *Not crawled*; its **×** includes it again, and the next crawl brings its archives back. A folder holding another library folder cannot be excluded: remove that folder from its library instead.",
         "Editors can only choose folders the administrator made available (`roots`); administrators can choose any folder on the server.",

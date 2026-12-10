@@ -251,7 +251,7 @@ are cancelled, and the `METADATA.7z` sidecars of the latest edits are written fi
    *Actions* (AI tagger, clear warnings, rescan, thumbnails, sort files, delete files, remove),
    or right-click them for the same actions and, for one model, its archive (download, open,
    copy path). In the filter tree, a folder opens on a click and filters on a double-click.
-3. **Libraries → Update all** re-crawls every library later, keeping the records of archives moved
+3. **Libraries → Update all** (or **Update** at the top of any page) re-crawls every library later, keeping the records of archives moved
    between libraries and removing those of archives that are gone.
 4. Or let the server keep up: the eye button on a library **monitors** it. The server
    compares it with the library every 30 minutes (*Settings → Library*) by file size and
