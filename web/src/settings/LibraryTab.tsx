@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { api, type Schemas, unwrap } from "../api/client";
+import { NameCheck } from "../browser/NameCheck";
 import { type LibrarySettings, SETTINGS_QUERY } from "./librarySettings";
 import { fetchFreeVisionModels, modelSlug } from "./openrouter";
 
@@ -87,6 +88,12 @@ export function LibrarySettingsForm({ editable }: { editable: boolean }) {
           {check("warn_no_images", "Archives without images")}
           {check("warn_nested_archive", "Nested archives")}
           {check("warn_no_printable", "Archives without printable files")}
+          {check("warn_file_names", "Archives whose name does not match their folder's path pattern")}
+          {editable && (
+            <div style={{ paddingLeft: 32 }}>
+              <NameCheck />
+            </div>
+          )}
           <Group align="flex-end">
             {check("warn_low_compression", "Low compression rate, above")}
             <NumberInput

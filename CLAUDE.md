@@ -99,6 +99,11 @@ stl_database/
 - **Path patterns:** a library folder's is `libraries.pattern`; a folder below its root may have
   its own in `folder_patterns` (`libraries::FolderPatterns`), for the archives directly in it
   only: sub-folders use theirs or the library folder's. Crawls and Rescan use them.
+- **File name check:** `storage::names` (warning lines in `models.warning`, off by default:
+  `warn_file_names`). It depends on the model's data and pattern, so after a write that changes
+  either, call `lib.edited(paths)` (edits; it queues the sidecars too) or `lib.refresh_names(scope)`;
+  jobs do it when they end (`names.rs` in `stl-server`). Check only the models concerned: a
+  warning the user cleared must stay cleared.
 - **Missing records:** a crawl never treats what it could not see as gone: records below an
   unreadable folder are not judged, a library that lists empty is flagged, not deleted
   (`Summary.listing_incomplete`), and a flagged archive found again is unflagged.
@@ -121,7 +126,8 @@ stl_database/
   library route takes an `auth::CurrentUser` and calls `me.require(Role::…)` when it needs
   more than viewer (writes: `Editor`; users, backups, compacting, clearing: `Admin`). Tests get
   a session with `TestLib::user(name, role)`; `library_with` adjusts the config.
-- **Edits:** after a write commits, call `lib.schedule_sidecars(archive_paths)`; delete
+- **Edits:** after a write commits, call `lib.edited(archive_paths)` (or `lib.schedule_sidecars` when no field
+  of the models changed); delete
   thumbnails with one `lib.drop_thumbs` after the commit (never `thumbs.delete_many`: image ids are reused). Writes under `/api/models`,
   `/api/images`, `/api/lookups`, `/api/maintenance`, `/api/libraries` and `/api/ai/commit` are announced by
   the `announce_changes` middleware (POSTs that only read are listed there). Library settings

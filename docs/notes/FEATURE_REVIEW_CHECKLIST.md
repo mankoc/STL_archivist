@@ -31,7 +31,7 @@ yet**, so the items marked (UI) have never been seen running.
 
 ### Per-folder path patterns
 
-- [ ] (UI) *Crawl with a pattern…* appears in the Path section's right-click menu, pre-filled with the folder's
+- [ ] (UI) *Set pattern…* appears in the Path section's right-click menu, pre-filled with the folder's
       current pattern.
 - [ ] Start it on a subfolder: the fields fill from the new pattern, read from the library's root.
 - [ ] (UI) The Libraries page lists it under the library folder as `folder: pattern`.

@@ -32,19 +32,19 @@ Decisions taken:
 
 - [x] *Update all* in the icon bar: editors only, disabled without libraries or while an update waits or runs.
 
-## 2. File name check and *Set pattern…*
+## 2. File name check and *Set pattern…* (`feature/file-name-check`)
 
-- [ ] Compare the file name with the one built from the model's data and the last part of the folder's pattern (its own,
+- [x] Compare the file name with the one built from the model's data and the last part of the folder's pattern (its own,
       else the library folder's). Letter case, characters not allowed in names and the `_1` of a taken name do not
       count. Patterns whose last part has no field, or has `*`, are not checked.
-- [ ] Two warnings: *File name does not match the pattern*, and *File name pattern needs: date* when a field is empty.
+- [x] Two warnings: *File name does not match the pattern*, and *File name pattern needs: date* when a field is empty.
       The expected name is shown in the detail pane, not in the warning (the Warnings filter lists each text).
-- [ ] Refresh them after crawls, edits, lookup renames, sorts and pattern changes, before the sidecars are written.
-- [ ] Right-click a folder → *Set pattern…* (replaces *Crawl with a pattern…*): saves without crawling, or *Save and
+- [x] Refresh them after crawls, edits, lookup renames, sorts and pattern changes, before the sidecars are written.
+- [x] Right-click a folder → *Set pattern…* (replaces *Crawl with a pattern…*): saves without crawling, or *Save and
       crawl*; a sample, the number of mismatches, *Also set on sub-folders*, saved patterns, another folder's pattern,
       *Infer with AI*.
-- [ ] Settings → Patterns: set several folders at once.
-- [ ] Bug: *Crawl with a pattern…* prefills a parent folder's pattern, which crawls do not use for that folder
+- [x] Settings → Patterns: set several folders at once.
+- [x] Bug: *Crawl with a pattern…* prefills a parent folder's pattern, which crawls do not use for that folder
       (`folderPattern` in `web/src/browser/patterns.ts`).
 
 ## 3. Sort files follows the pattern

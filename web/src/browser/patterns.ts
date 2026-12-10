@@ -2,6 +2,8 @@
 // patterns a user saved (the `/api/me/settings` keys `SAVED_PATTERNS` and
 // `PARSE_PATTERNS`).
 
+import { pathKey, relativeTo } from "../jobs/libraries";
+
 /** Tokens and their aliases, as `path_pattern::token_field` and `sort_files::values` know them. */
 export const TOKENS: { token: string; aliases: string[]; field: string }[] = [
   { token: "creator", aliases: ["author"], field: "Creator" },
@@ -41,21 +43,57 @@ export const SAVED_PATTERNS = "sort_patterns";
 export const PARSE_PATTERNS = "parse_patterns";
 
 interface PatternFolder {
+  id: number;
   root: string;
   pattern?: string | null;
   subfolder_patterns: { folder: string; pattern: string }[];
 }
 
-/** The pattern a crawl of `folder` uses: the deepest one kept for it, else its library folder's. */
-export function folderPattern(folder: string, libraries: { folders: PatternFolder[] }[]): string {
-  const plain = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
-  const target = plain(folder);
-  const holds = (base: string) => target === base || target.startsWith(`${base}/`);
-  const deepest = <T,>(items: T[], path: (item: T) => string) => items.filter((i) => holds(path(i))).sort((a, b) => path(b).length - path(a).length)[0];
-  const holder = deepest(libraries.flatMap((l) => l.folders).filter((f) => f.root), (f) => plain(f.root));
-  if (!holder) return "";
-  const own = deepest(holder.subfolder_patterns, (s) => `${plain(holder.root)}/${s.folder}`);
-  return own?.pattern ?? holder.pattern ?? "";
+/** Where a folder lies: its library folder, its path below the root (`""`: the root), and the patterns there. */
+export interface FolderPlace {
+  id: number;
+  root: string;
+  rel: string;
+  /** Its own pattern (the root's: the library folder's), else `""`. */
+  own: string;
+  /** The library folder's. */
+  library: string;
+}
+
+/** The library folder holding `folder` (the deepest one), or null outside every library. */
+export function folderPlace(folder: string, libraries: { folders: PatternFolder[] }[]): FolderPlace | null {
+  const target = pathKey(folder);
+  const holder = libraries
+    .flatMap((l) => l.folders)
+    .filter((f) => f.root && (target === pathKey(f.root) || target.startsWith(`${pathKey(f.root)}/`)))
+    .sort((a, b) => pathKey(b.root).length - pathKey(a.root).length)[0];
+  if (!holder) return null;
+  const rel = relativeTo(holder.root, folder) ?? "";
+  const library = holder.pattern ?? "";
+  // A folder's pattern is for the archives directly in it: not the one of a folder above.
+  const own = rel ? holder.subfolder_patterns.find((s) => pathKey(`${holder.root.replace(/[\\/]+$/, "")}/${s.folder}`) === target)?.pattern ?? "" : library;
+  return { id: holder.id, root: holder.root, rel, own, library };
+}
+
+/** The patterns the libraries' folders use, the most used first. */
+export function usedPatterns(libraries: { folders: PatternFolder[] }[]): string[] {
+  const uses = new Map<string, number>();
+  for (const f of libraries.flatMap((l) => l.folders)) {
+    for (const p of [f.pattern, ...f.subfolder_patterns.map((s) => s.pattern)]) if (p) uses.set(p, (uses.get(p) ?? 0) + 1);
+  }
+  return [...uses].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([p]) => p);
+}
+
+/** What the file name check finds, in one line. */
+export function nameCheckText(c: { checked: number; mismatched: number; missing: number }): string {
+  if (c.checked === 0) return "File names: nothing to check (the pattern's last part has no field, or there are no archives).";
+  const of = `of ${c.checked.toLocaleString()} archive${c.checked === 1 ? "" : "s"}`;
+  if (c.mismatched + c.missing === 0) return c.checked === 1 ? "File names: the archive fits the pattern." : `File names: all ${of.slice(3)} fit the pattern.`;
+  const parts = [
+    c.mismatched > 0 && `${c.mismatched.toLocaleString()} ${of} ${c.mismatched === 1 ? "has" : "have"} another name`,
+    c.missing > 0 && `${c.missing.toLocaleString()} ${c.mismatched > 0 ? "" : `${of} `}${c.missing === 1 ? "lacks" : "lack"} a field the name needs`,
+  ];
+  return `File names: ${parts.filter(Boolean).join("; ")}.`;
 }
 
 /** A field as the crawl names it, for a person: `sculptor_name` is "Sculptor". */

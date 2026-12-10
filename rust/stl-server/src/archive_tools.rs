@@ -9,7 +9,7 @@ use stl_core::control::Control;
 use stl_core::rescan::{self, Options};
 use stl_core::rules::{self, Checks, PresupportPatterns};
 use stl_core::storage::libraries::{FolderPatterns, Roots};
-use stl_core::storage::{model_files, crawl as crawl_db, jobs as jobs_db};
+use stl_core::storage::{model_files, names, crawl as crawl_db, jobs as jobs_db};
 use utoipa::ToSchema;
 
 use crate::Library;
@@ -247,6 +247,8 @@ pub struct WarningSection {
     /// The members that trigger it now (empty for warnings raised by an
     /// absence, or ones that no longer reproduce).
     pub members: Vec<WarningMember>,
+    /// More about a warning that is not about the archive's files: the file name expected.
+    pub note: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -256,9 +258,22 @@ pub struct WarningDetails {
     pub error: Option<String>,
 }
 
+/// What the file name check's warnings leave out: the name expected, or the pattern that
+/// needs the fields.
+fn name_note(line: &str, pattern: &str, expected: &names::Expected) -> Option<String> {
+    match expected {
+        names::Expected::Name(n) if line == names::WARNING_MISMATCH => Some(format!("expected “{n}” from the pattern {pattern}")),
+        names::Expected::Missing(_) if line.starts_with(names::WARNING_NEEDS) => {
+            Some(format!("the folder's pattern is {pattern}; fill the field in, or change the pattern"))
+        }
+        _ => None,
+    }
+}
+
 /// Warning Details: which archive members trigger each stored warning line
 /// (every check on, as the desktop's `_WarningDetailRunnable`).
-pub fn warning_details(lib: &Library, path: Option<&str>, warning: Option<&str>) -> WarningDetails {
+pub fn warning_details(lib: &Library, id: i64, path: Option<&str>, warning: Option<&str>) -> WarningDetails {
+    let name = lib.db.with(|c| names::explain(c, id)).unwrap_or_default();
     let lines: Vec<String> = warning.unwrap_or("").split('\n').map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect();
     let mut matches: Vec<(&'static str, Vec<String>)> = Vec::new();
     let mut sizes: std::collections::HashMap<String, Option<u64>> = std::collections::HashMap::new();
@@ -290,12 +305,13 @@ pub fn warning_details(lib: &Library, path: Option<&str>, warning: Option<&str>)
     let sections = lines
         .into_iter()
         .map(|line| {
+            let note = name.as_ref().and_then(|(pattern, e)| name_note(&line, pattern, e));
             let members = matches
                 .iter()
                 .find(|(w, _)| *w == line)
                 .map(|(_, ms)| ms.iter().map(|n| WarningMember { name: n.clone(), size: sizes.get(n).copied().flatten() }).collect())
                 .unwrap_or_default();
-            WarningSection { warning: line, members }
+            WarningSection { warning: line, members, note }
         })
         .collect();
     WarningDetails { sections, error }

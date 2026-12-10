@@ -1,23 +1,43 @@
 import {
-  fieldLabel, folderPattern, missingChoice, missingValue, savedPatterns, withoutPattern, withPattern } from "./patterns";
+  fieldLabel, folderPlace, missingChoice, missingValue, nameCheckText, savedPatterns, usedPatterns, withoutPattern, withPattern } from "./patterns";
 
-describe("folderPattern", () => {
-  const libraries = [
-    {
-      folders: [
-        { root: "D:\\STL", pattern: "{creator}/{title}", subfolder_patterns: [{ folder: "Packs", pattern: "{release}/{title}" }, { folder: "Packs/Old", pattern: "{title}" }] },
-        { root: "D:/STL/Inner", pattern: null, subfolder_patterns: [] },
-      ],
-    },
-  ];
+const libraries = [
+  {
+    folders: [
+      { id: 1, root: "D:\\STL", pattern: "{creator}/{title}", subfolder_patterns: [{ folder: "Packs", pattern: "{release}/{title}" }, { folder: "Packs/Old", pattern: "{title}" }] },
+      { id: 2, root: "D:/STL/Inner", pattern: null, subfolder_patterns: [{ folder: "a", pattern: "{title}" }] },
+    ],
+  },
+];
 
-  it("takes the deepest pattern kept, else the library folder's", () => {
-    expect(folderPattern("D:/STL/Other", libraries)).toBe("{creator}/{title}");
-    expect(folderPattern("D:/STL/Packs/2024", libraries)).toBe("{release}/{title}");
-    expect(folderPattern("D:/STL/Packs/Old/x", libraries)).toBe("{title}");
-    expect(folderPattern("D:/STL/Packs2", libraries)).toBe("{creator}/{title}");
-    expect(folderPattern("D:/STL/Inner/a", libraries)).toBe("");
-    expect(folderPattern("E:/elsewhere", libraries)).toBe("");
+describe("folderPlace", () => {
+  it("finds the library folder, and the folder's own pattern", () => {
+    expect(folderPlace("D:/STL/Packs", libraries)).toEqual({ id: 1, root: "D:\\STL", rel: "Packs", own: "{release}/{title}", library: "{creator}/{title}" });
+    expect(folderPlace("d:/stl/packs/old", libraries)?.own).toBe("{title}");
+    expect(folderPlace("D:/STL/Inner/a", libraries)).toMatchObject({ id: 2, rel: "a", own: "{title}", library: "" });
+    expect(folderPlace("D:/STL", libraries)).toMatchObject({ id: 1, rel: "", own: "{creator}/{title}" });
+    expect(folderPlace("E:/elsewhere", libraries)).toBeNull();
+    expect(folderPlace("D:/STL2", libraries)).toBeNull();
+  });
+
+  it("does not take the pattern of a folder above, as crawls do not", () => {
+    expect(folderPlace("D:/STL/Packs/2024", libraries)).toMatchObject({ rel: "Packs/2024", own: "", library: "{creator}/{title}" });
+  });
+});
+
+describe("usedPatterns", () => {
+  it("lists each pattern once, the most used first", () => {
+    expect(usedPatterns(libraries)).toEqual(["{title}", "{creator}/{title}", "{release}/{title}"]);
+    expect(usedPatterns([])).toEqual([]);
+  });
+});
+
+describe("nameCheckText", () => {
+  it("says what the check finds", () => {
+    expect(nameCheckText({ checked: 0, mismatched: 0, missing: 0 })).toContain("nothing to check");
+    expect(nameCheckText({ checked: 1, mismatched: 0, missing: 0 })).toBe("File names: the archive fits the pattern.");
+    expect(nameCheckText({ checked: 12, mismatched: 3, missing: 1 })).toBe("File names: 3 of 12 archives have another name; 1 lacks a field the name needs.");
+    expect(nameCheckText({ checked: 2, mismatched: 0, missing: 2 })).toBe("File names: 2 of 2 archives lack a field the name needs.");
   });
 });
 

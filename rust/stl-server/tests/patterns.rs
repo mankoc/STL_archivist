@@ -160,3 +160,120 @@ async fn a_stored_folder_pattern_can_be_changed_and_forgotten() {
     assert_eq!(r.json()["subfolder_patterns"], json!([]));
     assert_eq!(set("../Sub", "x").await.status, axum::http::StatusCode::BAD_REQUEST);
 }
+
+/// The warning of the archive named `name`.
+fn warning(lib: &TestLib, name: &str) -> String {
+    let sql = "SELECT coalesce(warning, '') FROM models WHERE rel_path LIKE '%' || ?1";
+    lib.state.db.with(|c| c.query_row(sql, [name], |r| r.get(0))).unwrap()
+}
+
+const MISMATCH: &str = "File name does not match the pattern";
+const NEEDS_DATE: &str = "File name pattern needs: date";
+
+/// A library `archives` with the pattern `{title}` and its folder `Dated` with
+/// `{date} - {title}`, holding `model a.zip` and `2025-11 - model b.zip`; the check on.
+async fn dated_library() -> (TestLib, String, i64, std::path::PathBuf) {
+    let lib = empty_library();
+    let off = r#"{"metadata_sidecar_enabled": false, "warn_file_names": true, "warn_no_images": false}"#;
+    std::fs::write(lib.dir.path().join("settings.json"), off).unwrap();
+    let ed = lib.user("ed", Role::Editor);
+    let root = lib.dir.path().join("archives");
+    write_zip(&root.join("Dated").join("model a.zip"));
+    write_zip(&root.join("Dated").join("2025-11 - model b.zip"));
+    run(&lib, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy(), "pattern": "{title}"})).await;
+    let id: i64 = lib.state.db.with(|c| c.query_row("SELECT id FROM libraries", [], |r| r.get(0))).unwrap();
+    let r = call(&lib.state, "PATCH", &format!("/api/libraries/folders/{id}"), Some(&ed), Some(json!({"folder_patterns": {"folders": ["Dated"], "pattern": "{date} - {title}"}}))).await;
+    assert_eq!(r.json()["subfolder_patterns"], json!([{"folder": "Dated", "pattern": "{date} - {title}"}]));
+    (lib, ed, id, root)
+}
+
+fn id_of(lib: &TestLib, name: &str) -> i64 {
+    lib.state.db.with(|c| c.query_row("SELECT id FROM models WHERE rel_path LIKE '%' || ?1", [name], |r| r.get(0))).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn file_names_are_checked_against_the_pattern() {
+    let (lib, ed, folder_id, root) = dated_library().await;
+    assert_eq!(warning(&lib, "model a.zip"), NEEDS_DATE);
+    let a = id_of(&lib, "model a.zip");
+    let cell = async |id: i64, field: &str, value: &str| {
+        call(&lib.state, "PATCH", "/api/models/cells", Some(&ed), Some(json!({"edits": [{"id": id, "field": field, "value": value}]}))).await
+    };
+
+    // The model has the date its file name lacks.
+    cell(a, "date", "2025-11").await;
+    assert_eq!(warning(&lib, "model a.zip"), MISMATCH);
+    let d = call(&lib.state, "GET", &format!("/api/models/{a}/warnings"), Some(&ed), None).await.json();
+    assert_eq!(d["sections"][0]["warning"], MISMATCH);
+    assert_eq!(d["sections"][0]["note"], "expected “2025-11 - model a” from the pattern {date} - {title}");
+
+    // A name that fits, after its data is right.
+    let b = id_of(&lib, "model b.zip");
+    cell(b, "title", "model b").await;
+    cell(b, "date", "2025-11").await;
+    assert_eq!(warning(&lib, "model b.zip"), "");
+    cell(b, "title", "Another").await;
+    assert_eq!(warning(&lib, "model b.zip"), MISMATCH);
+    cell(b, "title", "model b").await;
+
+    // A cleared warning stays cleared when the library is crawled; a rescan finds it again.
+    call(&lib.state, "POST", "/api/models/clear-warnings", Some(&ed), Some(json!({"ids": [a]}))).await;
+    let crawl = json!({"kind": "crawl", "folder": root.to_string_lossy()});
+    write_zip(&root.join("Dated").join("model c.zip"));
+    run(&lib, &ed, crawl).await;
+    assert_eq!(warning(&lib, "model a.zip"), "");
+    assert_eq!(warning(&lib, "model c.zip"), NEEDS_DATE, "a new archive is checked");
+    run(&lib, &ed, json!({"kind": "rescan", "ids": [a]})).await;
+    assert_eq!(warning(&lib, "model a.zip"), MISMATCH);
+
+    // The folder goes back to the library's pattern.
+    let set = async |body: Value| call(&lib.state, "PATCH", &format!("/api/libraries/folders/{folder_id}"), Some(&ed), Some(body)).await;
+    set(json!({"subfolder": {"folder": "Dated", "pattern": ""}})).await;
+    assert_eq!((warning(&lib, "model a.zip").as_str(), warning(&lib, "model b.zip").as_str()), ("", MISMATCH));
+
+    // A pattern given with a crawl counts too, for the archives it did not read again.
+    let dated = root.join("Dated").to_string_lossy().into_owned();
+    run(&lib, &ed, json!({"kind": "crawl", "folder": dated, "in_library": true, "pattern": "{date} - {title}"})).await;
+    assert_eq!((warning(&lib, "model a.zip").as_str(), warning(&lib, "model b.zip").as_str()), (MISMATCH, ""));
+    assert_eq!(set(json!({"folder_patterns": {"folders": ["../x"], "pattern": "x"}})).await.status, axum::http::StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_renamed_creator_is_checked_again() {
+    let (lib, ed, folder_id, _root) = dated_library().await;
+    let a = id_of(&lib, "model a.zip");
+    let body = json!({"folder_patterns": {"folders": [""], "pattern": "{creator} {title}", "below": true}});
+    let r = call(&lib.state, "PATCH", &format!("/api/libraries/folders/{folder_id}"), Some(&ed), Some(body)).await.json();
+    assert_eq!((r["pattern"].as_str(), r["subfolder_patterns"].clone()), (Some("{creator} {title}"), json!([])));
+    let edits = json!({"edits": [{"id": a, "field": "creator", "value": "Other"}, {"id": a, "field": "title", "value": "a"}]});
+    call(&lib.state, "PATCH", "/api/models/cells", Some(&ed), Some(edits)).await;
+    assert_eq!(warning(&lib, "model a.zip"), MISMATCH);
+    call(&lib.state, "POST", "/api/authors", Some(&ed), Some(json!({"action": "rename", "name": "Other", "to": "Model"}))).await;
+    assert_eq!(warning(&lib, "model a.zip"), "");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_name_check_is_tried_and_turned_off() {
+    let (lib, ed, _, root) = dated_library().await;
+    let check = async |query: String| call(&lib.state, "GET", &format!("/api/libraries/name-check{query}"), Some(&ed), None).await;
+    let all = check(String::new()).await.json();
+    assert_eq!((all["enabled"].as_bool(), all["checked"].as_i64(), all["missing"].as_i64()), (Some(true), Some(2), Some(1)), "{all}");
+    let dated = enc(&root.join("Dated").to_string_lossy());
+    let typed = check(format!("?folder={dated}&pattern={}", enc("{title} x"))).await.json();
+    assert_eq!((typed["checked"].as_i64(), typed["mismatched"].as_i64()), (Some(2), Some(2)));
+    assert!(typed["examples"].as_array().unwrap().iter().any(|e| e["expected"] == "model a x"), "{typed}");
+    assert_eq!(check(format!("?folder={}", enc("/elsewhere"))).await.status, axum::http::StatusCode::NOT_FOUND);
+    let viewer = lib.user("vi", Role::Viewer);
+    assert_eq!(call(&lib.state, "GET", "/api/libraries/name-check", Some(&viewer), None).await.status, axum::http::StatusCode::FORBIDDEN);
+
+    // Turning the check off takes its warnings away; on, they are back.
+    let admin = lib.user("boss", Role::Admin);
+    let mut settings = call(&lib.state, "GET", "/api/settings/library", Some(&admin), None).await.json();
+    assert_eq!(settings["warn_file_names"], true);
+    for (on, expected) in [(false, ""), (true, NEEDS_DATE)] {
+        settings["warn_file_names"] = json!(on);
+        let r = call(&lib.state, "PUT", "/api/settings/library", Some(&admin), Some(settings.clone())).await;
+        assert_eq!(r.status, axum::http::StatusCode::OK);
+        assert_eq!(warning(&lib, "model a.zip"), expected);
+    }
+}

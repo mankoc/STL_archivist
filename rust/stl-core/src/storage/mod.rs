@@ -37,6 +37,7 @@ pub mod sidecar;
 pub mod stats;
 pub mod vectors;
 pub mod model_views;
+pub mod names;
 
 use std::collections::HashSet;
 use std::path::Path;

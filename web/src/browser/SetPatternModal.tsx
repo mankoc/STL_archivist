@@ -1,0 +1,113 @@
+// *Set pattern…*: the path pattern kept for folders of a library folder, without crawling
+// them, or before a crawl. One folder shows what the pattern reads and which names it does
+// not fit. Opened from the filter pane's folder menu and Settings → Patterns.
+import { Button, Checkbox, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+
+import { api, unwrap } from "../api/client";
+import { AiPatternButton } from "./AiPatternButton";
+import { NameCheck } from "./NameCheck";
+import { PatternSample } from "./PatternSample";
+import { PatternTools } from "./PatternTools";
+import { SAVED_PATTERNS, savedPatterns, usedPatterns } from "./patterns";
+
+export interface PatternPlace {
+  /** The library folder (`/api/libraries/folders/{id}`), and its root. */
+  id: number;
+  root: string;
+  /** Relative to the root; `""` is the root itself. */
+  folders: string[];
+  /** Their own pattern, when they share one. */
+  pattern: string;
+  /** What they use without one: the library folder's. */
+  fallback: string;
+}
+
+export function SetPatternModal({ place, onClose, onCrawl }: {
+  place: PatternPlace;
+  onClose: () => void;
+  /** Offers *Save and crawl* for the folder (its full path). */
+  onCrawl?: (folder: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [pattern, setPattern] = useState(place.pattern);
+  const [below, setBelow] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const libraries = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
+  const prefs = useQuery({ queryKey: ["me-settings"], queryFn: async () => unwrap(await api.GET("/api/me/settings")) as Record<string, unknown> });
+  const one = place.folders.length === 1 ? place.folders[0] : undefined;
+  const root = place.root.replace(/[\\/]+$/, "");
+  const folder = one === undefined ? undefined : one === "" ? place.root : `${root}/${one}`;
+  const isRoot = one === "";
+  const typed = pattern.trim();
+
+  const save = async (crawl: boolean) => {
+    setSaving(true);
+    try {
+      const body = { folder_patterns: { folders: place.folders, pattern: typed, below } };
+      unwrap(await api.PATCH("/api/libraries/folders/{id}", { params: { path: { id: place.id } }, body }));
+      for (const key of ["libraries", "folder-patterns"]) void queryClient.invalidateQueries({ queryKey: [key] });
+      onClose();
+      if (crawl && folder !== undefined) onCrawl?.(folder);
+      else notifications.show({ message: typed ? "Pattern saved." : "Pattern forgotten." });
+    } catch (err) {
+      notifications.show({ color: "red", title: "Set pattern", message: (err as Error).message });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal opened onClose={onClose} title="Set pattern" size="lg">
+      <Stack data-testid="set-pattern">
+        <Text size="sm" style={{ overflowWrap: "anywhere" }}>{folder ?? `${place.folders.length} folders of ${place.root}`}</Text>
+        <TextInput
+          label="Path pattern"
+          description={
+            isRoot
+              ? "For this folder, and those below it without a pattern of their own. Crawls read fields from it; its last part names the files."
+              : "For the archives directly in the folder. Crawls read fields from it, from the library folder's root; its last part names the files. Empty: the library's pattern."
+          }
+          placeholder={isRoot ? undefined : place.fallback}
+          value={pattern}
+          onChange={(e) => setPattern(e.currentTarget.value)}
+          data-autofocus
+          data-testid="set-pattern-input"
+        />
+        <Group gap="xs">
+          <PatternTools
+            pattern={pattern}
+            onChange={setPattern}
+            mode="parse"
+            more={[
+              { label: "Saved in Sort files", patterns: savedPatterns(prefs.data?.[SAVED_PATTERNS]) },
+              { label: "Used by folders", patterns: usedPatterns(libraries.data ?? []) },
+            ]}
+          />
+          {folder !== undefined && <AiPatternButton folder={folder} onPattern={setPattern} />}
+        </Group>
+        <Checkbox
+          label={isRoot ? "Also for the folders below it: they forget the patterns of their own" : "Also set on the folders below"}
+          checked={below}
+          onChange={(e) => setBelow(e.currentTarget.checked)}
+          data-testid="set-pattern-below"
+        />
+        {folder !== undefined && (
+          <>
+            <NameCheck folder={folder} pattern={pattern} below={below} />
+            <PatternSample folder={folder} pattern={typed || (isRoot ? "" : place.fallback)} />
+          </>
+        )}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>Cancel</Button>
+          {onCrawl && folder !== undefined && (
+            <Button variant="light" loading={saving} onClick={() => void save(true)}>Save and crawl</Button>
+          )}
+          <Button loading={saving} onClick={() => void save(false)} data-testid="set-pattern-save">Save</Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}

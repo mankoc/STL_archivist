@@ -59,7 +59,7 @@ pub async fn warnings(State(lib): State<AppState>, _me: CurrentUser, Path(id): P
     let details = lib
         .run(move |lib| {
             let (path, warning) = lib.db.with(|c| model_views::path_warning(c, id))?.ok_or_else(|| ApiError::not_found(format!("no model {id}")))?;
-            Ok::<_, ApiError>(crate::archive_tools::warning_details(lib, path.as_deref(), warning.as_deref()))
+            Ok::<_, ApiError>(crate::archive_tools::warning_details(lib, id, path.as_deref(), warning.as_deref()))
         })
         .await?;
     Ok(Json(details))

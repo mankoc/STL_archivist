@@ -1621,6 +1621,79 @@
         }
       }
     },
+    "/api/libraries/name-check": {
+      "get": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "How many archives' names are not the ones their folders' path patterns give, with the\nstored patterns or with one being typed (editors). Nothing is changed.",
+        "operationId": "get_libraries_name_check",
+        "parameters": [
+          {
+            "name": "folder",
+            "in": "query",
+            "description": "A folder of a library, as the filter tree spells it, to try `pattern` on. Without\nit: every library, with the stored patterns.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "pattern",
+            "in": "query",
+            "description": "The path pattern being typed; `\"\"` goes back to the library folder's.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "below",
+            "in": "query",
+            "description": "The folders below `folder` too.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NameCheck"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/libraries/pattern-sample": {
       "get": {
         "tags": [
@@ -5998,6 +6071,17 @@
             ],
             "description": "A folder below the root (relative, `/` separators) for crawls to skip: its\nrecords are deleted (the files stay)."
           },
+          "folder_patterns": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FolderPatternsChange",
+                "description": "Set the pattern of several folders at once."
+              }
+            ]
+          },
           "include": {
             "type": [
               "string",
@@ -6072,6 +6156,31 @@
             "description": "Its own pattern; none: the library folder's."
           }
         }
+      },
+      "FolderPatternsChange": {
+        "type": "object",
+        "required": [
+          "folders",
+          "pattern"
+        ],
+        "properties": {
+          "below": {
+            "type": "boolean",
+            "description": "The folders below them that hold archives too. Below the root, they forget theirs\nand so use the root's."
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Relative to the library folder's root (`/` separators); `\"\"` is the root."
+          },
+          "pattern": {
+            "type": "string",
+            "description": "Their path pattern; `\"\"` forgets it."
+          }
+        },
+        "additionalProperties": false
       },
       "FolderRequest": {
         "type": "object",
@@ -8346,6 +8455,62 @@
         },
         "additionalProperties": false
       },
+      "NameCheck": {
+        "type": "object",
+        "description": "What the file name check finds.",
+        "required": [
+          "enabled",
+          "checked",
+          "mismatched",
+          "missing",
+          "examples"
+        ],
+        "properties": {
+          "checked": {
+            "type": "integer",
+            "description": "Models whose folder's pattern names files.",
+            "minimum": 0
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the check is on (`warn_file_names`): only then are warnings raised."
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NameMismatch"
+            },
+            "description": "A few of the mismatches."
+          },
+          "mismatched": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missing": {
+            "type": "integer",
+            "description": "Models without a value in a field the name needs.",
+            "minimum": 0
+          }
+        }
+      },
+      "NameMismatch": {
+        "type": "object",
+        "description": "An archive whose name is not the one its pattern gives.",
+        "required": [
+          "path",
+          "expected"
+        ],
+        "properties": {
+          "expected": {
+            "type": "string",
+            "description": "The name expected, without the extension."
+          },
+          "path": {
+            "type": "string",
+            "description": "Below the library folder's root."
+          }
+        }
+      },
       "NamedId": {
         "type": "object",
         "required": [
@@ -9468,6 +9633,7 @@
           "warn_no_images",
           "warn_nested_archive",
           "warn_no_printable",
+          "warn_file_names",
           "warn_low_compression",
           "low_compression_threshold",
           "presupport_patterns",
@@ -9576,6 +9742,10 @@
             "format": "int32",
             "description": "Longest edge of a thumbnail made from a model viewer capture (default: `max_thumb_size`).",
             "minimum": 0
+          },
+          "warn_file_names": {
+            "type": "boolean",
+            "description": "Warn when an archive's name is not the one its folder's path pattern gives."
           },
           "warn_low_compression": {
             "type": "boolean"
@@ -10038,6 +10208,13 @@
               "$ref": "#/components/schemas/WarningMember"
             },
             "description": "The members that trigger it now (empty for warnings raised by an\nabsence, or ones that no longer reproduce)."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "More about a warning that is not about the archive's files: the file name expected."
           },
           "warning": {
             "type": "string"

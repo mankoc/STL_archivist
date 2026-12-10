@@ -36,6 +36,8 @@ pub struct Settings {
     pub warn_no_images: bool,
     pub warn_nested_archive: bool,
     pub warn_no_printable: bool,
+    /// Warn when an archive's name is not the one its folder's path pattern gives.
+    pub warn_file_names: bool,
     pub warn_low_compression: bool,
     /// Compression rate above which an archive counts as poorly compressed.
     pub low_compression_threshold: f64,
@@ -80,6 +82,7 @@ impl Settings {
             warn_no_images: checks.no_images,
             warn_nested_archive: checks.nested_archive,
             warn_no_printable: checks.no_printable,
+            warn_file_names: s.warn_file_names(),
             warn_low_compression: s.warn_low_compression(),
             low_compression_threshold: s.low_compression_threshold(),
             presupport_patterns: s.presupport_patterns(),
@@ -151,9 +154,10 @@ pub async fn get(State(lib): State<AppState>, _me: CurrentUser) -> Result<Json<S
 pub async fn put(State(lib): State<AppState>, me: CurrentUser, Json(new): Json<Settings>) -> Result<Json<Settings>, ApiError> {
     me.require(Role::Admin)?;
     new.validate()?;
-    let saved = lib
+    let (saved, warnings_changed) = lib
         .run(move |lib| {
             let path = lib.config.data_dir.join(FILE);
+            let checked_names = LibrarySettings::load(&lib.config.data_dir).warn_file_names();
             let mut doc: serde_json::Map<String, serde_json::Value> = std::fs::read_to_string(&path)
                 .ok()
                 .and_then(|t| serde_json::from_str(&t).ok())
@@ -166,9 +170,15 @@ pub async fn put(State(lib): State<AppState>, me: CurrentUser, Json(new): Json<S
             let tmp = path.with_extension("json.tmp");
             let text = serde_json::to_string_pretty(&doc).expect("json serialises");
             std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| ApiError::internal(e.to_string()))?;
-            Ok(Settings::current(&LibrarySettings::load(&lib.config.data_dir)))
+            let saved = Settings::current(&LibrarySettings::load(&lib.config.data_dir));
+            // The file name check turned on or off: its warnings come or go at once.
+            let changed = saved.warn_file_names != checked_names && lib.refresh_names(&stl_core::storage::names::Scope::All);
+            Ok((saved, changed))
         })
         .await?;
+    if warnings_changed {
+        lib.changed("models");
+    }
     tracing::info!(by = %me.user.name, "library settings changed");
     Ok(Json(saved))
 }

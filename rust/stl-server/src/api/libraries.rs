@@ -12,6 +12,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use stl_core::storage::libraries::{self, Folder, Group, Removed, Target};
+use stl_core::storage::names::{self, Scope, Target as NameTarget};
 use utoipa::ToSchema;
 
 use crate::accounts::Role;
@@ -160,6 +161,8 @@ pub async fn add(State(lib): State<AppState>, me: CurrentUser, Json(req): Json<N
                 None => Target::New(name),
             };
             let id = lib.db.with_tx(|tx| libraries::create(tx, &path, into, req.pattern.as_deref().filter(|p| !p.trim().is_empty()), None))?;
+            // Records it took from the folder around it may have another pattern now.
+            lib.refresh_names(&Scope::Targets(vec![NameTarget { library: id, folder: String::new(), below: true }]));
             let group = folder_exists(lib, id)?.group_id.ok_or_else(|| ApiError::internal("the folder has no library"))?;
             Ok((true, library(lib, group)?))
         })
@@ -204,11 +207,34 @@ pub struct FolderChange {
     pub new_library: Option<String>,
     /// Set the pattern of a folder below the root; `""` forgets it.
     pub subfolder: Option<SubfolderPattern>,
+    /// Set the pattern of several folders at once.
+    pub folder_patterns: Option<FolderPatternsChange>,
     /// A folder below the root (relative, `/` separators) for crawls to skip: its
     /// records are deleted (the files stay).
     pub exclude: Option<String>,
     /// An excluded folder to crawl again (its archives come back with the next crawl).
     pub include: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FolderPatternsChange {
+    /// Relative to the library folder's root (`/` separators); `""` is the root.
+    pub folders: Vec<String>,
+    /// Their path pattern; `""` forgets it.
+    pub pattern: String,
+    /// The folders below them that hold archives too. Below the root, they forget theirs
+    /// and so use the root's.
+    #[serde(default)]
+    pub below: bool,
+}
+
+/// A folder below the root as it is stored (trimmed, NFC, `/` separators); `""` is the root.
+fn rel_or_root(folder: &str) -> Result<String, ApiError> {
+    match folder.trim() {
+        "" => Ok(String::new()),
+        f => Ok(stl_core::relpath::RelPath::parse(f).map_err(ApiError::bad_request)?.as_str().to_string()),
+    }
 }
 
 /// Set a library folder's pattern, monitor it, exclude a folder below its root
@@ -232,8 +258,20 @@ pub async fn change_folder(State(lib): State<AppState>, me: CurrentUser, Path(id
             if let Some(g) = req.library {
                 library(lib, g)?;
             }
+            // Every pattern to set: where, and the pattern.
+            let mut patterns: Vec<(NameTarget, String)> = Vec::new();
+            let at = |folder: String, below: bool| NameTarget { library: id, folder, below };
+            if let Some(p) = &req.pattern {
+                patterns.push((at(String::new(), false), p.clone()));
+            }
             if let Some(s) = &req.subfolder {
                 stl_core::relpath::RelPath::parse(&s.folder).map_err(ApiError::bad_request)?;
+                patterns.push((at(rel_or_root(&s.folder)?, false), s.pattern.trim().to_string()));
+            }
+            if let Some(c) = &req.folder_patterns {
+                for f in &c.folders {
+                    patterns.push((at(rel_or_root(f)?, c.below), c.pattern.trim().to_string()));
+                }
             }
             // As stored: trimmed, NFC, `/` separators.
             let rel = |f: &Option<String>| -> Result<Option<String>, ApiError> {
@@ -254,6 +292,7 @@ pub async fn change_folder(State(lib): State<AppState>, me: CurrentUser, Path(id
                 }
             }
             let mut excluded = None;
+            let mut repatterned = Vec::new();
             lib.db.with_tx(|tx| {
                 let to = match new_library {
                     Some(name) => Some(libraries::new_group(tx, name)?),
@@ -262,14 +301,11 @@ pub async fn change_folder(State(lib): State<AppState>, me: CurrentUser, Path(id
                 if let Some(to) = to {
                     libraries::move_folder(tx, id, to)?;
                 }
-                if let Some(p) = req.pattern.as_deref() {
-                    libraries::set_pattern(tx, id, Some(p))?;
+                for (target, pattern) in &patterns {
+                    repatterned.extend(names::set_pattern(tx, target, pattern)?);
                 }
                 if let Some(m) = req.monitored {
                     libraries::set_monitored(tx, id, m)?;
-                }
-                if let Some(s) = &req.subfolder {
-                    libraries::set_folder_pattern(tx, id, &s.folder, s.pattern.trim())?;
                 }
                 if let Some(f) = &include {
                     libraries::include_folder(tx, id, f)?;
@@ -280,8 +316,14 @@ pub async fn change_folder(State(lib): State<AppState>, me: CurrentUser, Path(id
                 Ok::<_, rusqlite::Error>(())
             })?;
             let folder = folder_exists(lib, id)?;
-            // That folder's sidecar holds the pattern: anything inside it queues the folder.
-            let touched = req.subfolder.map(|s| stl_core::relpath::join(&folder.root, &format!("{}/_", s.folder)));
+            // A folder's sidecar holds its pattern: anything inside it queues the folder.
+            let touched: Vec<String> = repatterned
+                .iter()
+                .map(|f| stl_core::relpath::join(&folder.root, &if f.is_empty() { "_".to_string() } else { format!("{f}/_") }))
+                .collect();
+            if !patterns.is_empty() {
+                lib.refresh_names(&Scope::Targets(patterns.into_iter().map(|(t, _)| t).collect()));
+            }
             // The excluded folders' sidecars stay as they are: their folders are not read any more,
             // and they bring the records back if the folder is included again.
             if let Some((refs, _)) = excluded {
@@ -360,6 +402,72 @@ pub async fn pattern_sample(State(lib): State<AppState>, me: CurrentUser, Query(
         fields: fields.into_iter().map(|(field, value)| SampleField { field, value }).collect(),
     };
     Ok(Json(rows.into_iter().map(sample).collect()))
+}
+
+#[derive(Deserialize, utoipa::IntoParams)]
+#[serde(deny_unknown_fields)]
+pub struct NameCheckQuery {
+    /// A folder of a library, as the filter tree spells it, to try `pattern` on. Without
+    /// it: every library, with the stored patterns.
+    pub folder: Option<String>,
+    /// The path pattern being typed; `""` goes back to the library folder's.
+    #[serde(default)]
+    pub pattern: String,
+    /// The folders below `folder` too.
+    #[serde(default)]
+    pub below: bool,
+}
+
+/// An archive whose name is not the one its pattern gives.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct NameMismatch {
+    /// Below the library folder's root.
+    pub path: String,
+    /// The name expected, without the extension.
+    pub expected: String,
+}
+
+/// What the file name check finds.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct NameCheck {
+    /// Whether the check is on (`warn_file_names`): only then are warnings raised.
+    pub enabled: bool,
+    /// Models whose folder's pattern names files.
+    pub checked: usize,
+    pub mismatched: usize,
+    /// Models without a value in a field the name needs.
+    pub missing: usize,
+    /// A few of the mismatches.
+    pub examples: Vec<NameMismatch>,
+}
+
+/// How many archives' names are not the ones their folders' path patterns give, with the
+/// stored patterns or with one being typed (editors). Nothing is changed.
+#[utoipa::path(get, path = "/api/libraries/name-check", tag = "libraries", params(NameCheckQuery),
+    responses((status = 200, body = NameCheck), (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn name_check(State(lib): State<AppState>, me: CurrentUser, Query(q): Query<NameCheckQuery>) -> Result<Json<NameCheck>, ApiError> {
+    me.require(Role::Editor)?;
+    let check = lib
+        .run(move |lib| {
+            let enabled = crate::library_settings::LibrarySettings::load(&lib.config.data_dir).warn_file_names();
+            let target = match q.folder.as_deref() {
+                None => None,
+                Some(f) => {
+                    let (library, folder) = lib
+                        .db
+                        .with(libraries::Roots::load)?
+                        .locate_folder(f)
+                        .ok_or_else(|| ApiError::not_found(format!("{f} is in no library")))?;
+                    Some(NameTarget { library, folder, below: q.below })
+                }
+            };
+            let typed = target.as_ref().map(|t| (t, q.pattern.trim()));
+            let t = lib.db.with(|c| names::tally(c, typed, SAMPLES as usize))?;
+            let examples = t.examples.into_iter().map(|m| NameMismatch { path: m.path, expected: m.expected }).collect();
+            Ok(NameCheck { enabled, checked: t.checked, mismatched: t.mismatched, missing: t.missing, examples })
+        })
+        .await?;
+    Ok(Json(check))
 }
 
 #[derive(Serialize, ToSchema)]
