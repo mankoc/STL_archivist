@@ -6,8 +6,8 @@
   show them only with *Settings → Library → Archive files → Allow Sort files and Rename to match pattern* on (it is off
   by default). Before, they were offered and their jobs failed.
 - **Libraries: folder patterns grouped by pattern:** under each library folder, every pattern shows once with the
-  folders that use it below it; its pencil changes, and its bin forgets, the pattern of all of them at once. Each
-  folder keeps its own pencil and bin.
+  folders that use it below it, folded away until its arrow shows them; its pencil changes, and its bin forgets, the
+  pattern of all of them at once. Each folder keeps its own pencil and bin.
 
 ## 2026.50.0 — 2026-12-11
 
