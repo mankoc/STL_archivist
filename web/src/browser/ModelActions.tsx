@@ -25,6 +25,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, unwrap } from "../api/client";
 import { inDesktopShell, meshpeekState, openFolder, openInMeshPeek, openInPacker, packerState } from "../desktop";
 import type { JobRequest } from "../jobs/jobs";
+import { SETTINGS_QUERY } from "../settings/librarySettings";
 
 export interface ModelActionHandlers {
   edit: (id: number) => void;
@@ -44,11 +45,13 @@ const notify = (err: unknown) => notifications.show({ color: "red", message: (er
 /**
  * Menu items for `ids`. The toolbar's (`where: "toolbar"`) leave out editing, its own
  * button; a right-click menu's (`"menu"`) start with Edit… (one model) or Mass edit…
- * and, for one model, its archive.
+ * and, for one model, its archive. Sorting and renaming files show only when the library
+ * settings allow them.
  */
 export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; where: "toolbar" | "menu"; editor: boolean; on: ModelActionHandlers }) {
   const one = ids.length === 1 ? ids[0] : null;
   const menu = where === "menu";
+  const moves = useQuery(SETTINGS_QUERY).data?.file_sorting_enabled === true;
   return (
     <>
       {menu && editor && (
@@ -70,8 +73,12 @@ export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; wh
           <Menu.Item leftSection={<IconPhoto size={14} />} onClick={() => on.queueJob({ kind: "generate_thumbnails", ids }, "Thumbnail generation")}>
             Generate thumbnails
           </Menu.Item>
-          <Menu.Item leftSection={<IconFolders size={14} />} onClick={on.sortFiles}>Sort files…</Menu.Item>
-          <Menu.Item leftSection={<IconCursorText size={14} />} onClick={on.renameFiles}>Rename to match pattern…</Menu.Item>
+          {moves && (
+            <>
+              <Menu.Item leftSection={<IconFolders size={14} />} onClick={on.sortFiles}>Sort files…</Menu.Item>
+              <Menu.Item leftSection={<IconCursorText size={14} />} onClick={on.renameFiles}>Rename to match pattern…</Menu.Item>
+            </>
+          )}
           <Menu.Item color="red" leftSection={<IconFileX size={14} />} onClick={on.deleteFiles}>Delete files…</Menu.Item>
           <Menu.Divider />
           <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={on.remove} data-testid="remove-models">

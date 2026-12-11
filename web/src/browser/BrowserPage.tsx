@@ -17,6 +17,7 @@ import { usePaneWidths } from "./usePaneWidths";
 import { ColumnsMenu } from "./ColumnsMenu";
 import { ConfirmModal } from "./ConfirmModal";
 import { FolderMenu, type FolderMenuAt } from "./FolderMenu";
+import { SETTINGS_QUERY } from "../settings/librarySettings";
 import { RenameModal } from "./RenameModal";
 import { SortModal } from "./SortModal";
 import { AiCheckDrawer } from "./AiCheckDrawer";
@@ -63,6 +64,8 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   // The table's columns and paths: per-user settings (ColumnsMenu changes them).
   const prefs = useQuery({ queryKey: ["me-settings"], queryFn: async () => unwrap(await api.GET("/api/me/settings")) as Record<string, unknown> });
   const choice = choiceFrom(prefs.data);
+  // Read ahead for the action menus, whose items depend on it: none may appear under the pointer.
+  useQuery(SETTINGS_QUERY);
   // The column order, by dragging a header.
   const moveCol = async (from: string, to: string) => {
     const order = moveColumn(COLUMNS, choice.order, from, to);
