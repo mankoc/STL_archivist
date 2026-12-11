@@ -6,7 +6,7 @@
 // another library with its records, or removed.
 import { ActionIcon, Alert, Badge, Button, Card, Checkbox, Group, Modal, Select, Stack, Table, Text, TextInput, Title, Tooltip } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconArrowsExchange, IconArrowsMove, IconEye, IconEyeOff, IconFolderOff, IconFolderPlus, IconPencil, IconPlayerPlay, IconTrash, IconX } from "@tabler/icons-react";
+import { IconArrowsExchange, IconArrowsMove, IconChevronDown, IconChevronRight, IconEye, IconEyeOff, IconFolderOff, IconFolderPlus, IconPencil, IconPlayerPlay, IconTrash, IconX } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 
@@ -142,16 +142,19 @@ export function LibrariesCard({ editor, onCrawl, start }: {
                     {/* Each pattern once, its folders below it. */}
                     {patternGroups(f.subfolder_patterns).map(({ pattern: p, folders }) =>
                       folders.length === 1 ? (
-                        <StoredPattern key={p} folder={folders[0]} pattern={p} editor={editor} onSave={(pattern) => void patchFolder(f.id, { subfolder: { folder: folders[0], pattern } })} />
-                      ) : (
-                        <div key={p} data-testid="pattern-group">
-                          <StoredPattern folder={`${folders.length} folders`} pattern={p} group={folders.length} editor={editor} onSave={(pattern) => void patchFolder(f.id, { folder_patterns: { folders, pattern } })} />
-                          <Stack gap={0} pl="md">
-                            {folders.map((folder) => (
-                              <StoredPattern key={folder} folder={folder} pattern={p} bare editor={editor} onSave={(pattern) => void patchFolder(f.id, { subfolder: { folder, pattern } })} />
-                            ))}
-                          </Stack>
+                        // Lined up with the groups' text, past their chevrons.
+                        <div key={p} style={{ paddingLeft: 20 }}>
+                          <StoredPattern folder={folders[0]} pattern={p} editor={editor} onSave={(pattern) => void patchFolder(f.id, { subfolder: { folder: folders[0], pattern } })} />
                         </div>
+                      ) : (
+                        <PatternGroup
+                          key={p}
+                          pattern={p}
+                          folders={folders}
+                          editor={editor}
+                          onSaveAll={(pattern) => void patchFolder(f.id, { folder_patterns: { folders, pattern } })}
+                          onSave={(folder, pattern) => void patchFolder(f.id, { subfolder: { folder, pattern } })}
+                        />
                       ),
                     )}
                     {f.excluded_folders.map((x) => (
@@ -365,6 +368,34 @@ export function LibrariesCard({ editor, onCrawl, start }: {
 }
 
 /** Move a library folder to a new root: check every archive there first, then move. */
+/** A pattern several folders use, their list folded away until its chevron opens it. */
+function PatternGroup({ pattern, folders, editor, onSaveAll, onSave }: {
+  pattern: string;
+  folders: string[];
+  editor: boolean;
+  onSaveAll: (pattern: string) => void;
+  onSave: (folder: string, pattern: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div data-testid="pattern-group">
+      <Group gap={2} wrap="nowrap">
+        <ActionIcon size="xs" variant="subtle" color="gray" aria-label={open ? "Hide the folders" : "Show the folders"} aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}
+        </ActionIcon>
+        <StoredPattern folder={`${folders.length} folders`} pattern={pattern} group={folders.length} editor={editor} onSave={onSaveAll} />
+      </Group>
+      {open && (
+        <Stack gap={0} pl={36}>
+          {folders.map((folder) => (
+            <StoredPattern key={folder} folder={folder} pattern={pattern} bare editor={editor} onSave={(p) => onSave(folder, p)} />
+          ))}
+        </Stack>
+      )}
+    </div>
+  );
+}
+
 function MoveFolder({ folder, onClose }: { folder: LibraryFolder; onClose: () => void }) {
   const [root, setRoot] = useState("");
   const [fixCase, setFixCase] = useState(true);
