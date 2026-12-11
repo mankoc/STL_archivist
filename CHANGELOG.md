@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Sort files… and Rename to match pattern… are hidden when they are not allowed:** *Actions* and the right-click menu
+  show them only with *Settings → Library → Archive files → Allow Sort files and Rename to match pattern* on (it is off
+  by default). Before, they were offered and their jobs failed.
+
 ## 2026.50.0 — 2026-12-11
 
 - **Update button at the top of every page:** editors can start *Libraries → Update all* from any page. The button

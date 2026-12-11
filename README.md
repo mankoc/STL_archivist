@@ -250,7 +250,7 @@ are cancelled, and the `METADATA.7z` sidecars of the latest edits are written fi
 2. **Library**: filter, search, edit; the columns icon (right end of the table header) chooses
    the table's columns, the images icon shows a grid. Select models (click, Ctrl+click,
    Shift+click, a row's checkbox, or the header's checkbox / Ctrl+A for all) for *Mass edit* or
-   *Actions* (AI tagger, clear warnings, rescan, thumbnails, sort files, rename to match the pattern, delete files, remove),
+   *Actions* (AI tagger, clear warnings, rescan, thumbnails, sort files and rename to match the pattern when the settings allow them, delete files, remove),
    or right-click them for the same actions and, for one model, its archive (download, open,
    copy path). In the filter tree, a folder opens on a click and filters on a double-click.
 3. **Libraries → Update all** (or **Update** at the top of any page) re-crawls every library later, keeping the records of archives moved
