@@ -1,4 +1,4 @@
-import { folderAt, folderBadges, relativeTo, folderMoveText, folderRemovalText, libraryRemovalText, moveTargets, outerFolder, relocationText, type LibraryFolder, type LibraryInfo } from "./libraries";
+import { folderAt, folderBadges, patternGroups, relativeTo, folderMoveText, folderRemovalText, libraryRemovalText, moveTargets, outerFolder, relocationText, type LibraryFolder, type LibraryInfo } from "./libraries";
 
 const folder = (id: number, root: string, over: Partial<LibraryFolder> = {}): LibraryFolder => ({
   id, uuid: `f${id}`, name: `F${id}`, root, models: 2, monitored: false, subfolder_patterns: [], excluded_folders: [], reachable: true, ...over,
@@ -6,6 +6,27 @@ const folder = (id: number, root: string, over: Partial<LibraryFolder> = {}): Li
 
 const library = (id: number, folders: LibraryFolder[], over: Partial<LibraryInfo> = {}): LibraryInfo => ({
   id, uuid: `u${id}`, name: `L${id}`, folders, models: folders.reduce((n, f) => n + f.models, 0), ...over,
+});
+
+describe("patternGroups", () => {
+  it("lists each pattern once, with its folders", () => {
+    const dated = "{date} - {title}";
+    const typed = "{creator}/{type}/{date} - {title}";
+    const groups = patternGroups([
+      { folder: "Busts/Patreon", pattern: typed },
+      { folder: "b/Patreon", pattern: dated },
+      { folder: "A/Patreon", pattern: dated },
+      { folder: "Vyra/Patreon", pattern: typed },
+      { folder: "Solo", pattern: "{title}" },
+      { folder: "c", pattern: dated },
+    ]);
+    expect(groups).toEqual([
+      { pattern: dated, folders: ["A/Patreon", "b/Patreon", "c"] },
+      { pattern: typed, folders: ["Busts/Patreon", "Vyra/Patreon"] },
+      { pattern: "{title}", folders: ["Solo"] },
+    ]);
+    expect(patternGroups([])).toEqual([]);
+  });
 });
 
 describe("libraries", () => {

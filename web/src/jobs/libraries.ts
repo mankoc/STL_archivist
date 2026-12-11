@@ -6,6 +6,15 @@ export type LibraryInfo = Schemas["LibraryInfo"];
 export type LibraryFolder = Schemas["LibraryFolder"];
 export type Relocation = Schemas["Relocation"];
 
+/** A library folder's sub-folder patterns by pattern: the most used first, folders in name order. */
+export function patternGroups(subfolders: { folder: string; pattern: string }[]): { pattern: string; folders: string[] }[] {
+  const groups = new Map<string, string[]>();
+  for (const s of subfolders) groups.set(s.pattern, [...(groups.get(s.pattern) ?? []), s.folder]);
+  return [...groups]
+    .map(([pattern, folders]) => ({ pattern, folders: folders.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" })) }))
+    .sort((a, b) => b.folders.length - a.folders.length || a.pattern.localeCompare(b.pattern));
+}
+
 /** The badges a folder shows: `[colour, label]`. */
 export function folderBadges(f: LibraryFolder): [string, string][] {
   const out: [string, string][] = [];
