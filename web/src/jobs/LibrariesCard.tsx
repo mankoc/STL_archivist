@@ -24,6 +24,7 @@ import {
   type LibraryInfo,
   libraryRemovalText,
   moveTargets,
+  patternGroups,
   relativeTo,
   type Relocation,
   relocationText,
@@ -64,7 +65,7 @@ export function LibrariesCard({ editor, onCrawl, start }: {
     }
     await refresh();
   };
-  const patchFolder = async (id: number, body: { pattern?: string; monitored?: boolean; library?: number; new_library?: string; subfolder?: { folder: string; pattern: string }; exclude?: string; include?: string }) => {
+  const patchFolder = async (id: number, body: { pattern?: string; monitored?: boolean; library?: number; new_library?: string; subfolder?: { folder: string; pattern: string }; folder_patterns?: { folders: string[]; pattern: string }; exclude?: string; include?: string }) => {
     try {
       unwrap(await api.PATCH("/api/libraries/folders/{id}", { params: { path: { id } }, body }));
     } catch (err) {
@@ -138,9 +139,21 @@ export function LibrariesCard({ editor, onCrawl, start }: {
                       ))}
                     </Group>
                     {f.pattern && <Text size="xs" c="dimmed">{f.pattern}</Text>}
-                    {f.subfolder_patterns.map((s) => (
-                      <StoredPattern key={s.folder} folder={s.folder} pattern={s.pattern} editor={editor} onSave={(pattern) => void patchFolder(f.id, { subfolder: { folder: s.folder, pattern } })} />
-                    ))}
+                    {/* Each pattern once, its folders below it. */}
+                    {patternGroups(f.subfolder_patterns).map(({ pattern: p, folders }) =>
+                      folders.length === 1 ? (
+                        <StoredPattern key={p} folder={folders[0]} pattern={p} editor={editor} onSave={(pattern) => void patchFolder(f.id, { subfolder: { folder: folders[0], pattern } })} />
+                      ) : (
+                        <div key={p} data-testid="pattern-group">
+                          <StoredPattern folder={`${folders.length} folders`} pattern={p} group={folders.length} editor={editor} onSave={(pattern) => void patchFolder(f.id, { folder_patterns: { folders, pattern } })} />
+                          <Stack gap={0} pl="md">
+                            {folders.map((folder) => (
+                              <StoredPattern key={folder} folder={folder} pattern={p} bare editor={editor} onSave={(pattern) => void patchFolder(f.id, { subfolder: { folder, pattern } })} />
+                            ))}
+                          </Stack>
+                        </div>
+                      ),
+                    )}
                     {f.excluded_folders.map((x) => (
                       <Group key={x} gap={4} data-testid="excluded-folder">
                         <Text size="xs" c="dimmed">Not crawled: {x}</Text>

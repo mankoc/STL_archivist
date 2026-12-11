@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { PatternSample } from "../browser/PatternSample";
 
-export function StoredPattern({ folder, pattern, editor, onSave, fallback, sampleFolder, count }: {
+export function StoredPattern({ folder, pattern, editor, onSave, fallback, sampleFolder, count, group, bare }: {
   folder: string;
   pattern: string;
   editor: boolean;
@@ -17,7 +17,12 @@ export function StoredPattern({ folder, pattern, editor, onSave, fallback, sampl
   sampleFolder?: string;
   /** Archives directly in it. */
   count?: number;
+  /** The pattern of this many folders (`folder` names them), changed for all of them. */
+  group?: number;
+  /** Only the folder: a group above shows its pattern. */
+  bare?: boolean;
 }) {
+  const whose = group ? `these ${group} folders'` : "this folder's";
   const [draft, setDraft] = useState<string | null>(null);
   if (draft !== null) {
     const save = () => {
@@ -63,8 +68,8 @@ export function StoredPattern({ folder, pattern, editor, onSave, fallback, sampl
             ({count})
           </Text>
         )}
-        {": "}
-        {pattern ? (
+        {bare ? null : ": "}
+        {bare ? null : pattern ? (
           <Text span size="xs" ff="monospace">
             {pattern}
           </Text>
@@ -76,13 +81,13 @@ export function StoredPattern({ folder, pattern, editor, onSave, fallback, sampl
       </Text>
       {editor && (
         <>
-          <Tooltip label="Change this folder's pattern">
+          <Tooltip label={`Change ${whose} pattern`}>
             <ActionIcon size="xs" variant="subtle" aria-label={`Change the pattern of ${folder}`} onClick={() => setDraft(pattern)}>
               <IconPencil size={12} />
             </ActionIcon>
           </Tooltip>
           {pattern && (
-            <Tooltip label="Forget this folder's pattern">
+            <Tooltip label={`Forget ${whose} pattern`}>
               <ActionIcon size="xs" variant="subtle" color="red" aria-label={`Forget the pattern of ${folder}`} onClick={() => onSave("")}>
                 <IconTrash size={12} />
               </ActionIcon>
