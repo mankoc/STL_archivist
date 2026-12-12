@@ -278,7 +278,8 @@ export const TOPICS: Topic[] = [
       { h: "Details pane" },
       { list: [
         "With nothing selected the pane folds to a strip; with several models it sums them up (how many, their pictures, warnings, creators and size) with **Mass edit** and **Actions**, and *Show the last clicked model*.",
-        "With one model: its title, then one row of actions, then three tabs: **Images** (it opens on it), **Details** and **Files**. The last tab chosen stays chosen. Drag the pane's left edge to resize (double-click resets).",
+        "With one model: its title, then one row of actions, then three tabs: **Images** (it opens on it), **Details** and **Files**. The last tab chosen stays chosen. Drag the pane's left edge to resize (double-click resets). On a screen narrower than 1300 pixels the side panes start narrower.",
+        "**Small screens** (narrower than 900 pixels): the table fills the page; **Filters** in its toolbar slides the filter pane out, clicking a model opens its details full-screen (× or Esc closes them), and the pages are in one menu at the top (Alt+4).",
         "A model with warnings shows them in an orange box above the tabs; *Show the files concerned* opens **Files**.",
         "The actions: **View model**, **Download** the archive, **Open** (desktop app: in MeshPeek, in the archive program, its folder in the file manager) and the copy button for the archive's path. Paths are translated with the server's `path_map` so they make sense on your computer.",
         "**Details**: every field with a value (creator, type, sculptor, collection, category, release, date, scales, size (with the archive's size as a share of its files unpacked), file and STL counts, presupports, when it was added), then tags, the description and the source link, and the path.",

@@ -2,13 +2,18 @@
 // in this browser (paneWidth.ts).
 import { type PointerEvent as ReactPointerEvent, type RefObject, useState } from "react";
 
-import { clampWidth, DEFAULT_WIDTH, FILTER_PANE, loadWidth, saveWidth } from "./paneWidth";
+import { NARROW_WIDTH } from "../shell/screen";
+import { clampWidth, DEFAULT_WIDTH, FILTER_PANE, loadWidth, NARROW_DETAIL, NARROW_FILTER, saveWidth, startWidth } from "./paneWidth";
 
 export type Pane = "filter" | "detail";
 
+/** The panes' widths before they are dragged: narrower on a smaller screen. */
+const detailStart = () => startWidth(window.innerWidth, DEFAULT_WIDTH, NARROW_DETAIL, NARROW_WIDTH);
+const filterStart = () => startWidth(window.innerWidth, FILTER_PANE.fallback, NARROW_FILTER, NARROW_WIDTH);
+
 export function usePaneWidths(layoutRef: RefObject<HTMLDivElement | null>) {
-  const [detailWidth, setDetailWidth] = useState(loadWidth);
-  const [filterWidth, setFilterWidth] = useState(() => loadWidth(FILTER_PANE.key, FILTER_PANE.fallback, FILTER_PANE.min));
+  const [detailWidth, setDetailWidth] = useState(() => loadWidth(undefined, detailStart()));
+  const [filterWidth, setFilterWidth] = useState(() => loadWidth(FILTER_PANE.key, filterStart(), FILTER_PANE.min));
   const [dragging, setDragging] = useState<Pane | null>(null);
   const keep = (pane: Pane, width: number) => {
     if (pane === "filter") {
@@ -49,6 +54,6 @@ export function usePaneWidths(layoutRef: RefObject<HTMLDivElement | null>) {
     target.addEventListener("pointerup", up);
   };
   /** Back to the default width (a double-click on the edge). */
-  const reset = (pane: Pane) => keep(pane, pane === "filter" ? FILTER_PANE.fallback : DEFAULT_WIDTH);
+  const reset = (pane: Pane) => keep(pane, pane === "filter" ? filterStart() : detailStart());
   return { detailWidth, filterWidth, dragging, startDrag, reset };
 }

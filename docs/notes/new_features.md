@@ -110,5 +110,5 @@ thousands of models, and the AI with its components installed.
 
 ## 5. Small screens (`feature/small-screens`)
 
-- [ ] Below 900 px: the filter pane slides out, details open full-screen, the pages go into a menu.
-- [ ] Below 1300 px: a narrower details pane.
+- [x] Below 900 px: the filter pane slides out, details open full-screen, the pages go into a menu.
+- [x] Below 1300 px: a narrower details pane.

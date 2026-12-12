@@ -12,6 +12,15 @@ export const MASS_EDIT = { key: "stl.massEditWidth", fallback: 780, min: 440, ma
 /** The filter pane. */
 export const FILTER_PANE = { key: "stl.filterWidth", fallback: 280, min: 200, maxShare: 0.5 };
 
+/** The side panes' widths before one is dragged, on a screen narrower than `NARROW_WIDTH`. */
+export const NARROW_DETAIL = 260;
+export const NARROW_FILTER = 230;
+
+/** A pane's width before it is dragged: `wide`, or `narrow` on a screen narrower than `narrowBelow`. */
+export function startWidth(screenWidth: number, wide: number, narrow: number, narrowBelow: number): number {
+  return screenWidth < narrowBelow ? narrow : wide;
+}
+
 /** `width` kept between `min` and `maxShare` of the page's width. */
 export function clampWidth(width: number, pageWidth: number, maxShare = 0.6, min = MIN_WIDTH): number {
   const max = Math.max(min, Math.floor(pageWidth * maxShare));

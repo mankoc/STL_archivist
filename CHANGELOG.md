@@ -59,6 +59,9 @@
 - **Statistics tiles open the Library:** a total in blue (*Models*, *Presupported*, *With warnings*, *Without images*,
   *Sculptors*, *Tags*, …) shows its models in the Library with the matching filter.
 - **Maintenance explains its buttons:** each one has a line saying what it does.
+- **Small screens:** below 900 pixels the table fills the page: **Filters** in its toolbar slides the filter pane
+  out (with the number of sections in use), clicking a model opens its details full-screen, and the pages are in one
+  menu at the top (Alt+4). Below 1300 pixels the filter and details panes start narrower (a width you dragged stays).
 
 ## 2026.50.0 — 2026-12-11
 

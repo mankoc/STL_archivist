@@ -1,4 +1,4 @@
-import { clampWidth, DEFAULT_WIDTH, FILTER_PANE, loadWidth, MASS_EDIT, MIN_WIDTH, saveWidth } from "./paneWidth";
+import { clampWidth, DEFAULT_WIDTH, FILTER_PANE, loadWidth, MASS_EDIT, MIN_WIDTH, saveWidth, startWidth } from "./paneWidth";
 
 describe("detail pane width", () => {
   it("stays within limits", () => {
@@ -37,5 +37,10 @@ describe("detail pane width", () => {
     expect(loadWidth()).toBe(DEFAULT_WIDTH);
     expect(clampWidth(300, 1600, maxShare, min)).toBe(440);
     expect(clampWidth(2000, 1600, maxShare, min)).toBe(1520);
+  });
+
+  it("start narrower on a smaller screen", () => {
+    expect(startWidth(1280, 320, 260, 1300)).toBe(260);
+    expect(startWidth(1600, 320, 260, 1300)).toBe(320);
   });
 });
