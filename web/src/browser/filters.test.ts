@@ -14,7 +14,15 @@ import {
   rowClick,
   sumCounts,
   type FilterTree,
+  VALUE_GROUPS,
 } from "./filters";
+
+describe("value groups", () => {
+  it("are the server's, without the library", () => {
+    expect(VALUE_GROUPS.has("warning")).toBe(true);
+    expect(VALUE_GROUPS.has("library")).toBe(false);
+  });
+});
 
 describe("letter groups", () => {
   it("takes the first letter, without case, accents or leading punctuation", () => {

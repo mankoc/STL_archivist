@@ -11,6 +11,12 @@ export type GroupMark = "has" | "no" | undefined;
 
 export const EMPTY: FilterSpec = { include: {}, exclude: {}, has_value: [], no_value: [], ids: null };
 
+/** The groups the server filters by "has a value" / "none" (`queries::GROUPS` in stl-core); others, such as
+ * the library every model has, get no such choice. */
+export const VALUE_GROUPS: ReadonlySet<string> = new Set([
+  "creator", "tag", "source", "date", "sculptor", "collection", "subcollection", "category", "release", "scale", "presupports", "warning", "path",
+]);
+
 const key = (v: FilterValue) => JSON.stringify(v);
 
 function has(list: FilterValue[] | undefined, v: FilterValue): boolean {

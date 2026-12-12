@@ -64,6 +64,8 @@
   menu at the top (Alt+4). Below 1300 pixels the filter and details panes start narrower (a width you dragged stays).
 - **Libraries: pattern groups stay as you left them:** a group of folders under a pattern you opened is open again
   next time (remembered in this browser).
+- **Fixed: "unknown group \"library\"" in the filter pane:** the Library section no longer offers *Any / Has a value /
+  None* (every model has a library, and the server has no such filter for it), which emptied the table.
 
 ## 2026.50.0 — 2026-12-11
 

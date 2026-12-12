@@ -36,6 +36,7 @@ import {
   markOf,
   pathCount,
   sumCounts,
+  VALUE_GROUPS,
 } from "./filters";
 import classes from "./FilterPane.module.css";
 
@@ -176,7 +177,7 @@ function Section(props: {
       </Group>
       {open && (
         <Box pb={4}>
-          {props.group && (
+          {props.group && VALUE_GROUPS.has(props.group) && (
             <SegmentedControl
               size="xs"
               fullWidth
