@@ -215,11 +215,13 @@ checked and its `## Unreleased` notes. Then merge it yourself (`gh pr merge --me
 `development` into the branch and resolving conflicts (usually the `## Unreleased` notes, which
 keep both sides) when it has moved on.
 
-**Versions:** `<year>.<ISO week>.<N>`: the ISO year and week of the release, and `N` counting
-that week's releases from 0 (`2026.45.0`, `2026.45.1`, … then `2026.46.0`). Commits do not change
-the version: each adds its changes under `## Unreleased` at the top of `CHANGELOG.md`
-(`python tools/version.py note NOTES.md`). The version is the same in four places, which only
-`tools/version.py release` changes: `rust/Cargo.toml` (`[workspace.package] version`, which the
+**Versions:** `<year>.<ISO week>.<N>`: the ISO year and week of the release or build, and `N`
+counting that week's releases and installer builds from 0 (`2026.45.0`, `2026.45.1`, … then
+`2026.46.0`). Commits do not change the version: each adds its changes under `## Unreleased` at the
+top of `CHANGELOG.md` (`python tools/version.py note NOTES.md`). **Each local installer build raises
+it first:** `python tools/version.py bump` (the notes stay under Unreleased), committed to
+`development` as `chore: version <version>` and pushed, then `.\build.ps1 -Installer`. The version
+is the same in four places, which only `tools/version.py release` and `bump` change: `rust/Cargo.toml` (`[workspace.package] version`, which the
 server reports), `rust/stl-desktop/tauri.bundle.json` (the installer), `web/package.json`, and the
 `Version:` line of `README.md`. `web/openapi.json` carries no version.
 

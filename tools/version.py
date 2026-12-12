@@ -2,10 +2,11 @@
 
     python tools/version.py note NOTES.md     add NOTES.md's text under "## Unreleased" in CHANGELOG.md
     python tools/version.py release [DATE]    the next version, written everywhere; "## Unreleased" becomes its section
+    python tools/version.py bump [DATE]       the next version, written everywhere (a local installer build); the notes stay
     python tools/version.py current           the version in rust/Cargo.toml
     python tools/version.py notes VERSION     a version's changelog section (the release notes)
 
-Commits on development only add notes; a release (the Release workflow) raises the version.
+Commits on development only add notes; a release (the Release workflow) and each local installer build raise the version.
 """
 
 import datetime
@@ -91,6 +92,13 @@ def release(today):
     return new
 
 
+def bump(today):
+    """Raise the version for a build: the notes stay under Unreleased for the next release; returns the new version."""
+    new = next_version(current(), today)
+    set_version(new)
+    return new
+
+
 def notes_of(version):
     text = read("CHANGELOG.md")
     m = re.search(rf"^## {re.escape(version)}\b.*\r?\n", text, re.M)
@@ -106,6 +114,8 @@ if __name__ == "__main__":
         add_note(pathlib.Path(args[1]).read_text(encoding="utf-8"))
     elif args[:1] == ["release"] and len(args) <= 2:
         print(release(datetime.date.fromisoformat(args[1]) if len(args) == 2 else datetime.datetime.now(datetime.timezone.utc).date()))
+    elif args[:1] == ["bump"] and len(args) <= 2:
+        print(bump(datetime.date.fromisoformat(args[1]) if len(args) == 2 else datetime.datetime.now(datetime.timezone.utc).date()))
     elif args == ["current"]:
         print(current())
     elif args[:1] == ["notes"] and len(args) == 2:
