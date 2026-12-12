@@ -42,6 +42,37 @@ export function folderStatus(f: LibraryFolder, now: Date = new Date()): string {
   return parts.join(" · ");
 }
 
+const OPEN_GROUPS = "stl.openPatternGroups";
+
+/** A pattern group's key among the open ones: its library folder and pattern. */
+export const groupKey = (folderId: number, pattern: string) => `${folderId}:${pattern}`;
+
+/** The pattern groups left open on the Libraries page (in this browser). */
+export function loadOpenGroups(): Set<string> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(OPEN_GROUPS) ?? "[]");
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function saveOpenGroups(open: Set<string>): void {
+  try {
+    localStorage.setItem(OPEN_GROUPS, JSON.stringify([...open]));
+  } catch {
+    /* a convenience only */
+  }
+}
+
+/** `open` with `key` added (opened) or removed (folded). */
+export function withGroup(open: Set<string>, key: string, opened: boolean): Set<string> {
+  const next = new Set(open);
+  if (opened) next.add(key);
+  else next.delete(key);
+  return next;
+}
+
 /** The badges a folder shows: `[colour, label]`. */
 export function folderBadges(f: LibraryFolder): [string, string][] {
   const out: [string, string][] = [];

@@ -1,4 +1,4 @@
-import { ago, folderAt, folderBadges, folderStatus, patternGroups, relativeTo, folderMoveText, folderRemovalText, libraryRemovalText, moveTargets, outerFolder, relocationText, type LibraryFolder, type LibraryInfo } from "./libraries";
+import { ago, folderAt, folderBadges, folderStatus, groupKey, loadOpenGroups, saveOpenGroups, withGroup, patternGroups, relativeTo, folderMoveText, folderRemovalText, libraryRemovalText, moveTargets, outerFolder, relocationText, type LibraryFolder, type LibraryInfo } from "./libraries";
 
 const folder = (id: number, root: string, over: Partial<LibraryFolder> = {}): LibraryFolder => ({
   id, uuid: `f${id}`, name: `F${id}`, root, models: 2, monitored: false, subfolder_patterns: [], excluded_folders: [], reachable: true, ...over,
@@ -6,6 +6,20 @@ const folder = (id: number, root: string, over: Partial<LibraryFolder> = {}): Li
 
 const library = (id: number, folders: LibraryFolder[], over: Partial<LibraryInfo> = {}): LibraryInfo => ({
   id, uuid: `u${id}`, name: `L${id}`, folders, models: folders.reduce((n, f) => n + f.models, 0), ...over,
+});
+
+describe("open pattern groups", () => {
+  it("are remembered", () => {
+    localStorage.clear();
+    expect(loadOpenGroups().size).toBe(0);
+    const k = groupKey(3, "{creator}/{title}");
+    saveOpenGroups(withGroup(loadOpenGroups(), k, true));
+    expect(loadOpenGroups().has(k)).toBe(true);
+    saveOpenGroups(withGroup(loadOpenGroups(), k, false));
+    expect(loadOpenGroups().has(k)).toBe(false);
+    localStorage.setItem("stl.openPatternGroups", "not json");
+    expect(loadOpenGroups().size).toBe(0);
+  });
 });
 
 describe("folder status", () => {

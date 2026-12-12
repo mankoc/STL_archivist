@@ -22,6 +22,10 @@ import {
   folderMoveText,
   folderRemovalText,
   folderStatus,
+  groupKey,
+  loadOpenGroups,
+  saveOpenGroups,
+  withGroup,
   type LibraryFolder,
   type LibraryInfo,
   libraryRemovalText,
@@ -185,6 +189,7 @@ export function LibrariesCard({ editor, onCrawl, start }: {
                           </div>
                         ) : (
                           <PatternGroup
+                            folderId={f.id}
                             key={p}
                             pattern={p}
                             folders={folders}
@@ -420,14 +425,21 @@ export function LibrariesCard({ editor, onCrawl, start }: {
 
 /** Move a library folder to a new root: check every archive there first, then move. */
 /** A pattern several folders use, their list folded away until its chevron opens it. */
-function PatternGroup({ pattern, folders, editor, onSaveAll, onSave }: {
+function PatternGroup({ folderId, pattern, folders, editor, onSaveAll, onSave }: {
+  folderId: number;
   pattern: string;
   folders: string[];
   editor: boolean;
   onSaveAll: (pattern: string) => void;
   onSave: (folder: string, pattern: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  // Open or folded as it was left (remembered in this browser).
+  const key = groupKey(folderId, pattern);
+  const [open, setOpenState] = useState(() => loadOpenGroups().has(key));
+  const setOpen = (o: boolean) => {
+    setOpenState(o);
+    saveOpenGroups(withGroup(loadOpenGroups(), key, o));
+  };
   return (
     <div data-testid="pattern-group">
       <Group gap={2} wrap="nowrap">
