@@ -42,6 +42,7 @@ export const PAGE_KEYS: { hotkey: string; label: string; page: string }[] = [
   { hotkey: "alt+1", label: "Library", page: "library" },
   { hotkey: "alt+2", label: "Libraries", page: "libraries" },
   { hotkey: "alt+3", label: "Jobs", page: "jobs" },
+  { hotkey: "alt+4", label: "Tools", page: "tools" },
   { hotkey: "alt+5", label: "Settings", page: "settings" },
 ];
 

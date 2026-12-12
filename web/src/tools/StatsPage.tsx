@@ -1,10 +1,13 @@
 // Statistics and Column Distribution (the desktop's two statistics dialogs).
-import { Card, Group, Progress, SimpleGrid, Select, Stack, Table, Text, Title } from "@mantine/core";
+import { Card, Group, Progress, SimpleGrid, Select, Stack, Table, Text, Title, UnstyledButton } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, unwrap } from "../api/client";
 import { formatSize } from "../format";
+import { openLibrary } from "../shell/openLibrary";
+import { statFilter } from "./stats";
+import classes from "./StatsPage.module.css";
 
 const SCALARS: [string, string, "size" | "count"][] = [
   ["total_models", "Models", "count"],
@@ -43,16 +46,26 @@ export function StatsPage() {
     <Stack p="md" style={{ overflow: "auto", height: "100%" }}>
       <Title order={4}>Library</Title>
       <SimpleGrid cols={{ base: 2, sm: 4, lg: 7 }} data-testid="scalars">
-        {SCALARS.map(([key, label, kind]) => (
-          <Card key={key} withBorder p="sm">
-            <Text size="xs" c="dimmed">
-              {label}
-            </Text>
-            <Text fw={600} size="lg">
-              {s ? (kind === "size" ? formatSize(s.scalars[key] ?? 0) : (s.scalars[key] ?? 0).toLocaleString()) : "…"}
-            </Text>
-          </Card>
-        ))}
+        {SCALARS.map(([key, label, kind]) => {
+          const opens = statFilter(key);
+          const tile = (
+            <Card withBorder p="sm" h="100%" className={opens ? classes.link : undefined}>
+              <Text size="xs" c="dimmed">
+                {label}
+              </Text>
+              <Text fw={600} size="lg" c={opens ? "var(--mantine-primary-color-filled)" : undefined}>
+                {s ? (kind === "size" ? formatSize(s.scalars[key] ?? 0) : (s.scalars[key] ?? 0).toLocaleString()) : "…"}
+              </Text>
+            </Card>
+          );
+          return opens ? (
+            <UnstyledButton key={key} title={opens.hint} onClick={() => openLibrary(opens.spec)} data-testid={`stat-${key}`}>
+              {tile}
+            </UnstyledButton>
+          ) : (
+            <div key={key}>{tile}</div>
+          );
+        })}
       </SimpleGrid>
       <SimpleGrid cols={{ base: 1, md: 2, lg: 3 }}>
         {Object.entries(s?.rankings ?? {}).map(([key, rows]) => (

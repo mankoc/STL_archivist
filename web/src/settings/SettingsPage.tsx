@@ -1,9 +1,11 @@
 // Settings: this user's preferences (and, in the desktop app, this computer's
-// MeshPeek), the library's settings (administrators change them), maintenance,
+// MeshPeek), the library's settings (administrators change them), the tags and
+// names (the lookup editors), maintenance,
 // sidecars (their settings and jobs), backups, compute workers, the
 // downloadable components, and user administration. A tab is addressed as
 // `#/settings/<tab>`.
 import { Stack, Tabs } from "@mantine/core";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import { hasRole, useUser } from "../auth/user";
 import { inDesktopShell } from "../desktop";
@@ -12,8 +14,11 @@ import { MaintenanceTab } from "../jobs/MaintenanceTab";
 import { BackupsTab, SidecarsTab, WorkersTab } from "../jobs/SettingsTabs";
 import { AccountSettings, MeshPeekSettings, PackerSettings } from "./AccountTab";
 import { LibrarySettingsForm } from "./LibraryTab";
+import { currentHash } from "../shell/route";
 import { settingsTab } from "./tabs";
 import { Users } from "./UsersTab";
+
+const LookupsPage = lazy(() => import("../lookups/LookupsPage").then((m) => ({ default: m.LookupsPage })));
 
 export function SettingsPage() {
   const user = useUser();
@@ -21,19 +26,35 @@ export function SettingsPage() {
   const editor = hasRole(user, "editor");
   const components = admin || inDesktopShell();
   const tabs = [
-    "account", "library", "maintenance", "sidecars", ...(admin ? ["backups"] : []), "workers",
+    "account", "library", "tags", "maintenance", "sidecars", ...(admin ? ["backups"] : []), "workers",
     ...(components ? ["components"] : []), ...(admin ? ["users"] : []),
   ];
+  const [tab, setTab] = useState(() => settingsTab(location.hash, tabs));
+  // A link to another tab (`#/settings/tags`, or `#/lookups` that leads there) while the page shows.
+  const names = tabs.join();
+  useEffect(() => {
+    const onHash = () => {
+      const hash = currentHash(location.hash);
+      if (/^#\/?settings(\/|$)/.test(hash)) setTab(settingsTab(hash, names.split(",")));
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [names]);
   return (
     <Tabs
-      defaultValue={settingsTab(location.hash, tabs)}
-      onChange={(t) => history.replaceState(null, "", `#/settings/${t}`)}
+      value={tab}
+      onChange={(t) => {
+        if (!t) return;
+        setTab(t);
+        history.replaceState(null, "", `#/settings/${t}`);
+      }}
       p="md"
       keepMounted={false}
     >
       <Tabs.List mb="md">
         <Tabs.Tab value="account">Account</Tabs.Tab>
         <Tabs.Tab value="library">Library</Tabs.Tab>
+        <Tabs.Tab value="tags">Tags &amp; names</Tabs.Tab>
         <Tabs.Tab value="maintenance">Maintenance</Tabs.Tab>
         <Tabs.Tab value="sidecars">Sidecars</Tabs.Tab>
         {admin && <Tabs.Tab value="backups">Backups &amp; transfer</Tabs.Tab>}
@@ -50,6 +71,11 @@ export function SettingsPage() {
       </Tabs.Panel>
       <Tabs.Panel value="library">
         <LibrarySettingsForm editable={admin} />
+      </Tabs.Panel>
+      <Tabs.Panel value="tags">
+        <Suspense fallback={null}>
+          <LookupsPage />
+        </Suspense>
       </Tabs.Panel>
       <Tabs.Panel value="maintenance">
         <MaintenanceTab />

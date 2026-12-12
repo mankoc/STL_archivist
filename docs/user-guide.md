@@ -42,23 +42,24 @@ cannot use are hidden or disabled.
 
 ## The pages
 
-The bar at the top switches pages:
+The bar at the top has **Library**, **Libraries**, **Jobs** and the **Tools** menu (Alt+4);
+**Settings** is the gear beside your name (and in its menu):
 
 | Page | For |
 |---|---|
 | **Library** | Browsing, searching, filtering and editing models |
-| **Folders** | Browsing archives folder by folder, as thumbnails |
-| **Find by Image** | Finding models that look like a picture |
-| **Duplicates** | Archives that share files or images; models with similar names |
-| **Lookups** | Tags, categories, collections, subcollections, scales, sculptors, releases, creators |
-| **Libraries** | Libraries and their folders: add, crawl, monitor, rename, move, remove |
-| **Statistics** | Totals, rankings, and the distribution of any column |
-| **Settings** | Your account, the library's settings, and tabs for maintenance, sidecars, backups, compute workers, components and users |
-| **Jobs** | Every background job with its log. The button appears at the end of the bar while jobs wait or run; the status bar opens the page at any time |
+| **Libraries** | Libraries and their folders: add, crawl, monitor, rename, move, remove, their path patterns |
+| **Jobs** | Every background job with its log; the status bar opens the page too |
+| Tools → **Folders** | Browsing archives folder by folder, as thumbnails |
+| Tools → **Find by Image** | Finding models that look like a picture |
+| Tools → **Duplicates** | Archives that share files or images; models with similar names |
+| Tools → **Statistics** | Totals, rankings, and the distribution of any column |
+| **Settings** | Your account, the library's settings, **Tags & names** (tags, categories, collections, subcollections, scales, sculptors, releases, creators), and tabs for maintenance, sidecars, backups, compute workers, components and users |
 
-The **status bar** at the bottom of every page shows the running job with its progress (and
-how many wait behind it; click it for the Jobs page), and how many archives all libraries
-hold.
+The Tools button shows the tool that is open. The **status bar** at the bottom of every page has
+**Update all** (editors: every library crawled again, as on the Libraries page), the running
+job with its progress (and how many wait behind it; click it for the Jobs page), and how many
+archives all libraries hold.
 
 The **?** button opens the built-in help: every topic of this guide in more depth, with a
 search box; the **?** beside some cards' titles opens the topic about that card. The **ⓘ**
@@ -160,7 +161,7 @@ Drag the filter pane's right edge to resize it (a double-click resets it).
   section, and click a value to cycle it: **+** (green) shows only models with that value,
   **−** (red) hides them, a third click clears it. Several values combine.
   Hiding a value keeps the models with no value there (hiding one warning still shows models
-  without warnings). Creators and types match exactly as listed: *Merge similar…* on the Lookups
+  without warnings). Creators and types match exactly as listed: *Merge similar…* on Settings → Tags & names
   page joins spellings like `Alice` and `ALICE`.
 - An open section starts with **Any / Has a value / None**, for example "models without
   tags". A section with an active filter has its title in the accent colour.
@@ -281,7 +282,8 @@ the model's details.
 
 Totals (models, images, sizes, presupported, with warnings, …), the most frequent values per
 field, and **Column distribution**: pick a field to see how the models spread over its
-values.
+values. A total in blue opens the Library with its models: *With warnings 17* shows the 17
+models with warnings, *Tags* the models with a tag.
 
 ## Editing
 
@@ -306,7 +308,7 @@ Editing needs the editor role.
     asks the AI model in one job.
 - **Remove from library** removes the selected records (and their images) from the catalogue;
   the archive files stay. Crawling the folder again brings them back.
-- **Lookups** page — tags, categories, collections, subcollections, scales, sculptors and releases: rename,
+- **Settings → Tags & names** (`#/lookups` leads there) — tags, categories, collections, subcollections, scales, sculptors and releases: rename,
   delete (it shows how many models lose the value first), merge two entries (for tags: merge
   the selected tags into one) **Delete N selected** (tick rows, or the header's box for every row shown) and **Delete … unused** (every value of the tab that no model uses). The **Creators** tab renames,
   merges and clears creators, and edits a creator's profile. **Merge similar…**, on every
@@ -396,7 +398,8 @@ computer for AI**. The card lists the connected workers. A server set to `"compu
 
 ## Maintenance
 
-Maintenance is in **Settings**: the **Maintenance** tab (editors run its jobs) holds the cards below; **Sidecars**, **Backups** (administrators) and **Workers** are tabs of their own:
+Maintenance is in **Settings**: the **Maintenance** tab (editors run its jobs) holds the cards below, each button
+with a line saying what it does; **Sidecars**, **Backups** (administrators) and **Workers** are tabs of their own:
 
 - **Records**
   - **Verify archives** checks that every archive is still on disk, unchanged in size, and
@@ -555,5 +558,5 @@ until a rescan. **Set pattern…** shows how many archives would not fit before 
 | Filter pane | Click a value: include → exclude → off; in an open section, *Any / Has a value / None* |
 | Library page | ↑ / ↓ next and previous model (Shift extends the selection); Space selects or unselects; Ctrl+A all; Esc clears the selection; / or Ctrl+K search; ? lists the keys |
 | Library page, selected models | Enter edit; Ctrl+M mass edit; V view model; F2 rename to match pattern; Ctrl+Shift+O sort files; R rescan; Ctrl+I AI tagger; Ctrl+Shift+I AI metadata check; Del remove from library; Shift+Del delete files |
-| Any page | Alt+1 Library; Alt+2 Libraries; Alt+3 Jobs; Alt+5 Settings |
+| Any page | Alt+1 Library; Alt+2 Libraries; Alt+3 Jobs; Alt+4 the Tools menu; Alt+5 Settings |
 | Desktop app | Ctrl+L back to the start page (switch server); Ctrl+R reload; F1 help; Ctrl+Q quit |
