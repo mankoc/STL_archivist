@@ -39,29 +39,57 @@ thousands of models, and the AI with its components installed.
 - Keep the Folders page, or make it a mode of the Library page.
 - Hide *Delete files…* in the menus when deleting is off, as *Sort files…* now is: yes, done in part 1.
 
-## 1. Quick wins (`feature/ui-quick-wins`)
-
-- [x] A welcome panel when there are no libraries, with *Add library*; *Clear filters* when the filters match nothing.
-- [x] Save and Cancel always visible at the bottom of *Edit model* and *Mass edit*.
-- [x] *Mass edit*: the fields first; the path pattern and AI fill in a section to open.
-- [x] *Settings → Library*: a Save bar, shown only with unsaved changes.
-- [x] Square checkboxes.
-- [x] Details pane: a warnings banner above the tabs, no separate *Files* button, and what the size percentage means.
-- [x] The AI tagger's error offers *Settings → Components* (administrators).
+## 1. Quick wins (`feature/ui-quick-wins`)
+
+
+
+- [x] A welcome panel when there are no libraries, with *Add library*; *Clear filters* when the filters match nothing.
+
+- [x] Save and Cancel always visible at the bottom of *Edit model* and *Mass edit*.
+
+- [x] *Mass edit*: the fields first; the path pattern and AI fill in a section to open.
+
+- [x] *Settings → Library*: a Save bar, shown only with unsaved changes.
+
+- [x] Square checkboxes.
+
+- [x] Details pane: a warnings banner above the tabs, no separate *Files* button, and what the size percentage means.
+
+- [x] The AI tagger's error offers *Settings → Components* (administrators).
+
 - [x] Proper plurals; on the setup screen, the command as code and the password rule.
 - [x] *Delete files…* hidden in the menus when deleting is off.
 
 ## 2. Library page (`feature/library-page`)
 
-- [ ] A thumbnail column (on by default; can be hidden), with a larger preview on hover.
-- [ ] A visible horizontal scrollbar when the columns do not fit.
-- [ ] The details pane folds away when nothing is selected; with several models selected it says how many, with
+- [x] A thumbnail column (on by default; can be hidden), with a larger preview on hover.
+- [x] A visible horizontal scrollbar when the columns do not fit.
+- [x] The details pane folds away when nothing is selected; with several models selected it says how many, with
       *Mass edit* and *Actions*.
-- [ ] The active filters as chips above the table, each with ×.
-- [ ] "Has a value / has none" inside each open section, instead of the circle on its header.
-- [ ] Warnings as an icon in the title cell with the reasons on hover, instead of coloured rows.
-- [ ] Keys: ↑/↓ move, Space selects, Enter edits, Esc clears the selection, / searches (and the user guide's Keyboard
+- [x] The active filters as chips above the table, each with ×.
+- [x] "Has a value / has none" inside each open section, instead of the circle on its header.
+- [x] Warnings as an icon in the title cell with the reasons on hover, instead of coloured rows.
+- [x] Keys: ↑/↓ move, Space selects, Enter edits, Esc clears the selection, / searches (and the user guide's Keyboard
       table).
+- [x] Shortcuts for the features, on the selection (only when no field has the focus and no dialog is open; shown
+      beside the menu items, in a **?** list, and in the user guide). Keys the browser keeps (Ctrl+R, Ctrl+S in Edge,
+      Ctrl+Shift+A, Ctrl+1…9) are avoided:
+
+      | Key | Feature |
+      |---|---|
+      | Ctrl+M | Mass edit |
+      | Enter | Edit model |
+      | F2 | Rename to match pattern |
+      | Ctrl+Shift+O | Sort files |
+      | Ctrl+I | AI tagger |
+      | Ctrl+Shift+I | AI metadata check |
+      | R | Rescan (a plain letter: Ctrl+R reloads the page) |
+      | V | View model |
+      | Delete | Remove from library |
+      | Shift+Delete | Delete files (when allowed) |
+      | Ctrl+K or / | Search |
+      | Alt+1…5 | Library, Libraries, Jobs, Tools, Settings (Alt+4 waits for the Tools menu, part 4) |
+      | ? | The list of shortcuts |
 
 ## 3. Paths and the Libraries page (`feature/library-paths`)
 

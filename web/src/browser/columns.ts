@@ -7,6 +7,8 @@ export const HIDDEN_COLUMNS_KEY = "table_hidden_columns";
 export const SHOWN_COLUMNS_KEY = "table_shown_columns";
 export const COLUMN_ORDER_KEY = "table_column_order";
 export const ALWAYS_SHOWN = "title";
+/** The Image column: on the left unless the user moves it. */
+export const FIRST_COLUMN = "thumb";
 
 export interface ColumnChoice {
   /** Standard columns the user hid. */
@@ -28,11 +30,13 @@ export function idsFrom(value: unknown): string[] {
 }
 
 export function choiceFrom(settings: Record<string, unknown> | undefined): ColumnChoice {
-  const order = settings?.[COLUMN_ORDER_KEY];
+  const stored = settings?.[COLUMN_ORDER_KEY];
+  const order = Array.isArray(stored) ? stored.filter((v): v is string => typeof v === "string") : [];
   return {
     hidden: idsFrom(settings?.[HIDDEN_COLUMNS_KEY]),
     shown: idsFrom(settings?.[SHOWN_COLUMNS_KEY]),
-    order: Array.isArray(order) ? order.filter((v): v is string => typeof v === "string") : [],
+    // The Image column came later: first, also in an order saved before it.
+    order: order.length && !order.includes(FIRST_COLUMN) ? [FIRST_COLUMN, ...order] : order,
   };
 }
 

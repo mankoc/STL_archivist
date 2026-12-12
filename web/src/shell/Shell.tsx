@@ -1,7 +1,7 @@
 // The signed-in application frame: header with the user menu, the pages, and
 // the status bar at the bottom.
 import { ActionIcon, Anchor, AppShell, Avatar, Button, Group, Image, Menu, Modal, PasswordInput, Stack, Text, Title, Tooltip, UnstyledButton, useMantineColorScheme } from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
+import { useDisclosure, useHotkeys } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import {
   IconBooks,
@@ -27,6 +27,7 @@ import { api, type Schemas, unwrap } from "../api/client";
 import { useServerEvents } from "../api/events";
 import { hasRole, UserContext } from "../auth/user";
 import { BrowserPage } from "../browser/BrowserPage";
+import { PAGE_KEYS } from "../browser/shortcuts";
 import splash from "../help/splash.jpg";
 import { type Page, usePage } from "./route";
 import { STATUS_BAR_HEIGHT, StatusBar } from "./StatusBar";
@@ -65,6 +66,8 @@ export function Shell({ user }: { user: Schemas["User"] }) {
   const [passwordOpen, password] = useDisclosure(false);
   const [aboutOpen, about] = useDisclosure(false);
   const [page, setPage] = usePage();
+  // Alt and a number goes to a page (`shortcuts.ts`).
+  useHotkeys(PAGE_KEYS.map((k) => [k.hotkey, () => setPage(k.page as Page)]));
   // The colour scheme and accent colour this user chose (Settings → Account).
   const { setColorScheme } = useMantineColorScheme();
   const setAccent = useSetAccent();

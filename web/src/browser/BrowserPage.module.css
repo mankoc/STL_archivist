@@ -45,6 +45,12 @@
   background: var(--mantine-primary-color-light);
 }
 
+/* The folded details pane. */
+.rail {
+  height: 100%;
+  color: var(--mantine-color-dimmed);
+}
+
 .toolbar {
   border-bottom: 1px solid var(--mantine-color-default-border);
   flex: none;

@@ -25,6 +25,22 @@
   - Counts read "1 model" / "3 models" instead of "model(s)"; the setup screen shows the `create-admin` command
     as code and says that a password needs 8 characters.
   - *Delete files…* is hidden in the menus unless *Allow Delete files* is on, as *Sort files…* is.
+- **Library page:**
+  - An **Image** column (first, on by default; hide it in *Columns*) shows each model's first picture, larger while
+    pointed at.
+  - A **⚠** before a title marks a model with warnings, its reasons on hover (rows are coloured only with
+    *Highlight models with warnings*, as before).
+  - A shadow at the table's right edge says that more columns are there; the scrollbar is easier to see.
+  - The active filters and the search show as **chips** above the table: × removes one, a click on its text opens its
+    section, *Clear all* removes them all.
+  - *Has a value / None* moved from the circle on each section's header into the open section (*Any / Has a value /
+    None*); a section with an active filter has its title in the accent colour.
+  - The details pane folds to a strip while nothing is selected, and with several models selected sums them up
+    (pictures, warnings, creators, size) with *Mass edit* and *Actions*.
+  - **Keyboard shortcuts:** ↑/↓ (Shift extends), Space, Esc, / or Ctrl+K (search), Enter (edit), Ctrl+M (mass edit),
+    V (view model), F2 (rename to match pattern), Ctrl+Shift+O (sort files), R (rescan), Ctrl+I (AI tagger),
+    Ctrl+Shift+I (AI metadata check), Del (remove), Shift+Del (delete files), and Alt+1/2/3/5 for Library, Libraries,
+    Jobs and Settings. The menus show each key; **?** (or the keyboard button above the table) lists them.
 
 ## 2026.50.0 — 2026-12-11
 
