@@ -1,6 +1,7 @@
 // Libraries (the Libraries page): how a library's folders, their state, their
 // removal and a relocation check are described.
 import type { Schemas } from "../api/client";
+import { count } from "../plural";
 
 export type LibraryInfo = Schemas["LibraryInfo"];
 export type LibraryFolder = Schemas["LibraryFolder"];
@@ -13,6 +14,32 @@ export function patternGroups(subfolders: { folder: string; pattern: string }[])
   return [...groups]
     .map(([pattern, folders]) => ({ pattern, folders: folders.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" })) }))
     .sort((a, b) => b.folders.length - a.folders.length || a.pattern.localeCompare(b.pattern));
+}
+
+/** When something was, roughly: "just now", "5 minutes ago", "yesterday", "3 days ago", then the date. `at` is
+ * the server's UTC text ("2026-12-13 08:15:00.000000") or ISO 8601. */
+export function ago(at: string, now: Date = new Date()): string {
+  const iso = /[zZ]|[+-]\d\d:?\d\d$/.test(at) ? at.replace(" ", "T") : `${at.replace(" ", "T")}Z`;
+  const t = new Date(iso);
+  if (Number.isNaN(t.getTime())) return at;
+  const minutes = Math.floor((now.getTime() - t.getTime()) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${count(minutes, "minute")} ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${count(hours, "hour")} ago`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return "yesterday";
+  if (days < 30) return `${days} days ago`;
+  return t.toLocaleDateString();
+}
+
+/** A folder's state in one line: "23 archives · 21 records · crawled 2 hours ago". */
+export function folderStatus(f: LibraryFolder, now: Date = new Date()): string {
+  const parts: string[] = [];
+  if (f.archive_count != null) parts.push(count(f.archive_count, "archive"));
+  parts.push(count(f.models, "record"));
+  parts.push(f.last_crawled_at ? `crawled ${ago(f.last_crawled_at, now)}` : "never crawled");
+  return parts.join(" · ");
 }
 
 /** The badges a folder shows: `[colour, label]`. */

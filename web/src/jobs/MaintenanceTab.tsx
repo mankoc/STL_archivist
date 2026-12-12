@@ -13,6 +13,7 @@ import { FolderPicker } from "./FolderPicker";
 import { describe, isActive, type Job, type JobRequest, percent, progressText } from "./jobs";
 import { JobLog } from "./JobsPage";
 import classes from "./JobsPage.module.css";
+import { useShortPath } from "../paths";
 import { isMissing, isMoved, latestRecordsJob, type RecordRow, STATUS_COLOR, targets } from "./maintenance";
 import { useStartJob } from "./useStartJob";
 import { count } from "../plural";
@@ -155,6 +156,7 @@ export function MaintenanceTab() {
 }
 
 function RecordList({ job, editor, start }: { job: Job | undefined; editor: boolean; start: (r: JobRequest) => Promise<void> }) {
+  const short = useShortPath();
   const queryClient = useQueryClient();
   const finished = job != null && !isActive(job);
   const detail = useQuery({
@@ -210,7 +212,7 @@ function RecordList({ job, editor, start }: { job: Job | undefined; editor: bool
   return (
     <Card withBorder style={{ flex: 1, minHeight: 320, display: "flex", flexDirection: "column" }}>
       <Group justify="space-between" mb="xs">
-        <Title order={5}>{job ? describe(job) : "Record list"}</Title>
+        <Title order={5}>{job ? describe(job, short) : "Record list"}</Title>
         {job?.message && finished && <Text size="xs" c="dimmed" data-testid="records-message">{job.message}</Text>}
       </Group>
       {!job && <Text size="sm" c="dimmed">Run Verify archives or Find duplicate entries to list records here.</Text>}

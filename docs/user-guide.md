@@ -102,28 +102,35 @@ Editors can only choose folders the administrator made available; administrators
 any folder on the server.
 
 **Libraries.** A *library* is a name and one or more folders — your miniatures on two disks
-can be one library. **Add library** makes a new one from a folder; **Add folder** (the folder
-button on a library) adds another folder to it. Each folder has its root and its own path
+can be one library. **Add library** makes a new one from a folder; **Add folder** (on a library) adds
+another folder to it. Each folder shows its archives, records and last crawl (*crawled 2 hours
+ago*), a **Crawl** and a **Monitor** button, and a **⋯** menu with the rest; a library's ⋯ menu
+has *Rename…* and *Remove library…*. A crawl started here shows its log below the libraries
+until you hide it (×). Each folder has its root and its own path
 pattern, and is crawled, monitored and moved on its own. Part of a folder laid out differently
 can have a pattern of its own: right-click it in the filter pane's Path section, **Set
-pattern…** (*Save and crawl* crawls it at once), or set it in *Settings → Patterns*, which lists
-every folder holding archives with the pattern it uses and sets several ticked folders together. A folder's pattern is for the archives directly in it: its sub-folders keep
+pattern…** (*Save and crawl* crawls it at once), or set it here: **Patterns of its folders…** on
+a folder lists every folder holding archives below it with the pattern it uses and sets several
+ticked folders together. A folder's pattern is for the archives directly in it: its sub-folders keep
 their own, or the library folder's when they have none. While you type one, a sample shows what
 it reads from a few of the folder's archives, picked at random (*Other samples* shows others).
 Crawls, monitoring and Rescan use it. Records store their archive's path
 relative to their folder, the same on every operating system. When a folder moves (another
-disk, a new mount point, a new server, from Windows to Linux), click **Move** on it, choose
+disk, a new mount point, a new server, from Windows to Linux), choose **Move to another folder…** in its ⋯ menu (**Find it…** when it is not found), choose
 the new place, **Check** (every archive is looked up there) and **Move**: records, edits,
 tags and thumbnails stay and nothing is re-read. A folder that is gone shows *root not
-found*. **Move to another library** (on a folder) takes the folder and its records to another library or
+found*. **Move to another library…** (in a folder's ⋯ menu) takes the folder and its records to another library or
 a new one, nothing re-read. **Rename** changes the library's name. Removing a folder gives its records to the
 folder around it, or deletes them when there is none (the files stay); a library left
 without folders goes too, and **Remove library** removes all its folders. A folder may sit
 inside another: an archive belongs to the deepest folder above it, and the outer folder's
 crawls skip the inner one. The browser has a **Library** filter section and column, and its
-**Path** section lists each library, then its folders, then their sub-folders.
+**Path** section lists each library by name, then its folders, then their sub-folders. Elsewhere
+(dialogs, Duplicates, the Folders page, job names) a path shows as the library's name and the
+folder in it, *Miniatures › Studio/Dragon.zip*; hover for the full path, which the Path column
+and copying still give.
 
-**Monitored folders.** The eye button on a library monitors it: every *Check monitored
+**Monitored folders.** **Monitor** on a library folder monitors it: every *Check monitored
 folders every* minutes (*Settings → Library*, default 30) the server compares the folder with
 the library by file size and date (size alone with *Detect changed archives by size only*),
 without opening archives, and crawls it only when archives were added, changed or removed (the job shows as started by `monitor`). Archives that vanished

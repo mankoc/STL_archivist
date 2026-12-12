@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, unwrap } from "../api/client";
+import { useShortPath } from "../paths";
 import { archives, renamePlan } from "./patterns";
 import classes from "./SortModal.module.css";
 
@@ -13,6 +14,7 @@ import classes from "./SortModal.module.css";
 const SHOWN = 200;
 
 export function RenameModal({ ids, onClose }: { ids: number[]; onClose: () => void }) {
+  const short = useShortPath();
   // Always asked again: the files and the models' data change.
   const preview = useQuery({
     queryKey: ["rename-preview", ids],
@@ -53,7 +55,7 @@ export function RenameModal({ ids, onClose }: { ids: number[]; onClose: () => vo
                     {plan.renames.slice(0, SHOWN).map((r) => (
                       <Table.Tr key={r.id}>
                         <Table.Td style={{ wordBreak: "break-word" }}>
-                          <Text size="xs" c="dimmed">{r.folder}</Text>
+                          <Text size="xs" c="dimmed" title={r.folder}>{short(r.folder)}</Text>
                           {r.from}
                         </Table.Td>
                         <Table.Td style={{ wordBreak: "break-word" }}>
@@ -68,7 +70,7 @@ export function RenameModal({ ids, onClose }: { ids: number[]; onClose: () => vo
                     {plan.left.slice(0, SHOWN).map((r) => (
                       <Table.Tr key={r.id}>
                         <Table.Td style={{ wordBreak: "break-word" }}>
-                          <Text size="xs" c="dimmed">{r.folder}</Text>
+                          <Text size="xs" c="dimmed" title={r.folder}>{short(r.folder)}</Text>
                           {r.from}
                         </Table.Td>
                         <Table.Td><Text size="xs" c="orange">Not renamed: {r.to}</Text></Table.Td>

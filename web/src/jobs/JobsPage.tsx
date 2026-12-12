@@ -1,6 +1,6 @@
 // Jobs: the job queue and a live log. Libraries (crawls) and Database
 // Maintenance have their own places (LibrariesPage, Settings → Maintenance).
-import { ActionIcon, Badge, Box, Button, Card, Group, Progress, ScrollArea, SegmentedControl, Stack, Text, Title, UnstyledButton } from "@mantine/core";
+import { ActionIcon, Badge, Box, Button, Card, CloseButton, Group, Progress, ScrollArea, SegmentedControl, Stack, Text, Title, UnstyledButton } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconPlayerPause, IconPlayerPlay, IconPlayerStop } from "@tabler/icons-react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,6 +11,7 @@ import { type ServerEvent, useServerEvent } from "../api/events";
 import { hasRole, useUser } from "../auth/user";
 import { changesText, countsText, describe, elapsed, isActive, type Job, percent, progressText, sortJobs, stateColor, stateLabel } from "./jobs";
 import classes from "./JobsPage.module.css";
+import { useShortPath } from "../paths";
 import { count as counted } from "../plural";
 
 function useNow(active: boolean) {
@@ -24,6 +25,7 @@ function useNow(active: boolean) {
 }
 
 export function JobsPage() {
+  const short = useShortPath();
   const user = useUser();
   const editor = hasRole(user, "editor");
   const jobs = useQuery({ queryKey: ["jobs"], queryFn: async () => unwrap(await api.GET("/api/jobs")) });
@@ -73,7 +75,7 @@ export function JobsPage() {
                 >
                   <Group justify="space-between" wrap="nowrap">
                     <Text size="sm" truncate flex={1}>
-                      {describe(job)}
+                      {describe(job, short)}
                     </Text>
                     <Badge color={stateColor(job)} variant="light" size="sm">
                       {stateLabel(job)}
@@ -138,8 +140,10 @@ export function JobsPage() {
   );
 }
 
-/** A job's log: what the server kept when it was opened, then new lines as they arrive. */
-export function JobLog({ id, job }: { id: number; job: Job | undefined }) {
+/** A job's log: what the server kept when it was opened, then new lines as they arrive; `onClose` adds a
+ * button that hides it. */
+export function JobLog({ id, job, onClose }: { id: number; job: Job | undefined; onClose?: () => void }) {
+  const short = useShortPath();
   const detail = useQuery({
     queryKey: ["job-log", id],
     queryFn: async () => unwrap(await api.GET("/api/jobs/{id}", { params: { path: { id } } })).log,
@@ -186,11 +190,14 @@ export function JobLog({ id, job }: { id: number; job: Job | undefined }) {
         ) : (
           <Title order={5}>Log</Title>
         )}
-        {job && (
-          <Text size="xs" c="dimmed" truncate maw="70%">
-            {describe(job)}
-          </Text>
-        )}
+        <Group gap={4} wrap="nowrap" style={{ minWidth: 0 }}>
+          {job && (
+            <Text size="xs" c="dimmed" truncate>
+              {describe(job, short)}
+            </Text>
+          )}
+          {onClose && <CloseButton size="sm" aria-label="Hide the log" onClick={onClose} />}
+        </Group>
       </Group>
       <ScrollArea viewportRef={viewport} className={classes.log} data-testid="job-log">
         <Box component="pre" m={0} fz="xs" ff="monospace">

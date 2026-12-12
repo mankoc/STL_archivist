@@ -20,7 +20,7 @@ export function PatternSample({ folder, pattern }: { folder: string; pattern: st
   if (q.data.length === 0) {
     return (
       <Text size="xs" c="dimmed" data-testid="pattern-sample">
-        No archives directly in this folder: its sub-folders have patterns of their own (Settings → Patterns).
+        No archives directly in this folder: its sub-folders have patterns of their own (Libraries → Patterns of its folders).
       </Text>
     );
   }

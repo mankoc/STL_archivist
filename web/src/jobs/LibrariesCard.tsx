@@ -4,14 +4,15 @@
 // renamed, given another folder or removed; a folder can be crawled,
 // monitored, moved to a new root (checked first, nothing re-read), moved to
 // another library with its records, or removed.
-import { ActionIcon, Alert, Badge, Button, Card, Checkbox, Group, Modal, Select, Stack, Table, Text, TextInput, Title, Tooltip } from "@mantine/core";
+import { ActionIcon, Alert, Anchor, Badge, Button, Card, Checkbox, Group, Menu, Modal, Select, Stack, Table, Text, TextInput, Title, Tooltip } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconArrowsExchange, IconArrowsMove, IconChevronDown, IconChevronRight, IconEye, IconEyeOff, IconFolderOff, IconFolderPlus, IconPencil, IconPlayerPlay, IconTrash, IconX } from "@tabler/icons-react";
+import { IconArrowsExchange, IconArrowsMove, IconChevronDown, IconChevronRight, IconDots, IconEye, IconEyeOff, IconFolderOff, IconFolderPlus, IconPencil, IconPlayerPlay, IconTrash, IconX } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useState } from "react";
 
 import { api, unwrap } from "../api/client";
 import { HelpLink } from "../help/HelpPage";
+import { FolderPatterns } from "./FolderPatterns";
 import { FolderPicker } from "./FolderPicker";
 import { StoredPattern } from "./StoredPattern";
 import { type JobRequest } from "./jobs";
@@ -20,6 +21,7 @@ import {
   folderBadges,
   folderMoveText,
   folderRemovalText,
+  folderStatus,
   type LibraryFolder,
   type LibraryInfo,
   libraryRemovalText,
@@ -68,6 +70,8 @@ export function LibrariesCard({ editor, onCrawl, start }: {
   const [moving, setMoving] = useState<LibraryFolder | null>(null);
   const [excluding, setExcluding] = useState<LibraryFolder | null>(null);
   const [exclusion, setExclusion] = useState<{ folder: LibraryFolder; rel: string } | null>(null);
+  /** The library folder whose folders' patterns are open. */
+  const [patterns, setPatterns] = useState<number | null>(null);
   const [transfer, setTransfer] = useState<{ lib: LibraryInfo; folder: LibraryFolder; to: string | null; name: string } | null>(null);
 
   const rename = async (id: number, name: string) => {
@@ -120,55 +124,77 @@ export function LibrariesCard({ editor, onCrawl, start }: {
                   </Group>
                 </Table.Td>
                 {editor && (
-                  <Table.Td w={220}>
-                    <Group gap={2} wrap="nowrap">
-                      <Tooltip label="Add a folder to this library">
-                        <ActionIcon variant="subtle" aria-label="Add folder" onClick={() => setAdding(l)}>
-                          <IconFolderPlus size={16} />
-                        </ActionIcon>
-                      </Tooltip>
-                      <Tooltip label="Rename">
-                        <ActionIcon variant="subtle" aria-label="Rename" onClick={() => setRenaming({ lib: l, name: l.name })}>
-                          <IconPencil size={16} />
-                        </ActionIcon>
-                      </Tooltip>
-                      <Tooltip label="Remove the library and all its folders">
-                        <ActionIcon variant="subtle" color="red" aria-label="Remove library" onClick={() => setRemoving({ lib: l })}>
-                          <IconTrash size={16} />
-                        </ActionIcon>
-                      </Tooltip>
+                  <Table.Td w={330}>
+                    <Group gap={4} wrap="nowrap" justify="flex-end">
+                      <Button size="compact-xs" variant="light" leftSection={<IconFolderPlus size={12} />} onClick={() => setAdding(l)}>
+                        Add folder
+                      </Button>
+                      <Menu position="bottom-end" withinPortal>
+                        <Menu.Target>
+                          <ActionIcon variant="subtle" color="gray" aria-label={`More for ${l.name}`}>
+                            <IconDots size={16} />
+                          </ActionIcon>
+                        </Menu.Target>
+                        <Menu.Dropdown>
+                          <Menu.Item leftSection={<IconPencil size={14} />} onClick={() => setRenaming({ lib: l, name: l.name })}>
+                            Rename…
+                          </Menu.Item>
+                          <Menu.Divider />
+                          <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => setRemoving({ lib: l })}>
+                            Remove library…
+                          </Menu.Item>
+                        </Menu.Dropdown>
+                      </Menu>
                     </Group>
                   </Table.Td>
                 )}
               </Table.Tr>
               {l.folders.map((f) => (
                 <Table.Tr key={f.id} data-testid="library-folder-row">
-                  <Table.Td pl="xl" style={{ wordBreak: "break-all" }}>
+                  <Table.Td pl="xl">
                     <Group gap={6}>
-                      <Text size="sm">{f.root || "(no folder)"}</Text>
-                      {l.folders.length > 1 && <Text size="xs" c="dimmed">{f.models} record{f.models === 1 ? "" : "s"}</Text>}
+                      <Text size="sm" style={{ wordBreak: "break-all" }}>{f.root || "(no folder)"}</Text>
                       {folderBadges(f).map(([color, label]) => (
                         <Badge key={label} size="xs" variant="light" color={color}>{label}</Badge>
                       ))}
                     </Group>
-                    {f.pattern && <Text size="xs" c="dimmed">{f.pattern}</Text>}
-                    {/* Each pattern once, its folders below it. */}
-                    {patternGroups(f.subfolder_patterns).map(({ pattern: p, folders }) =>
-                      folders.length === 1 ? (
-                        // Lined up with the groups' text, past their chevrons.
-                        <div key={p} style={{ paddingLeft: 20 }}>
-                          <StoredPattern folder={folders[0]} pattern={p} editor={editor} onSave={(pattern) => void patchFolder(f.id, { subfolder: { folder: folders[0], pattern } })} />
-                        </div>
-                      ) : (
-                        <PatternGroup
-                          key={p}
-                          pattern={p}
-                          folders={folders}
-                          editor={editor}
-                          onSaveAll={(pattern) => void patchFolder(f.id, { folder_patterns: { folders, pattern } })}
-                          onSave={(folder, pattern) => void patchFolder(f.id, { subfolder: { folder, pattern } })}
-                        />
-                      ),
+                    <Text size="xs" c="dimmed" data-testid="folder-status">{folderStatus(f)}</Text>
+                    {patterns === f.id ? (
+                      <Stack gap={4} mt={4}>
+                        <Anchor component="button" size="xs" onClick={() => setPatterns(null)} style={{ alignSelf: "flex-start" }}>
+                          Hide the patterns of its folders
+                        </Anchor>
+                        <FolderPatterns folder={f} editor={editor} />
+                      </Stack>
+                    ) : (
+                    <>
+                      <Group gap={6}>
+                        {f.pattern && <Text size="xs" c="dimmed">Pattern: {f.pattern}</Text>}
+                        {f.root && (
+                          <Anchor component="button" size="xs" onClick={() => setPatterns(f.id)} data-testid="show-folder-patterns">
+                            {editor ? "Patterns of its folders…" : "Patterns of its folders"}
+                          </Anchor>
+                        )}
+                      </Group>
+                      {/* Each pattern once, its folders below it. */}
+                      {patternGroups(f.subfolder_patterns).map(({ pattern: p, folders }) =>
+                        folders.length === 1 ? (
+                          // Lined up with the groups' text, past their chevrons.
+                          <div key={p} style={{ paddingLeft: 20 }}>
+                            <StoredPattern folder={folders[0]} pattern={p} editor={editor} onSave={(pattern) => void patchFolder(f.id, { subfolder: { folder: folders[0], pattern } })} />
+                          </div>
+                        ) : (
+                          <PatternGroup
+                            key={p}
+                            pattern={p}
+                            folders={folders}
+                            editor={editor}
+                            onSaveAll={(pattern) => void patchFolder(f.id, { folder_patterns: { folders, pattern } })}
+                            onSave={(folder, pattern) => void patchFolder(f.id, { subfolder: { folder, pattern } })}
+                          />
+                        ),
+                      )}
+                    </>
                     )}
                     {f.excluded_folders.map((x) => (
                       <Group key={x} gap={4} data-testid="excluded-folder">
@@ -184,42 +210,54 @@ export function LibrariesCard({ editor, onCrawl, start }: {
                     ))}
                   </Table.Td>
                   {editor && (
-                    <Table.Td w={220}>
-                      <Group gap={2} wrap="nowrap">
-                        <Tooltip label={f.monitored ? "Stop monitoring" : "Monitor: check for new or changed archives and crawl automatically"}>
-                          <ActionIcon variant={f.monitored ? "light" : "subtle"} aria-label={f.monitored ? "Stop monitoring" : "Monitor"} onClick={() => void patchFolder(f.id, { monitored: !f.monitored })}>
-                            {f.monitored ? <IconEye size={16} /> : <IconEyeOff size={16} />}
-                          </ActionIcon>
-                        </Tooltip>
-                        <Tooltip label="Crawl">
-                          <ActionIcon variant="subtle" aria-label="Crawl" disabled={!f.reachable} onClick={() => onCrawl(f.root, f.pattern ?? "")}>
-                            <IconPlayerPlay size={16} />
-                          </ActionIcon>
-                        </Tooltip>
-                        <Tooltip label="Exclude a folder inside it from crawls (its records are removed)">
-                          <ActionIcon variant="subtle" aria-label="Exclude a folder" disabled={!f.reachable} onClick={() => setExcluding(f)}>
-                            <IconFolderOff size={16} />
-                          </ActionIcon>
-                        </Tooltip>
-                        <Tooltip label="Move to another folder (after moving or re-mounting its files)">
-                          <ActionIcon variant={f.reachable ? "subtle" : "light"} color={f.reachable ? undefined : "red"} aria-label="Move folder" onClick={() => setMoving(f)}>
-                            <IconArrowsMove size={16} />
-                          </ActionIcon>
-                        </Tooltip>
-                        <Tooltip label="Move to another library, with its records">
-                          <ActionIcon
-                            variant="subtle"
-                            aria-label="Move to another library"
-                            onClick={() => setTransfer({ lib: l, folder: f, to: moveTargets(l, all)[0]?.value ?? NEW, name: "" })}
+                    <Table.Td w={330} style={{ verticalAlign: "top" }}>
+                      <Group gap={4} wrap="nowrap" justify="flex-end">
+                        {f.reachable ? (
+                          <Button size="compact-xs" variant="light" leftSection={<IconPlayerPlay size={12} />} onClick={() => onCrawl(f.root, f.pattern ?? "")}>
+                            Crawl
+                          </Button>
+                        ) : (
+                          <Button size="compact-xs" variant="light" color="red" leftSection={<IconArrowsMove size={12} />} onClick={() => setMoving(f)}>
+                            Find it…
+                          </Button>
+                        )}
+                        <Tooltip label={f.monitored ? "Checked for new or changed archives, and crawled by itself: click to stop" : "Check for new or changed archives and crawl by itself"}>
+                          <Button
+                            size="compact-xs"
+                            variant={f.monitored ? "light" : "subtle"}
+                            color={f.monitored ? "blue" : "gray"}
+                            leftSection={f.monitored ? <IconEye size={12} /> : <IconEyeOff size={12} />}
+                            aria-pressed={f.monitored}
+                            onClick={() => void patchFolder(f.id, { monitored: !f.monitored })}
                           >
-                            <IconArrowsExchange size={16} />
-                          </ActionIcon>
+                            {f.monitored ? "Monitored" : "Monitor"}
+                          </Button>
                         </Tooltip>
-                        <Tooltip label="Remove this folder from the library">
-                          <ActionIcon variant="subtle" color="red" aria-label="Remove folder" onClick={() => setRemoving({ lib: l, folder: f })}>
-                            <IconTrash size={16} />
-                          </ActionIcon>
-                        </Tooltip>
+                        <Menu position="bottom-end" withinPortal>
+                          <Menu.Target>
+                            <ActionIcon variant="subtle" color="gray" aria-label={`More for ${f.root}`}>
+                              <IconDots size={16} />
+                            </ActionIcon>
+                          </Menu.Target>
+                          <Menu.Dropdown>
+                            <Menu.Item leftSection={<IconFolderOff size={14} />} disabled={!f.reachable} onClick={() => setExcluding(f)}>
+                              Exclude a folder inside it…
+                            </Menu.Item>
+                            <Menu.Item leftSection={<IconArrowsMove size={14} />} onClick={() => setMoving(f)}>
+                              Move to another folder…
+                            </Menu.Item>
+                            <Menu.Item
+                              leftSection={<IconArrowsExchange size={14} />}
+                              onClick={() => setTransfer({ lib: l, folder: f, to: moveTargets(l, all)[0]?.value ?? NEW, name: "" })}
+                            >
+                              Move to another library…
+                            </Menu.Item>
+                            <Menu.Divider />
+                            <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => setRemoving({ lib: l, folder: f })}>
+                              Remove from library…
+                            </Menu.Item>
+                          </Menu.Dropdown>
+                        </Menu>
                       </Group>
                     </Table.Td>
                   )}

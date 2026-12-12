@@ -10,13 +10,15 @@ import { api, unwrap } from "../api/client";
 import { CellGrid } from "../browser/CellGrid";
 import { DetailPane } from "../browser/DetailPane";
 import { CARD_MAX, CARD_MIN, loadCardWidth, saveCardWidth } from "../browser/grid";
-import { folderTree, nodesTo } from "./folderTree";
+import { rootsOf, useShortPath } from "../paths";
+import { isLibraryNode, libraryTree, nodesTo } from "./folderTree";
 import { count } from "../plural";
 
 export function FoldersPage() {
   const folders = useQuery({ queryKey: ["folders"], queryFn: async () => unwrap(await api.GET("/api/folders")) });
   const [filter, setFilter] = useState("");
   const [folder, setFolder] = useState<string | null>(null);
+  const short = useShortPath();
   const [subfolders, setSubfolders] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   // The thumbnails' size (the slider above them), remembered in this browser.
@@ -25,7 +27,8 @@ export function FoldersPage() {
     () => (folders.data ?? []).filter((f) => f.toLowerCase().includes(filter.toLowerCase())),
     [folders.data, filter],
   );
-  const tree = useMemo(() => folderTree(shown), [shown]);
+  const libraries = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
+  const tree = useMemo(() => libraryTree(shown, rootsOf(libraries.data ?? [])), [shown, libraries.data]);
   const controller = useTree();
   const loaded = folders.data != null;
   // The first level open (and the way to the chosen folder); everything while filtering.
@@ -47,7 +50,7 @@ export function FoldersPage() {
     const value = (e.target as HTMLElement).closest("[role=treeitem]")?.getAttribute("data-value");
     if (value == null) return;
     e.preventDefault();
-    setFolder(value);
+    if (!isLibraryNode(value)) setFolder(value);
   };
 
   return (
@@ -67,7 +70,7 @@ export function FoldersPage() {
                   wrap="nowrap"
                   {...elementProps}
                   onClick={() => {
-                    setFolder(node.value);
+                    if (!isLibraryNode(node.value)) setFolder(node.value);
                     controller.expand(node.value);
                   }}
                   style={{
@@ -91,7 +94,7 @@ export function FoldersPage() {
                     <span style={{ width: 14, flexShrink: 0 }} />
                   )}
                   <IconFolder size={14} style={{ flexShrink: 0 }} />
-                  <Text size="xs" truncate style={{ flex: 1 }} c={tree.archives.has(node.value) ? undefined : "dimmed"} title={node.value}>
+                  <Text size="xs" truncate style={{ flex: 1 }} c={tree.archives.has(node.value) ? undefined : "dimmed"} title={isLibraryNode(node.value) ? undefined : node.value}>
                     {node.label}
                   </Text>
                 </Group>
@@ -106,7 +109,7 @@ export function FoldersPage() {
         ) : (
           <Stack gap={0} style={{ height: "100%" }}>
             <Group px="sm" pt="xs" gap="sm" wrap="nowrap">
-              <Text size="xs" c="dimmed" truncate style={{ flex: 1 }}>{folder} · {cells.data ? count(cells.data.length, "archive") : "…"}</Text>
+              <Text size="xs" c="dimmed" truncate style={{ flex: 1 }} title={folder}>{short(folder)} · {cells.data ? count(cells.data.length, "archive") : "…"}</Text>
               <IconPhoto size={12} color="var(--mantine-color-dimmed)" style={{ flexShrink: 0 }} />
               <Slider size="xs" w={140} min={CARD_MIN} max={CARD_MAX} step={20} value={cardWidth} label={(v) => `${v} px`}
                 onChange={setCardWidth} onChangeEnd={saveCardWidth} aria-label="Thumbnail size" data-testid="thumb-size" />

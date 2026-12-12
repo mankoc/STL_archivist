@@ -12,7 +12,6 @@ import { MaintenanceTab } from "../jobs/MaintenanceTab";
 import { BackupsTab, SidecarsTab, WorkersTab } from "../jobs/SettingsTabs";
 import { AccountSettings, MeshPeekSettings, PackerSettings } from "./AccountTab";
 import { LibrarySettingsForm } from "./LibraryTab";
-import { PatternsTab } from "./PatternsTab";
 import { settingsTab } from "./tabs";
 import { Users } from "./UsersTab";
 
@@ -22,7 +21,7 @@ export function SettingsPage() {
   const editor = hasRole(user, "editor");
   const components = admin || inDesktopShell();
   const tabs = [
-    "account", "library", "patterns", "maintenance", "sidecars", ...(admin ? ["backups"] : []), "workers",
+    "account", "library", "maintenance", "sidecars", ...(admin ? ["backups"] : []), "workers",
     ...(components ? ["components"] : []), ...(admin ? ["users"] : []),
   ];
   return (
@@ -35,7 +34,6 @@ export function SettingsPage() {
       <Tabs.List mb="md">
         <Tabs.Tab value="account">Account</Tabs.Tab>
         <Tabs.Tab value="library">Library</Tabs.Tab>
-        <Tabs.Tab value="patterns">Patterns</Tabs.Tab>
         <Tabs.Tab value="maintenance">Maintenance</Tabs.Tab>
         <Tabs.Tab value="sidecars">Sidecars</Tabs.Tab>
         {admin && <Tabs.Tab value="backups">Backups &amp; transfer</Tabs.Tab>}
@@ -52,9 +50,6 @@ export function SettingsPage() {
       </Tabs.Panel>
       <Tabs.Panel value="library">
         <LibrarySettingsForm editable={admin} />
-      </Tabs.Panel>
-      <Tabs.Panel value="patterns">
-        <PatternsTab editor={editor} />
       </Tabs.Panel>
       <Tabs.Panel value="maintenance">
         <MaintenanceTab />

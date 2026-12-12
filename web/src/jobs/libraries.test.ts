@@ -1,4 +1,4 @@
-import { folderAt, folderBadges, patternGroups, relativeTo, folderMoveText, folderRemovalText, libraryRemovalText, moveTargets, outerFolder, relocationText, type LibraryFolder, type LibraryInfo } from "./libraries";
+import { ago, folderAt, folderBadges, folderStatus, patternGroups, relativeTo, folderMoveText, folderRemovalText, libraryRemovalText, moveTargets, outerFolder, relocationText, type LibraryFolder, type LibraryInfo } from "./libraries";
 
 const folder = (id: number, root: string, over: Partial<LibraryFolder> = {}): LibraryFolder => ({
   id, uuid: `f${id}`, name: `F${id}`, root, models: 2, monitored: false, subfolder_patterns: [], excluded_folders: [], reachable: true, ...over,
@@ -6,6 +6,25 @@ const folder = (id: number, root: string, over: Partial<LibraryFolder> = {}): Li
 
 const library = (id: number, folders: LibraryFolder[], over: Partial<LibraryInfo> = {}): LibraryInfo => ({
   id, uuid: `u${id}`, name: `L${id}`, folders, models: folders.reduce((n, f) => n + f.models, 0), ...over,
+});
+
+describe("folder status", () => {
+  const now = new Date("2026-12-13T12:00:00Z");
+  it("says how long ago", () => {
+    expect(ago("2026-12-13 11:59:40.000000", now)).toBe("just now");
+    expect(ago("2026-12-13 11:55:00.000000", now)).toBe("5 minutes ago");
+    expect(ago("2026-12-13T11:00:00Z", now)).toBe("1 hour ago");
+    expect(ago("2026-12-12 10:00:00", now)).toBe("yesterday");
+    expect(ago("2026-12-01 10:00:00", now)).toBe("12 days ago");
+    expect(ago("2026-01-01 10:00:00", now)).toBe(new Date("2026-01-01T10:00:00Z").toLocaleDateString());
+    expect(ago("not a date", now)).toBe("not a date");
+  });
+  it("counts archives and records, and the last crawl", () => {
+    expect(folderStatus(folder(1, "D:/a", { archive_count: 23, models: 21, last_crawled_at: "2026-12-13 10:00:00" }), now)).toBe(
+      "23 archives · 21 records · crawled 2 hours ago",
+    );
+    expect(folderStatus(folder(1, "D:/a", { models: 1 }), now)).toBe("1 record · never crawled");
+  });
 });
 
 describe("patternGroups", () => {

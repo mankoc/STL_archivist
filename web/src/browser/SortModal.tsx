@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, type Schemas, unwrap } from "../api/client";
+import { useShortPath } from "../paths";
 import { FolderPicker } from "../jobs/FolderPicker";
 import { folderPlace, type MissingChoice, type MissingMode, missingChoice, missingValue, namedByFolders, sortPattern, usedPatterns } from "./patterns";
 import { PatternTools } from "./PatternTools";
@@ -67,6 +68,7 @@ function rememberSize(stack: HTMLDivElement | null) {
 }
 
 export function SortModal({ ids, opened, onClose }: { ids: number[]; opened: boolean; onClose: () => void }) {
+  const short = useShortPath();
   const [target, setTarget] = useState(() => stored(TARGET_KEY, ""));
   const [targetTyped, setTargetTyped] = useState(false);
   const [pattern, setPattern] = useState(() => stored(PATTERN_KEY, "{collection}/{creator}/{title}"));
@@ -191,9 +193,9 @@ export function SortModal({ ids, opened, onClose }: { ids: number[]; opened: boo
                 {rows.map((r) => (
                   <Table.Tr key={`${r.id} ${r.from}`}>
                     <Table.Td w={100}><Badge size="xs" color={STATUS_COLOR[r.status] ?? "gray"}>{r.status}</Badge></Table.Td>
-                    <Table.Td style={{ wordBreak: "break-all" }}>{r.from}</Table.Td>
-                    <Table.Td style={{ wordBreak: "break-all" }}>
-                      {r.to}
+                    <Table.Td style={{ wordBreak: "break-word" }} title={r.from}>{short(r.from)}</Table.Td>
+                    <Table.Td style={{ wordBreak: "break-word" }} title={r.to ?? undefined}>
+                      {short(r.to)}
                       {r.pattern && <Text size="xs" c="blue">named by its folder’s pattern</Text>}
                     </Table.Td>
                   </Table.Tr>

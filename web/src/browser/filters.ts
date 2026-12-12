@@ -208,7 +208,8 @@ export function libraryFolderTree(
       .filter((f) => f.root && below.has(posixRoot(f.root)))
       .map((f) => {
         const base = posixRoot(f.root);
-        return { name: f.root, path: base, children: rebase(folderTree(below.get(base)!), base) };
+        const last = base.replace(/\/+$/, "");
+        return { name: last.slice(last.lastIndexOf("/") + 1) || f.root, path: base, children: rebase(folderTree(below.get(base)!), base) };
       });
     if (nodes.length) out.push({ id: lib.id, name: lib.name, roots: nodes });
   }

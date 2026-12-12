@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { api, unwrap } from "../api/client";
+import { PathText } from "../PathText";
 import { hasRole, useUser } from "../auth/user";
 import { addJob, isActive, type Job, type JobRequest, percent, progressText } from "../jobs/jobs";
 import { addTag, EMPTY_FIELDS, type Fields, fieldsOf, needsSuggestion, removeTag, SOURCES, suggestJob } from "./aiTagger";
@@ -171,7 +172,7 @@ function Review({ ids, options, onDone }: { ids: number[]; options: Options; onD
       <Group justify="space-between">
         <div>
           <Text fw={600}>{modelTitle || suggestion?.title || `#${id}`}</Text>
-          <Text size="xs" c="dimmed" style={{ wordBreak: "break-all" }}>{(m.archive_path as string | null) ?? ""}</Text>
+          <PathText size="xs" c="dimmed" path={m.archive_path as string | null} />
         </div>
         <Text size="sm" c="dimmed">{index + 1} / {ids.length}</Text>
       </Group>

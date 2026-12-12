@@ -77,11 +77,11 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 /** "Crawl D:/STL/Patreon", "Verify archives", … */
-export function describe(job: Job): string {
+export function describe(job: Job, short: (path: string) => string = (p) => p): string {
   const label = KIND_LABEL[job.kind] ?? job.kind;
   const r = job.request as { folder?: string; root?: string; all?: boolean; keep?: number; warning?: string };
-  if (r.folder) return `${label} ${r.folder}`;
-  if (r.root) return `${label} to ${r.root}`;
+  if (r.folder) return `${label} ${short(r.folder)}`;
+  if (r.root) return `${label} to ${short(r.root)}`;
   if (r.warning) return `${label} (${r.warning === "no_images" ? "images" : "presupport"})`;
   if (r.keep !== undefined) return `${label} (keep ${r.keep})`;
   if (r.all) return `${label} (all)`;

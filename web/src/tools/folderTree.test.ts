@@ -1,7 +1,7 @@
 import type { TreeNodeData } from "@mantine/core";
 import { describe, expect, it } from "vitest";
 
-import { folderTree, nodesTo, pathParts } from "./folderTree";
+import { folderTree, libraryTree, nodesTo, pathParts } from "./folderTree";
 
 /** label (value) and children, for comparing. */
 const shape = (nodes: TreeNodeData[]): unknown[] =>
@@ -49,6 +49,21 @@ describe("folder tree", () => {
   it("keeps the server's spelling of a folder with archives", () => {
     const t = folderTree(["F:/", "F:/x"]);
     expect(shape(t.data)).toEqual([["F: (F:/)", ["x (F:/x)"]]]);
+  });
+
+  it("starts at the libraries' names", () => {
+    const roots = [
+      { library: "Minis", root: "D:\\STL\\Minis" },
+      { library: "Terrain", root: "E:/Terrain" },
+      { library: "Terrain", root: "F:/More terrain/" },
+    ];
+    const t = libraryTree(["D:/STL/Minis/a", "D:/STL/Minis", "E:/Terrain/x/y", "F:/More terrain/z", "G:/loose"], roots);
+    expect(shape(t.data)).toEqual([
+      ["Minis (D:/STL/Minis)", ["a (D:/STL/Minis/a)"]],
+      ["Terrain (library:Terrain)", [["Terrain (E:/Terrain)", ["x / y (E:/Terrain/x/y)"]], ["More terrain (F:/More terrain)", ["z (F:/More terrain/z)"]]]],
+      "G: / loose (G:/loose)",
+    ]);
+    expect([...t.archives].sort()).toEqual(["D:/STL/Minis", "D:/STL/Minis/a", "E:/Terrain/x/y", "F:/More terrain/z", "G:/loose"]);
   });
 
   it("finds the way down to a folder", () => {
