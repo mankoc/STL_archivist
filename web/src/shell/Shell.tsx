@@ -1,7 +1,7 @@
 // The signed-in application frame: header with the user menu, the pages, and
 // the status bar at the bottom.
 import { ActionIcon, Anchor, AppShell, Avatar, Button, Group, Image, Menu, Modal, PasswordInput, Stack, Text, Title, Tooltip, UnstyledButton, useMantineColorScheme } from "@mantine/core";
-import { useDisclosure, useHotkeys } from "@mantine/hooks";
+import { useDisclosure, useHotkeys, useMediaQuery } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import {
   IconBooks,
@@ -31,6 +31,7 @@ import { BrowserPage } from "../browser/BrowserPage";
 import { PAGE_KEYS } from "../browser/shortcuts";
 import splash from "../help/splash.jpg";
 import { type Page, usePage } from "./route";
+import { SMALL_SCREEN } from "./screen";
 import { STATUS_BAR_HEIGHT, StatusBar } from "./StatusBar";
 import { UpdateBanner } from "./UpdateBanner";
 import { CHECK_UPDATES } from "./updates";
@@ -83,6 +84,9 @@ export function Shell({ user }: { user: Schemas["User"] }) {
   const [page, setPage] = usePage();
   const [toolsOpen, setToolsOpen] = useState(false);
   const tool = TOOLS.find((t) => t.value === page);
+  // A small screen: every page in one menu (Alt+4 opens it), and no name beside the avatar.
+  const small = useMediaQuery(SMALL_SCREEN) ?? false;
+  const shown = [...PAGE_BUTTONS, ...TOOLS].find((p) => p.value === page) ?? (page === "settings" ? { value: page, label: "Settings", icon: IconSettings } : { value: page, label: "Help", icon: IconHelp });
   // Alt and a number goes to a page, or opens the Tools menu (`shortcuts.ts`).
   useHotkeys(PAGE_KEYS.map((k) => [k.hotkey, () => (k.page === "tools" ? setToolsOpen((o) => !o) : setPage(k.page as Page))]));
   // The colour scheme and accent colour this user chose (Settings → Account).
@@ -106,27 +110,20 @@ export function Shell({ user }: { user: Schemas["User"] }) {
           <Group h="100%" px="md" justify="space-between">
             <Group gap="lg" wrap="nowrap" style={{ minWidth: 0 }}>
               <Title order={4} style={{ flexShrink: 0 }}>StlArchivist</Title>
-              <Group gap={4} wrap="nowrap" style={{ overflowX: "auto", minWidth: 0 }} data-testid="pages">
-                {PAGE_BUTTONS.map((p) => (
-                  <Button
-                    key={p.value}
-                    h={40}
-                    px={8}
-                    variant={page === p.value ? "filled" : "default"}
-                    aria-current={page === p.value ? "page" : undefined}
-                    onClick={() => setPage(p.value)}
-                    style={{ flexShrink: 0 }}
-                  >
-                    <PageLabel icon={p.icon} label={p.label} />
-                  </Button>
-                ))}
+              {small ? (
                 <Menu opened={toolsOpen} onChange={setToolsOpen} position="bottom-start">
                   <Menu.Target>
-                    <Button h={40} px={8} variant={tool ? "filled" : "default"} aria-current={tool ? "page" : undefined} style={{ flexShrink: 0 }} data-testid="tools-menu">
-                      <PageLabel icon={tool?.icon ?? IconTools} label={tool ? tool.label : "Tools"} menu />
+                    <Button h={40} px={8} variant="filled" data-testid="pages-menu">
+                      <PageLabel icon={shown.icon} label={shown.label} menu />
                     </Button>
                   </Menu.Target>
                   <Menu.Dropdown>
+                    {PAGE_BUTTONS.map((p) => (
+                      <Menu.Item key={p.value} leftSection={<p.icon size={14} />} onClick={() => setPage(p.value)} fw={page === p.value ? 600 : undefined}>
+                        {p.label}
+                      </Menu.Item>
+                    ))}
+                    <Menu.Label>Tools</Menu.Label>
                     {TOOLS.map((t) => (
                       <Menu.Item key={t.value} leftSection={<t.icon size={14} />} onClick={() => setPage(t.value)} fw={page === t.value ? 600 : undefined}>
                         {t.label}
@@ -134,7 +131,37 @@ export function Shell({ user }: { user: Schemas["User"] }) {
                     ))}
                   </Menu.Dropdown>
                 </Menu>
-              </Group>
+              ) : (
+                <Group gap={4} wrap="nowrap" style={{ overflowX: "auto", minWidth: 0 }} data-testid="pages">
+                  {PAGE_BUTTONS.map((p) => (
+                    <Button
+                      key={p.value}
+                      h={40}
+                      px={8}
+                      variant={page === p.value ? "filled" : "default"}
+                      aria-current={page === p.value ? "page" : undefined}
+                      onClick={() => setPage(p.value)}
+                      style={{ flexShrink: 0 }}
+                    >
+                      <PageLabel icon={p.icon} label={p.label} />
+                    </Button>
+                  ))}
+                  <Menu opened={toolsOpen} onChange={setToolsOpen} position="bottom-start">
+                    <Menu.Target>
+                      <Button h={40} px={8} variant={tool ? "filled" : "default"} aria-current={tool ? "page" : undefined} style={{ flexShrink: 0 }} data-testid="tools-menu">
+                        <PageLabel icon={tool?.icon ?? IconTools} label={tool ? tool.label : "Tools"} menu />
+                      </Button>
+                    </Menu.Target>
+                    <Menu.Dropdown>
+                      {TOOLS.map((t) => (
+                        <Menu.Item key={t.value} leftSection={<t.icon size={14} />} onClick={() => setPage(t.value)} fw={page === t.value ? 600 : undefined}>
+                          {t.label}
+                        </Menu.Item>
+                      ))}
+                    </Menu.Dropdown>
+                  </Menu>
+                </Group>
+              )}
             </Group>
             <Group gap="xs">
             <Tooltip label="Help">
@@ -142,11 +169,13 @@ export function Shell({ user }: { user: Schemas["User"] }) {
                 <IconHelp size={20} />
               </ActionIcon>
             </Tooltip>
-            <Tooltip label="About StlArchivist">
-              <ActionIcon variant="subtle" size="lg" aria-label="About" onClick={about.open} data-testid="about-button">
-                <IconInfoCircle size={20} />
-              </ActionIcon>
-            </Tooltip>
+            {!small && (
+              <Tooltip label="About StlArchivist">
+                <ActionIcon variant="subtle" size="lg" aria-label="About" onClick={about.open} data-testid="about-button">
+                  <IconInfoCircle size={20} />
+                </ActionIcon>
+              </Tooltip>
+            )}
             <Tooltip label="Settings (Alt+5)">
               <ActionIcon
                 variant={page === "settings" ? "filled" : "subtle"}
@@ -166,10 +195,12 @@ export function Shell({ user }: { user: Schemas["User"] }) {
                     <Avatar size="sm" radius="xl">
                       {user.name.slice(0, 1).toUpperCase()}
                     </Avatar>
-                    <Text size="sm">{user.name}</Text>
-                    <Text size="xs" c="dimmed">
-                      {user.role}
-                    </Text>
+                    {!small && <Text size="sm">{user.name}</Text>}
+                    {!small && (
+                      <Text size="xs" c="dimmed">
+                        {user.role}
+                      </Text>
+                    )}
                   </Group>
                 </UnstyledButton>
               </Menu.Target>

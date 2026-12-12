@@ -60,7 +60,7 @@ Version: 2026.50.0
   rescanned from their right-click menu, an
   image grid, a detail pane with thumbnails (dragged into order; the first, or one chosen with
   right-click → *Set as cover*, is the cover), downloads and image drag-and-drop, and a
-  folder-by-folder archive browser
+  folder-by-folder archive browser; on small screens the filters slide out and the details open full-screen
 - **Editing** — model editor, mass editor (path patterns with a preview, find & replace, tags added or cleared,
   trimming), lookup editors for tags, categories, collections, subcollections, scales, sculptors, releases and
   creators, with *Merge similar* to find and join near-duplicate names

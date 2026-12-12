@@ -1,14 +1,15 @@
 // The browser: filter pane, table and detail pane (the desktop's main window).
-import { ActionIcon, Box, Button, Center, CloseButton, Group, Loader, Menu, SegmentedControl, Text, Tooltip, VisuallyHidden } from "@mantine/core";
-import { useHotkeys } from "@mantine/hooks";
+import { ActionIcon, Badge, Box, Button, Center, CloseButton, Drawer, Group, Loader, Menu, Modal, SegmentedControl, Text, Tooltip, VisuallyHidden } from "@mantine/core";
+import { useHotkeys, useMediaQuery } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
-import { IconChevronDown, IconEdit, IconFilterOff, IconKeyboard, IconLayoutSidebarRight, IconPhoto, IconTable } from "@tabler/icons-react";
+import { IconChevronDown, IconEdit, IconFilter, IconFilterOff, IconKeyboard, IconLayoutSidebarRight, IconPhoto, IconTable } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, unwrap } from "../api/client";
 import { hasRole, useUser } from "../auth/user";
 import { OPEN_LIBRARY } from "../shell/openLibrary";
+import { SMALL_SCREEN } from "../shell/screen";
 import type { JobRequest } from "../jobs/jobs";
 import { DetailPane } from "./DetailPane";
 import { EditorDrawer } from "./EditorDrawer";
@@ -89,6 +90,11 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   // The side panes' widths, dragged by their inner edges.
   const layoutRef = useRef<HTMLDivElement>(null);
   const { detailWidth, filterWidth, dragging, startDrag, reset } = usePaneWidths(layoutRef);
+  // A small screen: the filter pane slides out (its button in the toolbar), and the details open full-screen
+  // when a model is clicked, until closed.
+  const small = useMediaQuery(SMALL_SCREEN) ?? false;
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [detailsClosed, setDetailsClosed] = useState<number | null>(null);
   // The table's columns and paths: per-user settings (ColumnsMenu changes them).
   const prefs = useQuery({ queryKey: ["me-settings"], queryFn: async () => unwrap(await api.GET("/api/me/settings")) as Record<string, unknown> });
   const choice = choiceFrom(prefs.data);
@@ -248,21 +254,13 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     placeholderData: (previous) => previous,
   });
 
-  return (
-    <div className={classes.layout} ref={layoutRef} style={{ "--detail-width": `${folded ? RAIL_WIDTH : detailWidth}px`, "--filter-width": `${filterWidth}px` } as CSSProperties}>
-      <Box className={classes.filters}>
-        <div
-          className={`${classes.splitter} ${classes.splitterRight}`}
-          data-dragging={dragging === "filter" || undefined}
-          onPointerDown={startDrag("filter")}
-          onDoubleClick={() => reset("filter")}
-          title="Drag to resize; double-click to reset"
-          data-testid="filter-splitter"
-        />
-        <Group justify="space-between" px="xs" py={6} className={classes.toolbar}>
-          <Text size="sm" fw={600}>
-            Filter
-          </Text>
+  const filterBody = (
+    <>
+      <Group justify="space-between" px="xs" py={6} className={classes.toolbar}>
+        <Text size="sm" fw={600}>
+          Filter
+        </Text>
+        <Group gap={4} wrap="nowrap">
           <Button
             size="compact-xs"
             variant="subtle"
@@ -272,22 +270,54 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
           >
             Clear
           </Button>
+          {small && <CloseButton size="sm" onClick={() => setFiltersOpen(false)} aria-label="Close the filters" />}
         </Group>
-        {tree.data ? (
-          <FilterPane
-            tree={tree.data}
-            spec={filter}
-            onChange={setFilter}
-            active={activeSections(filter)}
-            openRequest={openRequest}
-            onFolderMenu={editor ? (folder, e) => setFolderMenu({ x: e.clientX, y: e.clientY, folder }) : undefined}
+      </Group>
+      {tree.data ? (
+        <FilterPane
+          tree={tree.data}
+          spec={filter}
+          onChange={setFilter}
+          active={activeSections(filter)}
+          openRequest={openRequest}
+          onFolderMenu={editor ? (folder, e) => setFolderMenu({ x: e.clientX, y: e.clientY, folder }) : undefined}
+        />
+      ) : (
+        <Center p="md">{tree.isError ? <Text c="red">{tree.error.message}</Text> : <Loader size="sm" />}</Center>
+      )}
+    </>
+  );
+  const detailBody =
+    selection.ids.size > 1 && !showCurrent ? (
+      <SelectionSummary ids={selected} editor={editor} actions={actions} onShowCurrent={selection.current != null ? () => setShowCurrent(true) : undefined} />
+    ) : (
+      <DetailPane id={selection.current} onEdit={setEditing} viewRequest={viewRequest} />
+    );
+  const detailsOpen = small && selection.current != null && detailsClosed !== selection.current;
+
+  return (
+    <div className={classes.layout} ref={layoutRef} data-small={small || undefined} style={{ "--detail-width": `${folded ? RAIL_WIDTH : detailWidth}px`, "--filter-width": `${filterWidth}px` } as CSSProperties}>
+      {!small && (
+        <Box className={classes.filters}>
+          <div
+            className={`${classes.splitter} ${classes.splitterRight}`}
+            data-dragging={dragging === "filter" || undefined}
+            onPointerDown={startDrag("filter")}
+            onDoubleClick={() => reset("filter")}
+            title="Drag to resize; double-click to reset"
+            data-testid="filter-splitter"
           />
-        ) : (
-          <Center p="md">{tree.isError ? <Text c="red">{tree.error.message}</Text> : <Loader size="sm" />}</Center>
-        )}
-      </Box>
+          {filterBody}
+        </Box>
+      )}
       <Box className={classes.table}>
         <Group px="xs" py={6} className={classes.toolbar}>
+          {small && (
+            <Button size="compact-sm" variant="default" leftSection={<IconFilter size={14} />} onClick={() => setFiltersOpen(true)} data-testid="open-filters"
+              rightSection={activeSections(filter).size > 0 ? <Badge size="xs" circle>{activeSections(filter).size}</Badge> : undefined}>
+              Filters
+            </Button>
+          )}
           <SearchBox key={searchBox} inputRef={searchRef} options={searchOptions} onOptions={setSearchOptions} onSearch={setSearch} />
           <Group gap={4} wrap="nowrap">
             <Text size="xs" c="dimmed">
@@ -336,7 +366,11 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
         <FilterChips
           chips={chipsOf(filter, tree.data, search)}
           onRemove={(c) => (c.key === "search" ? setSearchBox((k) => k + 1) : setFilter(c.remove(filter)))}
-          onOpen={(c) => (c.section ? setOpenRequest({ section: c.section, n: Date.now() }) : searchRef.current?.focus())}
+          onOpen={(c) => {
+            if (!c.section) return searchRef.current?.focus();
+            if (small) setFiltersOpen(true);
+            setOpenRequest({ section: c.section, n: Date.now() });
+          }}
           onClearAll={() => {
             setFilter(EMPTY);
             setSearchBox((k) => k + 1);
@@ -353,14 +387,20 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
               }}
             />
           ) : view === "grid" ? (
-            <GridView ids={order} selected={selection.current} sort={sort} onSort={setSort} onOpen={(id) => setSelection((s) => click(s, order, id, { ctrl: false, shift: false }))}
+            <GridView ids={order} selected={selection.current} sort={sort} onSort={setSort} onOpen={(id) => {
+                setDetailsClosed(null);
+                setSelection((s) => click(s, order, id, { ctrl: false, shift: false }));
+              }}
               onContextMenu={openMenu} />
           ) : (
             <ModelTable
               query={query}
               onSort={setSort}
               selection={selection}
-              onRowClick={(id, mods) => setSelection((s) => click(s, order, id, mods))}
+              onRowClick={(id, mods) => {
+                setDetailsClosed(null);
+                setSelection((s) => click(s, order, id, mods));
+              }}
               onRowContextMenu={openMenu}
               editable={editor}
               choice={choice}
@@ -373,31 +413,41 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
           )}
         </Box>
       </Box>
-      <Box className={classes.detail}>
-        {folded ? (
-          <Tooltip label="Select a model to see its details" position="left">
-            <Center className={classes.rail} data-testid="detail-rail">
-              <IconLayoutSidebarRight size={16} />
-            </Center>
-          </Tooltip>
-        ) : (
+      {!small && (
+        <Box className={classes.detail}>
+          {folded ? (
+            <Tooltip label="Select a model to see its details" position="left">
+              <Center className={classes.rail} data-testid="detail-rail">
+                <IconLayoutSidebarRight size={16} />
+              </Center>
+            </Tooltip>
+          ) : (
+          <>
+          <div
+            className={classes.splitter}
+            data-dragging={dragging === "detail" || undefined}
+            onPointerDown={startDrag("detail")}
+            onDoubleClick={() => reset("detail")}
+            title="Drag to resize; double-click to reset"
+            data-testid="detail-splitter"
+          />
+          {detailBody}
+          </>
+          )}
+        </Box>
+      )}
+      {small && (
         <>
-        <div
-          className={classes.splitter}
-          data-dragging={dragging === "detail" || undefined}
-          onPointerDown={startDrag("detail")}
-          onDoubleClick={() => reset("detail")}
-          title="Drag to resize; double-click to reset"
-          data-testid="detail-splitter"
-        />
-        {selection.ids.size > 1 && !showCurrent ? (
-          <SelectionSummary ids={selected} editor={editor} actions={actions} onShowCurrent={selection.current != null ? () => setShowCurrent(true) : undefined} />
-        ) : (
-          <DetailPane id={selection.current} onEdit={setEditing} viewRequest={viewRequest} />
-        )}
+          <Drawer opened={filtersOpen} onClose={() => setFiltersOpen(false)} position="left" size="85%" withCloseButton={false} padding={0}
+            styles={{ body: { height: "100%", display: "flex", flexDirection: "column" } }} data-testid="filter-drawer">
+            {filterBody}
+          </Drawer>
+          <Modal opened={detailsOpen} onClose={() => setDetailsClosed(selection.current)} fullScreen title="Details"
+            styles={{ body: { padding: 0, height: "calc(100% - 60px)", display: "flex", flexDirection: "column" } }} data-testid="detail-modal">
+            {detailBody}
+          </Modal>
         </>
-        )}
-      </Box>
+      )}
       <ShortcutsModal opened={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <AiCheckDrawer ids={aiCheck ?? []} opened={aiCheck != null} onClose={() => setAiCheck(null)} onEdit={setEditing} />
       <EditorDrawer id={editing} onClose={() => setEditing(null)} />

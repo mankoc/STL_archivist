@@ -208,7 +208,12 @@ and **Actions** (*Show the last clicked model* shows that one's details instead)
 the model's title, one row of actions, and three tabs: **Images** (the pane opens on
 it), **Details** and **Files**; the tab chosen last stays chosen. Drag the pane's left edge to
 make it wider or narrower (double-click the edge to reset); the width is remembered in this
-browser.
+browser. On a screen narrower than 1300 pixels the filter and details panes start narrower.
+
+**Small screens** (narrower than 900 pixels: a tablet, a phone, a small window): the table fills
+the page, **Filters** at the left of its toolbar slides the filter pane out (with the number of
+sections in use), clicking a model opens its details full-screen (× or Esc closes them), and the
+pages are in one menu at the top (Alt+4 opens it).
 
 - A model with warnings shows them in an orange box above the tabs; *Show the files concerned*
   opens the **Files** tab.

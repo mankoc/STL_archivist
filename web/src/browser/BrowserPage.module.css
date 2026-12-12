@@ -61,13 +61,7 @@
   min-height: 0;
 }
 
-@media (max-width: 62em) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 40% minmax(0, 1fr) 40%;
-  }
-
-  .splitter {
-    display: none;
-  }
+/* A small screen: the table alone (the filter pane slides out, the details open full-screen). */
+.layout[data-small] {
+  grid-template-columns: minmax(0, 1fr);
 }
