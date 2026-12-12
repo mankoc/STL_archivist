@@ -11,6 +11,7 @@ import { type ServerEvent, useServerEvent } from "../api/events";
 import { hasRole, useUser } from "../auth/user";
 import { changesText, countsText, describe, elapsed, isActive, type Job, percent, progressText, sortJobs, stateColor, stateLabel } from "./jobs";
 import classes from "./JobsPage.module.css";
+import { count as counted } from "../plural";
 
 function useNow(active: boolean) {
   const [now, setNow] = useState(() => Date.now() / 1000);
@@ -34,7 +35,7 @@ export function JobsPage() {
   const clear = async () => {
     try {
       const { count } = unwrap(await api.DELETE("/api/jobs"));
-      notifications.show({ message: count ? `Cleared ${count} finished job(s)` : "Nothing to clear: the jobs left hold results" });
+      notifications.show({ message: count ? `Cleared ${counted(count, "finished job")}` : "Nothing to clear: the jobs left hold results" });
       await queryClient.invalidateQueries({ queryKey: ["jobs"] });
     } catch (err) {
       notifications.show({ color: "red", message: (err as Error).message });

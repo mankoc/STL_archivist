@@ -9,8 +9,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { api, unwrap } from "../api/client";
+import { hasRole, useUser } from "../auth/user";
 import { addJob, isActive, type Job, type JobRequest, percent, progressText } from "../jobs/jobs";
 import { addTag, EMPTY_FIELDS, type Fields, fieldsOf, needsSuggestion, removeTag, SOURCES, suggestJob } from "./aiTagger";
+import { count } from "../plural";
 
 const MAX_TAGS_KEY = "stl.ai.maxTags";
 
@@ -29,6 +31,7 @@ export function AiTaggerDrawer({ ids, opened, onClose }: { ids: number[]; opened
   const [ignoreMeta, setIgnoreMeta] = useState(false);
   const [overwrite, setOverwrite] = useState(false);
   const [collections, setCollections] = useState(false);
+  const admin = hasRole(useUser(), "admin");
   const status = useQuery({ queryKey: ["ai-status"], queryFn: async () => unwrap(await api.GET("/api/ai/status")), enabled: opened });
   useEffect(() => {
     try {
@@ -39,10 +42,26 @@ export function AiTaggerDrawer({ ids, opened, onClose }: { ids: number[]; opened
   }, [maxTags]);
 
   return (
-    <Drawer opened={opened} onClose={onClose} position="right" size="xl" title={`AI tagger · ${ids.length} model(s)`}>
+    <Drawer opened={opened} onClose={onClose} position="right" size="xl" title={`AI tagger · ${count(ids.length, "model")}`}>
       <Stack>
         {status.data && !status.data.available && (
-          <Alert color="orange" title="The AI model is not available">{status.data.detail}</Alert>
+          <Alert color="orange" title="The AI model is not available">
+            <Stack gap="xs" align="flex-start">
+              <Text size="sm">{status.data.detail}</Text>
+              {admin ? (
+                <Group gap="xs">
+                  <Button size="xs" variant="light" color="orange" component="a" href="#/settings/library" onClick={onClose}>
+                    Choose the AI provider
+                  </Button>
+                  <Button size="xs" variant="light" color="orange" component="a" href="#/settings/components" onClick={onClose}>
+                    Install the local model
+                  </Button>
+                </Group>
+              ) : (
+                <Text size="sm">An administrator can set it up in Settings (Library → AI tagger, or Components).</Text>
+              )}
+            </Stack>
+          </Alert>
         )}
         <Group justify="space-between" align="flex-end">
           <SegmentedControl value={mode} onChange={setMode} data={[{ value: "review", label: "Review one by one" }, { value: "batch", label: "Process all" }]} />
@@ -225,7 +244,7 @@ function Batch({ ids, options }: { ids: number[]; options: Options }) {
   return (
     <Stack>
       <Text size="sm">
-        Ask the model about each of the {ids.length} selected model(s) and save the results: {overwrite ? "suggested values replace filled fields" : "only empty fields are filled"}; tags are added to the existing ones{collections ? "; the collection and subcollection are asked for too" : ""}.
+        Ask the model about each of the {count(ids.length, "selected model")} and save the results: {overwrite ? "suggested values replace filled fields" : "only empty fields are filled"}; tags are added to the existing ones{collections ? "; the collection and subcollection are asked for too" : ""}.
       </Text>
       {job && isActive(job) ? (
         <JobProgress job={job} />

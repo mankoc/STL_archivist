@@ -82,5 +82,5 @@ it("the AI check drawer shows its result", async () => {
   expect(put[0]).toBe("/api/models/{id}/editor");
   expect(put[1].body.scales).toEqual(["28 mm"]);
   expect(put[1].body.title).toBe("Dragon");
-  expect(document.body.textContent).toContain("Applied 1 change(s)");
+  expect(document.body.textContent).toContain("Applied 1 change.");
 });

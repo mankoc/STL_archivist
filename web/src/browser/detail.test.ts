@@ -9,7 +9,7 @@ describe("detail facts", () => {
     });
     expect(Object.fromEntries(facts)).toEqual({
       Creator: "VintageVault", Type: "Kickstarter", Collection: "Beauties › Aurora", Date: "2024-05",
-      Size: "1.0 MB (61 %)", Files: "41 · 20 STL", Presupports: "Lychee", Added: "2026-11-02",
+      Size: "1.0 MB (61 % of unpacked)", Files: "41 · 20 STL", Presupports: "Lychee", Added: "2026-11-02",
     });
   });
 

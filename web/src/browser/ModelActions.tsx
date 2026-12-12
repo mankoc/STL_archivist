@@ -51,7 +51,9 @@ const notify = (err: unknown) => notifications.show({ color: "red", message: (er
 export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; where: "toolbar" | "menu"; editor: boolean; on: ModelActionHandlers }) {
   const one = ids.length === 1 ? ids[0] : null;
   const menu = where === "menu";
-  const moves = useQuery(SETTINGS_QUERY).data?.file_sorting_enabled === true;
+  const settings = useQuery(SETTINGS_QUERY).data;
+  const moves = settings?.file_sorting_enabled === true;
+  const deletes = settings?.allow_file_delete === true;
   return (
     <>
       {menu && editor && (
@@ -79,7 +81,7 @@ export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; wh
               <Menu.Item leftSection={<IconCursorText size={14} />} onClick={on.renameFiles}>Rename to match pattern…</Menu.Item>
             </>
           )}
-          <Menu.Item color="red" leftSection={<IconFileX size={14} />} onClick={on.deleteFiles}>Delete files…</Menu.Item>
+          {deletes && <Menu.Item color="red" leftSection={<IconFileX size={14} />} onClick={on.deleteFiles}>Delete files…</Menu.Item>}
           <Menu.Divider />
           <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={on.remove} data-testid="remove-models">
             Remove from library…

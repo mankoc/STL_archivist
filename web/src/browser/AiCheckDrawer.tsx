@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, unwrap } from "../api/client";
 import { percent } from "../jobs/jobs";
 import { type AiIssue, applyIssues, canApply, formOf } from "./aiFields";
+import { count } from "../plural";
 
 export function AiCheckDrawer({ ids, opened, onClose, onEdit }: { ids: number[]; opened: boolean; onClose: () => void; onEdit: (id: number) => void }) {
   const queryClient = useQueryClient();
@@ -76,7 +77,7 @@ export function AiCheckDrawer({ ids, opened, onClose, onEdit }: { ids: number[];
     notifications.show({
       color: failed.length ? "red" : undefined,
       title: "AI check",
-      message: `Applied ${done.length} change(s)${failed.length ? `; failed: ${failed.join("; ")}` : ""}.`,
+      message: `Applied ${count(done.length, "change")}${failed.length ? `; failed: ${failed.join("; ")}` : ""}.`,
     });
     for (const key of ["rows", "tree", "model", "editor", "lookups"]) void queryClient.invalidateQueries({ queryKey: [key] });
   };
@@ -85,13 +86,13 @@ export function AiCheckDrawer({ ids, opened, onClose, onEdit }: { ids: number[];
     <Drawer opened={opened} onClose={onClose} position="right" size="xl" title={<Text fw={600}>AI metadata check</Text>}>
       <Stack gap="sm">
         <Text size="sm">
-          Ask the AI model to check the catalogued metadata of the {ids.length} selected model(s) against their paths, file
+          Ask the AI model to check the catalogued metadata of the {count(ids.length, "selected model")} against their paths, file
           names and the library's names: implausible scales, misspelled names, titles that do not match, values in the wrong
           field. Tick the suggestions to take and <b>Apply</b> them, or open a model with <b>Edit</b>.
         </Text>
         <Group>
           <Button onClick={start} loading={job != null && !finished} disabled={!ids.length} data-testid="ai-check-start">
-            {finished ? "Check again" : `Check ${ids.length} model(s)`}
+            {finished ? "Check again" : `Check ${count(ids.length, "model")}`}
           </Button>
           {job?.message && finished && <Text size="xs" c={job.state === "done" ? "dimmed" : "red"}>{job.message}</Text>}
         </Group>

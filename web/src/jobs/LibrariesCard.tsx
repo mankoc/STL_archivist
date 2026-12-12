@@ -8,7 +8,7 @@ import { ActionIcon, Alert, Badge, Button, Card, Checkbox, Group, Modal, Select,
 import { notifications } from "@mantine/notifications";
 import { IconArrowsExchange, IconArrowsMove, IconChevronDown, IconChevronRight, IconEye, IconEyeOff, IconFolderOff, IconFolderPlus, IconPencil, IconPlayerPlay, IconTrash, IconX } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 
 import { api, unwrap } from "../api/client";
 import { HelpLink } from "../help/HelpPage";
@@ -30,6 +30,8 @@ import {
   relocationText,
 } from "./libraries";
 
+const ADD_HASH = "#/libraries/add";
+
 const fail = (title: string) => (err: unknown) => notifications.show({ color: "red", title, message: (err as Error).message });
 
 /** What is being removed: a whole library, or one of its folders. */
@@ -50,6 +52,17 @@ export function LibrariesCard({ editor, onCrawl, start }: {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["libraries"] });
   /** The folder picker is open: for a new library (`null`) or to add a folder to one. */
   const [adding, setAdding] = useState<LibraryInfo | null | undefined>(undefined);
+  // `#/libraries/add` (the Library page's welcome panel) opens the picker for a new library.
+  useEffect(() => {
+    const open = () => {
+      if (location.hash !== ADD_HASH) return;
+      history.replaceState(null, "", "#/libraries");
+      setAdding(null);
+    };
+    open();
+    window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
+  }, []);
   const [renaming, setRenaming] = useState<{ lib: LibraryInfo; name: string } | null>(null);
   const [removing, setRemoving] = useState<Removal | null>(null);
   const [moving, setMoving] = useState<LibraryFolder | null>(null);

@@ -1,11 +1,12 @@
 // The model editor (the desktop's Edit Model dialog) in a drawer: every field,
 // with completion lists from the library. Empty fields clear the value.
-import { Autocomplete, Button, Drawer, Group, Loader, NumberInput, SimpleGrid, Stack, TagsInput, Text, Textarea, TextInput } from "@mantine/core";
+import { Autocomplete, Button, Drawer, Loader, NumberInput, SimpleGrid, Stack, TagsInput, Text, Textarea, TextInput } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { api, type Schemas, unwrap } from "../api/client";
+import { StickyActions } from "../shell/StickyActions";
 import { formOf, mergeAiFields } from "./aiFields";
 import { uniqueOptions } from "./suggest";
 
@@ -134,7 +135,7 @@ export function EditorDrawer({ id, onClose }: { id: number | null; onClose: () =
           <TagsInput label="Tags" value={form.tags} onChange={set("tags")} data={list("tags")} limit={LIMIT} clearable />
           <TextInput label="URL" value={form.url} onChange={(e) => set("url")(e.currentTarget.value)} />
           <Textarea label="Description" autosize minRows={2} maxRows={8} value={form.description} onChange={(e) => set("description")(e.currentTarget.value)} />
-          <Group justify="flex-end">
+          <StickyActions testId="editor-actions">
             <Button
               variant="light"
               mr="auto"
@@ -151,7 +152,7 @@ export function EditorDrawer({ id, onClose }: { id: number | null; onClose: () =
             <Button onClick={save} loading={saving}>
               Save
             </Button>
-          </Group>
+          </StickyActions>
         </Stack>
       )}
     </Drawer>

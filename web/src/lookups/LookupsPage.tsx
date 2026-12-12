@@ -12,6 +12,7 @@ import { useState } from "react";
 import { api, type Schemas, unwrap } from "../api/client";
 import { hasRole, useUser } from "../auth/user";
 import { SimilarModal } from "./SimilarModal";
+import { count } from "../plural";
 
 type Kind = "tag" | "category" | "collection" | "subcollection" | "scale" | "sculptor" | "release";
 type Row = Schemas["LookupRow"];
@@ -257,8 +258,8 @@ function LookupEditor({ kind }: { kind: Kind }) {
         {deleting && (
           <Stack>
             <Text size="sm">
-              {deleting.info.models} model(s) lose this value.
-              {deleting.info.subcollections > 0 && ` Its ${deleting.info.subcollections} subcollection(s) are deleted too.`}
+              {count(deleting.info.models, "model")} {deleting.info.models === 1 ? "loses" : "lose"} this value.
+              {deleting.info.subcollections > 0 && ` Its ${count(deleting.info.subcollections, "subcollection")} ${deleting.info.subcollections === 1 ? "is" : "are"} deleted too.`}
             </Text>
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setDeleting(null)}>
@@ -282,7 +283,7 @@ function LookupEditor({ kind }: { kind: Kind }) {
       <Modal opened={deletingSelected} onClose={() => setDeletingSelected(false)} title={`Delete ${checked.length} selected`}>
         <Stack>
           <Text size="sm">
-            {checked.reduce((n, id) => n + (byId.get(id)?.models ?? 0), 0)} model(s) lose these values.
+            {((n) => `${count(n, "model")} ${n === 1 ? "loses" : "lose"} these values.`)(checked.reduce((n, id) => n + (byId.get(id)?.models ?? 0), 0))}
             {kind === "collection" && " Their subcollections are deleted too."}
           </Text>
           <Group justify="flex-end">
@@ -312,7 +313,7 @@ function LookupEditor({ kind }: { kind: Kind }) {
             <Stack gap="xs" mt="xs">
               {checked.map((id) => {
                 const r = byId.get(id);
-                return r ? <Radio key={id} value={String(id)} label={`${label(r)} — ${r.models} model(s)`} /> : null;
+                return r ? <Radio key={id} value={String(id)} label={`${label(r)} — ${count(r.models, "model")}`} /> : null;
               })}
             </Stack>
           </Radio.Group>

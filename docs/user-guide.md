@@ -73,7 +73,8 @@ it reads the archive's file list, preview images, `info.json` and `.url` files, 
 scales and presupports, and takes metadata from the folder names when you give a
 [path pattern](#path-patterns).
 
-1. Open **Libraries** and click **Add library**.
+1. Open **Libraries** and click **Add library** (on a new server, the Library page's welcome panel
+   has the same button).
 2. Browse to the folder that holds your archives and click **Use this folder**.
 3. In *Crawl folder*, optionally enter a path pattern such as `{sculptor}/{release}/{title}`.
    Tick **Force rescan** only to re-read archives that have not changed.
@@ -188,13 +189,15 @@ it), **Details** and **Files**; the tab chosen last stays chosen. Drag the pane'
 make it wider or narrower (double-click the edge to reset); the width is remembered in this
 browser.
 
-- The actions: **View model**, **Download** the archive, **Files** (the Files tab), **Open**
+- A model with warnings shows them in an orange box above the tabs; *Show the files concerned*
+  opens the **Files** tab.
+- The actions: **View model**, **Download** the archive, **Open**
   (desktop app: in MeshPeek, in the archive program, or its folder in the file manager) and
   the copy button for the archive's path (as it makes sense on your computer).
 - **Images** shows the model's images, with the drop zone that adds more (editors remove one
   with its ✕). On the other tabs the first image shows above as the cover.
 - **Details** lists every field with a value: creator, type, sculptor, collection, category,
-  release, date, scales, size and compression, the file and STL counts, presupports and when
+  release, date, scales, size (with the archive's size as a share of its files unpacked), the file and STL counts, presupports and when
   it was added; then tags, the description, the source link and the path.
 - **Files** (marked ⚠ when the model has warnings) names each warning and why it is raised,
   then shows the archive's folders and files as a tree (a chain of single folders is one
@@ -271,14 +274,16 @@ Editing needs the editor role.
   collection, subcollection, category, presupports, scales, tags, URL, description).
 - **Images** — drop image files on the details pane (or click the drop area) to add them; the
   × on an image removes it.
-- **Mass edit** — select several models, then **Mass edit**:
-  - *Path pattern* takes values from each model's folder path; **Preview** shows what it
-    finds for every model before saving.
+- **Mass edit** — select several models, then **Mass edit** (**Apply** and **Cancel** stay at
+  the bottom, as **Save** does in *Edit*):
   - *Fields* sets values for all of them; **Clear** empties a field. With the *replace*
     switch on, typed and parsed values replace existing ones; otherwise they only fill empty
     fields. Scales and tags are added.
   - *Find & replace* changes text in the chosen fields (optionally case-sensitive or a
     regular expression); *Trim* removes stray spaces.
+  - *Read values from the paths, or ask the AI* (folded away; click to open): *Path pattern*
+    takes values from each model's folder path and shows what it finds before saving; *AI fill*
+    asks the AI model in one job.
 - **Remove from library** removes the selected records (and their images) from the catalogue;
   the archive files stay. Crawling the folder again brings them back.
 - **Lookups** page — tags, categories, collections, subcollections, scales, sculptors and releases: rename,
@@ -316,7 +321,7 @@ Select models, then open **Archives** above the table (or right-click a row or i
   name that is taken. All files are renamed, or none. Shown with the same setting as *Sort files*.
 - **Delete files…** deletes the archive files and removes their records. With a trash folder
   set in the library settings, the files are moved there with a small note (`.json`) for
-  recovery. Needs *allow file delete* on in the library settings.
+  recovery. Shown only with *allow file delete* on in the library settings.
 
 These run as jobs: follow them on the Jobs page.
 
@@ -461,7 +466,8 @@ at the bottom of the page.
 - **Account** — your colour scheme (light, dark, or follow the system) and **accent colour**
   (buttons, selections and highlights: one of 13 colours, saved for your account); in the
   desktop app also the MeshPeek program **Open in MeshPeek** runs.
-- **Library** (changed by administrators, shown to everyone):
+- **Library** (changed by administrators, shown to everyone; once something is changed, a bar at
+  the bottom offers **Save** and **Undo changes**):
   - *Crawler* — thumbnails per archive, thumbnail size, the size of model viewer captures
     (the thumbnail size unless set), parallel workers, crawl subfolders, **detect changed
     archives by size only** (a crawl skips an archive whose size and modification time match

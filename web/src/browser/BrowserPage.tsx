@@ -24,6 +24,8 @@ import { AiCheckDrawer } from "./AiCheckDrawer";
 import { AiTaggerDrawer } from "./AiTaggerDrawer";
 import { MassEditDrawer } from "./MassEditDrawer";
 import { EMPTY, type FilterSpec, isEmpty } from "./filters";
+import { EmptyState } from "./EmptyState";
+import { emptyKind } from "./empty";
 import { choiceFrom, COLUMN_ORDER_KEY, moveColumn } from "./columns";
 import { COLUMNS, ModelTable, type Sort, useModelIds } from "./ModelTable";
 import { loadOptions, saveOptions, type SearchOptions } from "./search";
@@ -33,6 +35,7 @@ import { HIGHLIGHT_WARNINGS } from "./warnings";
 import { RELATIVE_PATHS } from "./cells";
 import { type ModelActionHandlers, ModelActionItems } from "./ModelActions";
 import classes from "./BrowserPage.module.css";
+import { count } from "../plural";
 
 /** The order while the ids load (one array, so that effects and memos keep still). */
 const NO_IDS: number[] = [];
@@ -44,6 +47,8 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   const [filter, setFilter] = useState<FilterSpec>(EMPTY);
   // The search text once typing pauses (the box keeps what is being typed).
   const [search, setSearch] = useState("");
+  // Bumped to empty the search box (it keeps its own text).
+  const [searchBox, setSearchBox] = useState(0);
   const [searchOptions, setSearchOptionsState] = useState<SearchOptions>(loadOptions);
   const setSearchOptions = (o: SearchOptions) => {
     setSearchOptionsState(o);
@@ -111,6 +116,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   const queryClient = useQueryClient();
   const query = { filter, search, searchFields: searchOptions.fields, fuzzy: searchOptions.fuzzy, sort };
   const ids = useModelIds(query);
+  const libraries = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
   const order = ids.data ?? NO_IDS;
   // Only against a real list: while loading, or after an error (no placeholder then), nothing is pruned.
   useEffect(() => {
@@ -133,7 +139,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   const clearWarnings = async (ids: number[]) => {
     try {
       const r = unwrap(await api.POST("/api/models/clear-warnings", { body: { ids } }));
-      notifications.show({ message: `Cleared the warnings of ${r.models} model(s).` });
+      notifications.show({ message: `Cleared the warnings of ${count(r.models, "model")}.` });
     } catch (err) {
       notifications.show({ color: "red", message: (err as Error).message });
     }
@@ -143,7 +149,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     setConfirmRemove(false);
     try {
       const r = unwrap(await api.POST("/api/models/delete", { body: { ids: [...selection.ids] } }));
-      notifications.show({ message: `Removed ${r.models} model(s) from the library.` });
+      notifications.show({ message: `Removed ${count(r.models, "model")} from the library.` });
       setSelection(NONE);
       for (const key of ["ids", "rows", "tree"]) await queryClient.invalidateQueries({ queryKey: [key] });
     } catch (err) {
@@ -209,10 +215,10 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
       </Box>
       <Box className={classes.table}>
         <Group px="xs" py={6} className={classes.toolbar}>
-          <SearchBox options={searchOptions} onOptions={setSearchOptions} onSearch={setSearch} />
+          <SearchBox key={searchBox} options={searchOptions} onOptions={setSearchOptions} onSearch={setSearch} />
           <Group gap={4} wrap="nowrap">
             <Text size="xs" c="dimmed">
-              {ids.data ? `${ids.data.length.toLocaleString()} model${ids.data.length === 1 ? "" : "s"}` : ""}
+              {ids.data ? count(ids.data.length, "model") : ""}
               {selection.ids.size > 0 ? ` · ${selection.ids.size.toLocaleString()} selected` : ""}
             </Text>
             {selection.ids.size > 0 && (
@@ -250,7 +256,16 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
           </Group>
         </Group>
         <Box className={classes.tableBody}>
-          {view === "grid" ? (
+          {ids.data?.length === 0 ? (
+            <EmptyState
+              kind={emptyKind(libraries.data?.length, !isEmpty(filter) || search.trim() !== "")}
+              editor={editor}
+              onClear={() => {
+                setFilter(EMPTY);
+                setSearchBox((k) => k + 1);
+              }}
+            />
+          ) : view === "grid" ? (
             <GridView ids={order} selected={selection.current} sort={sort} onSort={setSort} onOpen={(id) => setSelection((s) => click(s, order, id, { ctrl: false, shift: false }))}
               onContextMenu={openMenu} />
           ) : (
@@ -305,7 +320,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
         onCancel={() => setConfirmDelete(false)}
         onConfirm={() => { setConfirmDelete(false); void queueJob({ kind: "delete_files", ids: selected }, "Deleting files"); }}
       >
-        Delete the archive files of {selection.ids.size} model(s) and remove them from the library? With a trash folder set in
+        Delete the archive files of {count(selection.ids.size, "model")} and remove them from the library? With a trash folder set in
         the library settings the files are moved there; otherwise they are deleted. Needs “allow file delete” in the settings.
       </ConfirmModal>
       <ConfirmModal
@@ -316,7 +331,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
         onConfirm={remove}
         testId="confirm-remove"
       >
-        Remove {selection.ids.size} model(s) from the library? Their records, images and thumbnails are deleted;
+        Remove {count(selection.ids.size, "model")} from the library? Their records, images and thumbnails are deleted;
         the archive files stay where they are.
       </ConfirmModal>
     </div>
