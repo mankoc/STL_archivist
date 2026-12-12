@@ -5,6 +5,7 @@ import {
   Alert,
   Button,
   Card,
+  Checkbox,
   createTheme,
   Menu,
   Modal,
@@ -16,12 +17,14 @@ import {
 } from "@mantine/core";
 
 export const theme = createTheme({
-  // Inputs, checkboxes, table highlights, images and anything not listed below.
+  // Inputs, table highlights, images and anything not listed below.
   defaultRadius: "md",
   components: {
     Button: Button.extend({ defaultProps: { radius: "xl" } }),
     ActionIcon: ActionIcon.extend({ defaultProps: { radius: "xl" } }),
     SegmentedControl: SegmentedControl.extend({ defaultProps: { radius: "xl" } }),
+    // Square-ish, so that they do not read as radio buttons.
+    Checkbox: Checkbox.extend({ defaultProps: { radius: "sm" } }),
     Card: Card.extend({ defaultProps: { radius: "lg" } }),
     Paper: Paper.extend({ defaultProps: { radius: "lg" } }),
     Alert: Alert.extend({ defaultProps: { radius: "lg" } }),

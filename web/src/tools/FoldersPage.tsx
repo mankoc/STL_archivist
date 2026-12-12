@@ -11,6 +11,7 @@ import { CellGrid } from "../browser/CellGrid";
 import { DetailPane } from "../browser/DetailPane";
 import { CARD_MAX, CARD_MIN, loadCardWidth, saveCardWidth } from "../browser/grid";
 import { folderTree, nodesTo } from "./folderTree";
+import { count } from "../plural";
 
 export function FoldersPage() {
   const folders = useQuery({ queryKey: ["folders"], queryFn: async () => unwrap(await api.GET("/api/folders")) });
@@ -105,7 +106,7 @@ export function FoldersPage() {
         ) : (
           <Stack gap={0} style={{ height: "100%" }}>
             <Group px="sm" pt="xs" gap="sm" wrap="nowrap">
-              <Text size="xs" c="dimmed" truncate style={{ flex: 1 }}>{folder} · {cells.data?.length ?? "…"} archive(s)</Text>
+              <Text size="xs" c="dimmed" truncate style={{ flex: 1 }}>{folder} · {cells.data ? count(cells.data.length, "archive") : "…"}</Text>
               <IconPhoto size={12} color="var(--mantine-color-dimmed)" style={{ flexShrink: 0 }} />
               <Slider size="xs" w={140} min={CARD_MIN} max={CARD_MAX} step={20} value={cardWidth} label={(v) => `${v} px`}
                 onChange={setCardWidth} onChangeEnd={saveCardWidth} aria-label="Thumbnail size" data-testid="thumb-size" />

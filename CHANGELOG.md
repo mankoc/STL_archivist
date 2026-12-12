@@ -8,6 +8,23 @@
 - **Libraries: folder patterns grouped by pattern:** under each library folder, every pattern shows once with the
   folders that use it below it, folded away until its arrow shows them; its pencil changes, and its bin forgets, the
   pattern of all of them at once. Each folder keeps its own pencil and bin.
+- **Friendlier screens (quick wins of the interface review):**
+  - A new server's Library page shows a welcome panel with *Add library* (it opens the folder picker on the
+    Libraries page); libraries without models point to the Libraries page; filters and a search that match
+    nothing offer *Clear filters and search*.
+  - *Edit model* and *Mass edit* keep Save / Apply and Cancel at the bottom while you scroll.
+  - *Mass edit* starts with the fields; the path pattern and AI fill are in *Read values from the paths, or ask
+    the AI*, folded away until opened.
+  - *Settings → Library* shows a Save bar (with *Undo changes*) only when something was changed.
+  - Checkboxes are square, no longer like radio buttons.
+  - The details pane shows a model's warnings above its tabs, with a link to the files concerned; the *Files*
+    button (a second way to the Files tab) is gone, and the size says what its percentage is ("61 % of
+    unpacked").
+  - The AI tagger's "not available" message offers administrators *Choose the AI provider* and *Install the
+    local model*.
+  - Counts read "1 model" / "3 models" instead of "model(s)"; the setup screen shows the `create-admin` command
+    as code and says that a password needs 8 characters.
+  - *Delete files…* is hidden in the menus unless *Allow Delete files* is on, as *Sort files…* is.
 
 ## 2026.50.0 — 2026-12-11
 

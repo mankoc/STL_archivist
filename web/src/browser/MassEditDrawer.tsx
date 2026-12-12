@@ -1,19 +1,23 @@
 // The mass editor (the desktop's Mass Edit dialog) for the selected models.
 import {
-  Button, Checkbox, Divider, Drawer, Group, Portal, ScrollArea, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput,
+  Button, Checkbox, Collapse, Divider, Drawer, Group, Portal, ScrollArea, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput,
+  UnstyledButton,
 } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
+import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type PointerEvent as ReactPointerEvent, useEffect, useState } from "react";
 
 import { api, unwrap } from "../api/client";
+import { StickyActions } from "../shell/StickyActions";
 import { CLEAR_PRESUPPORTS, emptyForm, FIND_FIELDS, MANUAL, type ManualField, type MassForm, toRequest } from "./massEdit";
 import { clampWidth, loadWidth, MASS_EDIT, saveWidth } from "./paneWidth";
 import { AiPatternButton } from "./AiPatternButton";
 import { PatternTools } from "./PatternTools";
 import { SuggestInput } from "./SuggestInput";
 import classes from "./MassEditDrawer.module.css";
+import { count } from "../plural";
 
 /** The `/api/editor/choices` list each typed field suggests from (none for the URL). */
 const MANUAL_CHOICES: Partial<Record<ManualField, string>> = { title: "titles", creator: "creators", source: "sources", release_date: "dates" };
@@ -25,6 +29,8 @@ export function MassEditDrawer({ ids, opened, onClose }: { ids: number[]; opened
   const [form, setForm] = useState<MassForm>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [all, setAll] = useState(false);
+  // The path pattern and AI fill, folded away until wanted.
+  const [fromPath, setFromPath] = useState(false);
   // The drawer's width, dragged by its left edge.
   const [width, setWidth] = useState(() => loadWidth(MASS_EDIT.key, MASS_EDIT.fallback, MASS_EDIT.min));
   const [dragging, setDragging] = useState(false);
@@ -55,13 +61,14 @@ export function MassEditDrawer({ ids, opened, onClose }: { ids: number[]; opened
     if (opened) {
       setForm(emptyForm());
       setAll(false);
+      setFromPath(false);
     }
   }, [opened]);
   const [aiOverwrite, setAiOverwrite] = useState(false);
   const aiFill = async () => {
     try {
       const job = unwrap(await api.POST("/api/jobs", { body: { kind: "ai_fill", ids, overwrite: aiOverwrite } }));
-      notifications.show({ title: "AI fill", message: `Queued for ${ids.length} model(s) (job #${job.id}); follow it on the Jobs page.` });
+      notifications.show({ title: "AI fill", message: `Queued for ${count(ids.length, "model")} (job #${job.id}); follow it on the Jobs page.` });
     } catch (err) {
       notifications.show({ color: "red", title: "AI fill", message: (err as Error).message });
     }
@@ -88,7 +95,7 @@ export function MassEditDrawer({ ids, opened, onClose }: { ids: number[]; opened
     try {
       const r = unwrap(await api.POST("/api/models/mass-edit", { body: toRequest(form, ids) }));
       notifications.show({
-        message: `Updated ${r.models} model(s)${form.pattern.trim() ? `; the pattern matched ${r.pattern_matches}` : ""}.`,
+        message: `Updated ${count(r.models, "model")}${form.pattern.trim() ? `; the pattern matched ${r.pattern_matches}` : ""}.`,
       });
       for (const key of ["rows", "tree", "model", "editor", "lookups"]) await queryClient.invalidateQueries({ queryKey: [key] });
       onClose();
@@ -102,7 +109,7 @@ export function MassEditDrawer({ ids, opened, onClose }: { ids: number[]; opened
   const matched = preview?.filter((p) => p.fields.length).length ?? 0;
 
   return (
-    <Drawer opened={opened} onClose={onClose} position="right" size={Math.min(width, window.innerWidth)} title={<Text fw={600}>Mass edit {ids.length} model(s)</Text>}>
+    <Drawer opened={opened} onClose={onClose} position="right" size={Math.min(width, window.innerWidth)} title={<Text fw={600}>Mass edit {count(ids.length, "model")}</Text>}>
       {/* In a portal: the drawer's slide-in transform would move a fixed element inside it. */}
       <Portal>
         <div
@@ -116,76 +123,8 @@ export function MassEditDrawer({ ids, opened, onClose }: { ids: number[]; opened
         />
       </Portal>
       <Stack gap="sm" data-testid="mass-editor">
-        <Group align="flex-end" gap="xs" wrap="nowrap">
-          <TextInput
-            label="Path pattern"
-            description="Values parsed from each archive path, for example {sculptor}/{release} - {title}"
-            value={form.pattern}
-            onChange={(e) => set("pattern", e.currentTarget.value)}
-            flex={1}
-            data-testid="mass-pattern"
-          />
-          <PatternTools pattern={form.pattern} onChange={(p) => set("pattern", p)} mode="parse" />
-        </Group>
-        <AiPatternButton ids={ids} onPattern={(p) => set("pattern", p)} />
-        {parsed.isError && pattern && (
-          <Text size="xs" c="red">
-            {parsed.error.message}
-          </Text>
-        )}
-        {preview && (
-          <>
-            <Group justify="space-between">
-              <Text size="xs" c="dimmed">
-                {all || ids.length <= PREVIEW_ROWS
-                  ? `${matched} of ${preview.length} path(s) match.`
-                  : `The first ${preview.length} of ${ids.length} paths: ${matched} match.`}
-              </Text>
-              {!all && ids.length > PREVIEW_ROWS && (
-                <Button size="compact-xs" variant="default" onClick={() => setAll(true)} data-testid="mass-parse-all">
-                  Show all parsed values
-                </Button>
-              )}
-            </Group>
-            <ScrollArea.Autosize mah={220}>
-              <Table fz="xs" withTableBorder>
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th>Archive</Table.Th>
-                    {columns.map((c) => (
-                      <Table.Th key={c}>{c}</Table.Th>
-                    ))}
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {preview.map((p) => (
-                    <Table.Tr key={p.archive_path} c={p.fields.length ? undefined : "dimmed"}>
-                      <Table.Td style={{ wordBreak: "break-all" }}>{p.archive_path}</Table.Td>
-                      {columns.map((c) => (
-                        <Table.Td key={c}>{p.fields.find(([k]) => k === c)?.[1] ?? ""}</Table.Td>
-                      ))}
-                    </Table.Tr>
-                  ))}
-                </Table.Tbody>
-              </Table>
-            </ScrollArea.Autosize>
-          </>
-        )}
-        <Switch label="Parsed and typed values replace existing ones (otherwise they fill empty fields)" checked={form.overwrite} onChange={(e) => set("overwrite", e.currentTarget.checked)} />
-        <Divider label="AI fill" labelPosition="left" />
         <Text size="xs" c="dimmed">
-          Ask the AI model about each selected model (images, path, file names) for every field it can infer, and save the
-          answers in one job; new tags are added. Follow it on the Jobs page.
-        </Text>
-        <Group gap="sm">
-          <Checkbox label="Replace filled fields" checked={aiOverwrite} onChange={(e) => setAiOverwrite(e.currentTarget.checked)} />
-          <Button size="xs" variant="light" onClick={aiFill} disabled={!ids.length} data-testid="mass-ai-fill">
-            AI fill {ids.length} model(s)
-          </Button>
-        </Group>
-        <Divider label="Fields" labelPosition="left" />
-        <Text size="xs" c="dimmed">
-          Empty fields are left alone. Values may use {"{tokens}"} from the pattern and {"{filename}"}, {"{folder}"}.
+          Empty fields are left alone. Values may use {"{tokens}"} from the path pattern (below) and {"{filename}"}, {"{folder}"}.
         </Text>
         <SimpleGrid cols={2} spacing="xs">
           {MANUAL.map(([k, label]) => (
@@ -251,14 +190,92 @@ export function MassEditDrawer({ ids, opened, onClose }: { ids: number[]; opened
           <Checkbox label="Regular expression" checked={form.findRegex} onChange={(e) => set("findRegex", e.currentTarget.checked)} />
         </Group>
         <Switch label="Trim leading and trailing whitespace" checked={form.trim} onChange={(e) => set("trim", e.currentTarget.checked)} />
-        <Group justify="flex-end">
+        <Switch label="Parsed and typed values replace existing ones (otherwise they fill empty fields)" checked={form.overwrite} onChange={(e) => set("overwrite", e.currentTarget.checked)} />
+        <Divider />
+        <UnstyledButton onClick={() => setFromPath((o) => !o)} data-testid="mass-from-path">
+          <Group gap={6} wrap="nowrap">
+            {fromPath ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
+            <Text size="sm" fw={500}>Read values from the paths, or ask the AI</Text>
+          </Group>
+        </UnstyledButton>
+        <Collapse in={fromPath}>
+          <Stack gap="sm">
+            <Group align="flex-end" gap="xs" wrap="nowrap">
+              <TextInput
+                label="Path pattern"
+                description="Values parsed from each archive path, for example {sculptor}/{release} - {title}"
+                value={form.pattern}
+                onChange={(e) => set("pattern", e.currentTarget.value)}
+                flex={1}
+                data-testid="mass-pattern"
+              />
+              <PatternTools pattern={form.pattern} onChange={(p) => set("pattern", p)} mode="parse" />
+            </Group>
+            <AiPatternButton ids={ids} onPattern={(p) => set("pattern", p)} />
+            {parsed.isError && pattern && (
+              <Text size="xs" c="red">
+                {parsed.error.message}
+              </Text>
+            )}
+            {preview && (
+              <>
+                <Group justify="space-between">
+                  <Text size="xs" c="dimmed">
+                    {all || ids.length <= PREVIEW_ROWS
+                      ? `${matched} of ${count(preview.length, "path")} match.`
+                      : `The first ${preview.length} of ${ids.length} paths: ${matched} match.`}
+                  </Text>
+                  {!all && ids.length > PREVIEW_ROWS && (
+                    <Button size="compact-xs" variant="default" onClick={() => setAll(true)} data-testid="mass-parse-all">
+                      Show all parsed values
+                    </Button>
+                  )}
+                </Group>
+                <ScrollArea.Autosize mah={220}>
+                  <Table fz="xs" withTableBorder>
+                    <Table.Thead>
+                      <Table.Tr>
+                        <Table.Th>Archive</Table.Th>
+                        {columns.map((c) => (
+                          <Table.Th key={c}>{c}</Table.Th>
+                        ))}
+                      </Table.Tr>
+                    </Table.Thead>
+                    <Table.Tbody>
+                      {preview.map((p) => (
+                        <Table.Tr key={p.archive_path} c={p.fields.length ? undefined : "dimmed"}>
+                          <Table.Td style={{ wordBreak: "break-all" }}>{p.archive_path}</Table.Td>
+                          {columns.map((c) => (
+                            <Table.Td key={c}>{p.fields.find(([k]) => k === c)?.[1] ?? ""}</Table.Td>
+                          ))}
+                        </Table.Tr>
+                      ))}
+                    </Table.Tbody>
+                  </Table>
+                </ScrollArea.Autosize>
+              </>
+            )}
+            <Divider label="AI fill" labelPosition="left" />
+            <Text size="xs" c="dimmed">
+              Ask the AI model about each selected model (images, path, file names) for every field it can infer, and save the
+              answers in one job; new tags are added. Follow it on the Jobs page.
+            </Text>
+            <Group gap="sm">
+              <Checkbox label="Replace filled fields" checked={aiOverwrite} onChange={(e) => setAiOverwrite(e.currentTarget.checked)} />
+              <Button size="xs" variant="light" onClick={aiFill} disabled={!ids.length} data-testid="mass-ai-fill">
+                AI fill {count(ids.length, "model")}
+              </Button>
+            </Group>
+          </Stack>
+        </Collapse>
+        <StickyActions>
           <Button variant="default" onClick={onClose}>
             Cancel
           </Button>
           <Button onClick={save} loading={saving} data-testid="mass-save">
-            Apply to {ids.length} model(s)
+            Apply to {count(ids.length, "model")}
           </Button>
-        </Group>
+        </StickyActions>
       </Stack>
     </Drawer>
   );

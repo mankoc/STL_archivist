@@ -1,11 +1,11 @@
 // Signing in, and creating the first administrator on a new server.
-import { Alert, Button, Center, Paper, PasswordInput, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Alert, Button, Center, Code, Paper, PasswordInput, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 
 import { api, ApiError, unwrap } from "../api/client";
 
-function Form(props: { title: string; intro?: string; submit: string; onSubmit: (name: string, password: string) => Promise<void> }) {
+function Form(props: { title: string; intro?: ReactNode; passwordHint?: string; submit: string; onSubmit: (name: string, password: string) => Promise<void> }) {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +33,7 @@ function Form(props: { title: string; intro?: string; submit: string; onSubmit: 
             </Text>
           )}
           <TextInput label="Name" value={name} onChange={(e) => setName(e.currentTarget.value)} required autoFocus />
-          <PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} required />
+          <PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} description={props.passwordHint} required />
           {error && (
             <Alert color="red" variant="light">
               {error}
@@ -67,14 +67,20 @@ export function SetupScreen() {
   return (
     <Form
       title="Welcome to StlArchivist"
-      intro="Create the administrator account. This works only on the server's own machine; elsewhere, run `stl-server create-admin` there."
+      intro={
+        <>
+          Create the administrator account. This works only on the server's own machine; elsewhere, run{" "}
+          <Code>stl-server create-admin</Code> there.
+        </>
+      }
+      passwordHint="At least 8 characters"
       submit="Create administrator"
       onSubmit={async (name, password) => {
         try {
           unwrap(await api.POST("/api/auth/setup", { body: { name, password } }));
         } catch (e) {
           if (e instanceof ApiError && e.status === 403) {
-            throw new Error("Setup is only possible on the server's own machine (or with `stl-server create-admin`).");
+            throw new Error("Setup is only possible on the server's own machine (or with stl-server create-admin).");
           }
           throw e;
         }

@@ -10,6 +10,7 @@ import { FolderPicker } from "../jobs/FolderPicker";
 import { folderPlace, type MissingChoice, type MissingMode, missingChoice, missingValue, namedByFolders, sortPattern, usedPatterns } from "./patterns";
 import { PatternTools } from "./PatternTools";
 import classes from "./SortModal.module.css";
+import { count } from "../plural";
 
 const PATTERN_KEY = "stl.sort.pattern";
 const TARGET_KEY = "stl.sort.target";
@@ -126,7 +127,7 @@ export function SortModal({ ids, opened, onClose }: { ids: number[]; opened: boo
     <Modal
       opened={opened}
       onClose={onClose}
-      title={`Sort ${ids.length} archive(s)`}
+      title={`Sort ${count(ids.length, "archive")}`}
       size="xl"
       classNames={{ content: classes.content, body: classes.body }}
       styles={{ content: opened ? storedSize() : undefined }}
@@ -172,7 +173,7 @@ export function SortModal({ ids, opened, onClose }: { ids: number[]; opened: boo
         {error && <Alert color="red">{error}</Alert>}
         <Group>
           <Button variant="light" onClick={preview} disabled={!target || !pattern} data-testid="sort-preview">Preview</Button>
-          <Button onClick={move} disabled={!moving} data-testid="sort-move">Move {moving || ""} file(s)</Button>
+          <Button onClick={move} disabled={!moving} data-testid="sort-move">{moving ? `Move ${count(moving, "file")}` : "Move files"}</Button>
         </Group>
         {named.length > 0 && (
           <Alert color="blue" data-testid="sort-named">

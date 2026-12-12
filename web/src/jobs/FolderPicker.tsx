@@ -8,6 +8,7 @@ import { type FormEvent, useEffect, useState } from "react";
 
 import { api, unwrap } from "../api/client";
 import { formatSize } from "../format";
+import { count } from "../plural";
 
 export function FolderPicker(props: { opened: boolean; onClose: () => void; onPick: (path: string) => void; canCreate?: boolean; start?: string }) {
   const [path, setPath] = useState("");
@@ -97,7 +98,7 @@ export function FolderPicker(props: { opened: boolean; onClose: () => void; onPi
         )}
         <Group justify="space-between">
           <Text size="xs" c="dimmed">
-            {path ? `${archives} archive(s) directly in this folder` : "Pick a starting point"}
+            {path ? `${count(archives, "archive")} directly in this folder` : "Pick a starting point"}
           </Text>
           <Group gap="xs">
             {props.canCreate && (

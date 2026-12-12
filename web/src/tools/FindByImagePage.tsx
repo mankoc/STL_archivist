@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { postForm, type Schemas } from "../api/client";
 import { DetailPane } from "../browser/DetailPane";
+import { count } from "../plural";
 
 type Result = Schemas["SearchResult"];
 
@@ -110,9 +111,9 @@ export function FindByImagePage() {
           {error && <Alert color="red">{error}</Alert>}
           {result && (
             <Text size="sm" c="dimmed" data-testid="search-summary">
-              {result.matches.length} model(s)
+              {count(result.matches.length, "model")}
               {result.capped && " among the closest images; more match, so tighten the threshold"}
-              {result.outdated > 0 && `. ${result.outdated} image(s) have hashes in an older format: run Recompute image hashes on the Jobs page`}
+              {result.outdated > 0 && `. ${count(result.outdated, "image")} ${result.outdated === 1 ? "has a hash" : "have hashes"} in an older format: run Recompute image hashes on the Jobs page`}
             </Text>
           )}
           <SimpleGrid cols={{ base: 2, sm: 3, md: 4, xl: 6 }} spacing="sm">

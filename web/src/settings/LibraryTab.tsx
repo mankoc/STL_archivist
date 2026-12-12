@@ -7,7 +7,9 @@ import { useEffect, useState } from "react";
 
 import { api, type Schemas, unwrap } from "../api/client";
 import { NameCheck } from "../browser/NameCheck";
-import { type LibrarySettings, SETTINGS_QUERY } from "./librarySettings";
+import { formBody, type LibrarySettings, SETTINGS_QUERY, unsaved } from "./librarySettings";
+import { STATUS_BAR_HEIGHT } from "../shell/StatusBar";
+import { StickyActions } from "../shell/StickyActions";
 import { fetchFreeVisionModels, modelSlug } from "./openrouter";
 
 function fail(err: unknown) {
@@ -26,13 +28,19 @@ export function LibrarySettingsForm({ editable }: { editable: boolean }) {
     }
   }, [settings.data]);
   if (!form) return null;
+  const changed = unsaved(settings.data, form, patterns);
+  const reset = () => {
+    if (!settings.data) return;
+    setForm(settings.data);
+    setPatterns(settings.data.presupport_patterns.join("\n"));
+  };
   const set = <K extends keyof LibrarySettings>(k: K, v: LibrarySettings[K]) => setForm({ ...form, [k]: v });
   const check = (k: keyof LibrarySettings, label: string) => (
     <Checkbox label={label} checked={Boolean(form[k])} disabled={!editable} onChange={(e) => set(k, e.currentTarget.checked as never)} />
   );
   const save = async () => {
     try {
-      const body = { ...form, presupport_patterns: patterns.split("\n").map((p) => p.trim()).filter(Boolean) };
+      const body = formBody(form, patterns);
       const saved = unwrap(await api.PUT("/api/settings/library", { body }));
       queryClient.setQueryData(["settings"], saved);
       notifications.show({ message: "Library settings saved." });
@@ -173,12 +181,18 @@ export function LibrarySettingsForm({ editable }: { editable: boolean }) {
           />
         </Stack>
       </Card>
-      {editable && (
-        <Group>
+      {editable && changed && (
+        <StickyActions bottom={`${STATUS_BAR_HEIGHT}px`} testId="settings-save-bar">
+          <Text size="sm" c="dimmed" mr="auto">
+            Unsaved changes
+          </Text>
+          <Button variant="default" onClick={reset}>
+            Undo changes
+          </Button>
           <Button onClick={save} data-testid="save-settings">
             Save
           </Button>
-        </Group>
+        </StickyActions>
       )}
     </Stack>
   );

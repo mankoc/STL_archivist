@@ -31,7 +31,7 @@ const text = (v: unknown) => (v == null ? "" : String(v).trim());
 /** The facts the Details tab lists, as `[label, value]`; those without a value are left out. */
 export function detailFacts(f: Fields): [string, string][] {
   const collection = [text(f.collection_name), text(f.subcollection_name)].filter(Boolean).join(" › ");
-  const rate = typeof f.compression_rate === "number" && f.compression_rate > 0 ? ` (${Math.round(f.compression_rate * 100)} %)` : "";
+  const rate = typeof f.compression_rate === "number" && f.compression_rate > 0 ? ` (${Math.round(f.compression_rate * 100)} % of unpacked)` : "";
   const files = typeof f.file_count === "number" && f.file_count > 0 ? `${f.file_count} · ${f.stl_count ?? 0} STL` : "";
   const facts: [string, string][] = [
     ["Creator", text(f.creator)],

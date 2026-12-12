@@ -21,6 +21,7 @@ import {
   type Deletion, deletion, deletionLabel, type Finder, latestJob, matches, METADATA_COLUMNS, pageCount, pageOf, type PairSort, percentLabel,
   scoreLabel, sortPairs,
 } from "./duplicates";
+import { count } from "../plural";
 
 type Compare = number[];
 
@@ -278,7 +279,7 @@ function ContentFinder({ onCompare, remover }: FinderProps) {
       {result && (
         <>
           <SearchAndPages text={text} setText={setText} page={page} setPage={setPage} total={rows.length}
-            summary={`${result.pairs.length} archive pair(s) share STL files (same name and size)`}
+            summary={`${count(result.pairs.length, "archive pair")} share STL files (same name and size)`}
             extra={
               <SegmentedControl size="xs" value={sort} onChange={(v) => { setSort(v as PairSort); setPage(1); }} data-testid="dupes-sort"
                 data={[{ value: "found", label: "Most shared" }, { value: "largest", label: "Largest" }, { value: "smallest", label: "Smallest" }]} />
@@ -348,8 +349,8 @@ function ImageFinder({ onCompare, remover }: FinderProps) {
         <>
           <SearchAndPages text={text} setText={setText} page={page} setPage={setPage} total={rows.length}
             summary={
-              `${result.pairs.length} archive pair(s) from ${result.images.toLocaleString()} images` +
-              (result.shared_skipped ? `; ${result.shared_skipped} shared image(s) skipped` : "") +
+              `${count(result.pairs.length, "archive pair")} from ${result.images.toLocaleString()} images` +
+              (result.shared_skipped ? `; ${count(result.shared_skipped, "shared image")} skipped` : "") +
               (result.truncated ? "; only the best pairs are kept, so tighten the threshold" : "")
             } />
           <Table striped highlightOnHover fz="sm">
@@ -366,15 +367,15 @@ function ImageFinder({ onCompare, remover }: FinderProps) {
                 <Table.Tr key={`${p.id_a}-${p.id_b}`} data-testid="dupe-row">
                   <Table.Td>
                     <Archive id={p.id_a} title={p.title_a} path={p.path_a} remover={remover} onOpen={() => onCompare([p.id_a])} />
-                    <Text size="xs" c="dimmed">{formatSize(p.size_a)} · {p.imgs_a} image(s)</Text>
+                    <Text size="xs" c="dimmed">{formatSize(p.size_a)} · {count(p.imgs_a, "image")}</Text>
                   </Table.Td>
                   <Table.Td>
                     <Archive id={p.id_b} title={p.title_b} path={p.path_b} remover={remover} onOpen={() => onCompare([p.id_b])} />
-                    <Text size="xs" c="dimmed">{formatSize(p.size_b)} · {p.imgs_b} image(s)</Text>
+                    <Text size="xs" c="dimmed">{formatSize(p.size_b)} · {count(p.imgs_b, "image")}</Text>
                   </Table.Td>
                   <Table.Td>
                     <Text size="sm">{scoreLabel(result.method, p.best)}</Text>
-                    <Text size="xs" c="dimmed">{p.pairs} matching image pair(s)</Text>
+                    <Text size="xs" c="dimmed">{count(p.pairs, "matching image pair")}</Text>
                   </Table.Td>
                   <Table.Td><Button size="compact-xs" variant="light" onClick={() => onCompare([p.id_a, p.id_b])}>Compare</Button></Table.Td>
                 </Table.Tr>
@@ -421,7 +422,7 @@ function MetadataFinder({ onCompare, remover }: FinderProps) {
       {result && (
         <>
           <SearchAndPages text={text} setText={setText} page={page} setPage={setPage} total={groups.length}
-            summary={`${result.groups.length} group(s)`} />
+            summary={`${count(result.groups.length, "group")}`} />
           <Stack gap="xs">
             {pageOf(groups, page).map((g, i) => (
               <Card key={i} withBorder p="xs" data-testid="dupe-group">

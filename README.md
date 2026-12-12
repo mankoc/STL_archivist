@@ -47,6 +47,8 @@ Version: 2026.50.0
   match its folder's path pattern, with *Warning
   details* showing which files trigger each and *Files* highlighting them; *Clear warnings* (right-click a row) dismisses
   false positives until the archive is rescanned
+- **First steps** — a new server's Library page welcomes you with *Add library*; filters that match nothing offer
+  *Clear filters and search*
 - **Browser** — faceted filters (include / exclude per value, has-value groups, counts, long
   lists grouped by first letter),
   search in chosen fields (optionally fuzzy: accents ignored, typos tolerated) or by field with boolean operators (`title="batman" OR creator="loot studios"`), a sortable virtualised table with in-place editing (suggesting the values in the library), selectable columns and

@@ -15,6 +15,7 @@ import { JobLog } from "./JobsPage";
 import classes from "./JobsPage.module.css";
 import { isMissing, isMoved, latestRecordsJob, type RecordRow, STATUS_COLOR, targets } from "./maintenance";
 import { useStartJob } from "./useStartJob";
+import { count } from "../plural";
 
 export function MaintenanceTab() {
   const user = useUser();
@@ -28,7 +29,7 @@ export function MaintenanceTab() {
     setConfirmMissing(false);
     try {
       const r = unwrap(await api.POST("/api/maintenance/remove-missing"));
-      notifications.show({ message: `${r.removed} missing archive record(s) removed.` });
+      notifications.show({ message: `${count(r.removed, "missing archive record")} removed.` });
     } catch (err) {
       notifications.show({ color: "red", title: "Could not remove", message: (err as Error).message });
     }
@@ -188,7 +189,7 @@ function RecordList({ job, editor, start }: { job: Job | undefined; editor: bool
   const merge = async () => {
     try {
       const r = unwrap(await api.POST("/api/maintenance/merge-moved", { body: { items: moved.map((m) => ({ id: m.id, path: m.match_path })) } }));
-      notifications.show({ message: `${r.merged} record(s) merged into their new location${r.errors ? `; ${r.errors} no longer exist` : ""}` });
+      notifications.show({ message: `${count(r.merged, "record")} merged into their new location${r.errors ? `; ${r.errors} no longer exist` : ""}` });
       dropped(moved.map((m) => m.id));
     } catch (err) {
       notifications.show({ color: "red", message: (err as Error).message });
@@ -199,7 +200,7 @@ function RecordList({ job, editor, start }: { job: Job | undefined; editor: bool
     try {
       const r = unwrap(await api.POST("/api/maintenance/remove", { body: { ids: list.map((m) => m.id) } }));
       const pruned = Object.entries(r.pruned).map(([t, n]) => `${n} ${t}`).join(", ");
-      notifications.show({ message: `${r.removed} record(s) removed${pruned ? `; unused lookups pruned: ${pruned}` : ""}` });
+      notifications.show({ message: `${count(r.removed, "record")} removed${pruned ? `; unused lookups pruned: ${pruned}` : ""}` });
       dropped(list.map((m) => m.id));
     } catch (err) {
       notifications.show({ color: "red", message: (err as Error).message });
@@ -287,7 +288,7 @@ function RecordList({ job, editor, start }: { job: Job | undefined; editor: bool
       <Modal opened={confirm != null} onClose={() => setConfirm(null)} title="Remove records">
         <Stack>
           <Text size="sm">
-            Remove {confirm?.length} record(s) from the library? Their metadata and images are deleted; the archive files are not touched.
+            Remove {count(confirm?.length ?? 0, "record")} from the library? Their metadata and images are deleted; the archive files are not touched.
           </Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setConfirm(null)}>Cancel</Button>

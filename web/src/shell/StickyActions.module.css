@@ -1,0 +1,11 @@
+/* A bar of buttons that stays at the bottom of its scrolling parent (a drawer,
+   the page), so that Save is always in sight. */
+.bar {
+  position: sticky;
+  bottom: var(--sticky-bottom, 0px);
+  z-index: 2;
+  margin-inline: calc(-1 * var(--sticky-inline, 0px));
+  padding: var(--mantine-spacing-sm) var(--sticky-inline, 0px);
+  background: var(--mantine-color-body);
+  border-top: 1px solid var(--mantine-color-default-border);
+}

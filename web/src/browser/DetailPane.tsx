@@ -3,6 +3,7 @@
 // one chosen with right-click > Set as cover, is the cover), its details, and the files in the archive.
 import {
   ActionIcon,
+  Alert,
   Anchor,
   Badge,
   Box,
@@ -35,7 +36,6 @@ import {
   IconEdit,
   IconExternalLink,
   IconFileZip,
-  IconFolder,
   IconFolderOpen,
   IconPhotoPlus,
   IconPhotoStar,
@@ -182,9 +182,6 @@ export function DetailPane({ id, onEdit }: { id: number | null; onEdit: (id: num
         <Button component="a" href={`/api/models/${id}/archive`} download size="xs" variant="light" leftSection={<IconDownload size={14} />}>
           Download
         </Button>
-        <Button size="xs" variant="light" leftSection={<IconFolder size={14} />} onClick={() => setTab("files")} data-testid="show-files">
-          Files
-        </Button>
         {opens.length > 0 && (
           <Menu position="bottom-start" shadow="md">
             <Menu.Target>
@@ -211,6 +208,22 @@ export function DetailPane({ id, onEdit }: { id: number | null; onEdit: (id: num
           )}
         </CopyButton>
       </Group>
+      {warnings.length > 0 && (
+        <Alert color="orange" variant="light" p="xs" icon={<IconAlertTriangle size={16} />} data-testid="detail-warnings">
+          <Stack gap={2}>
+            {warnings.map((w) => (
+              <Text key={w} size="xs">
+                {w}
+              </Text>
+            ))}
+            {tab !== "files" && (
+              <Anchor component="button" size="xs" ta="left" onClick={() => setTab("files")}>
+                Show the files concerned
+              </Anchor>
+            )}
+          </Stack>
+        </Alert>
+      )}
       <Tabs value={tab} onChange={(t) => t && setTab(t as Tab)} keepMounted={false}>
         <Tabs.List>
           <Tabs.Tab value="images">Images{viewable.length ? ` ${viewable.length}` : ""}</Tabs.Tab>
