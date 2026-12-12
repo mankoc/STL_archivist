@@ -3,6 +3,8 @@
 // them.
 import type { TreeNodeData } from "@mantine/core";
 
+import { libraryPath, type Root } from "../paths";
+
 export interface FolderTree {
   /** Node values are folder paths, as `/api/views/folder` takes them. */
   data: TreeNodeData[];
@@ -69,3 +71,50 @@ export function nodesTo(nodes: TreeNodeData[], value: string): string[] {
   }
   return [];
 }
+
+/**
+ * The folders under their libraries: a row per library (by name), its folders
+ * below it as in `folderTree` (a library with several folders has a row per
+ * folder, by its last name), and the folders outside every library after them
+ * as `folderTree` shows them. Node values stay folder paths; a library with
+ * several folders has the value `library:<name>`, which is no folder.
+ */
+export function libraryTree(folders: string[], roots: Root[]): FolderTree {
+  const byRoot = new Map<string, { library: string; base: string; rels: Map<string, string> }>();
+  const other: string[] = [];
+  for (const f of folders) {
+    const at = libraryPath(f, roots);
+    if (!at) {
+      other.push(f);
+      continue;
+    }
+    const base = at.root;
+    const entry = byRoot.get(base) ?? { library: at.library, base, rels: new Map() };
+    entry.rels.set(at.rel, f);
+    byRoot.set(base, entry);
+  }
+  const archives = new Set<string>();
+  const rootNode = (e: { base: string; rels: Map<string, string> }, label: string): TreeNodeData => {
+    const inner = folderTree([...e.rels.keys()].filter(Boolean));
+    const value = (rel: string) => e.rels.get(rel) ?? `${e.base}/${rel}`;
+    const rebase = (nodes: TreeNodeData[]): TreeNodeData[] =>
+      nodes.map((n) => ({ value: value(n.value), label: n.label, children: rebase(n.children ?? []) }));
+    for (const rel of inner.archives) archives.add(value(rel));
+    const own = e.rels.get("");
+    if (own != null) archives.add(own);
+    return { value: own ?? e.base, label, children: rebase(inner.data) };
+  };
+  const libraries = [...new Set([...byRoot.values()].map((e) => e.library))].sort(order);
+  const data: TreeNodeData[] = libraries.map((library) => {
+    const entries = [...byRoot.values()].filter((e) => e.library === library).sort((a, b) => order(a.base, b.base));
+    if (entries.length === 1) return rootNode(entries[0], library);
+    const last = (base: string) => base.slice(base.lastIndexOf("/") + 1) || base;
+    return { value: `library:${library}`, label: library, children: entries.map((e) => rootNode(e, last(e.base))) };
+  });
+  const rest = folderTree(other);
+  for (const a of rest.archives) archives.add(a);
+  return { data: [...data, ...rest.data], archives };
+}
+
+/** Whether a node of `libraryTree` is a library with several folders (no folder of its own). */
+export const isLibraryNode = (value: string) => value.startsWith("library:");

@@ -41,6 +41,17 @@
     V (view model), F2 (rename to match pattern), Ctrl+Shift+O (sort files), R (rescan), Ctrl+I (AI tagger),
     Ctrl+Shift+I (AI metadata check), Del (remove), Shift+Del (delete files), and Alt+1/2/3/5 for Library, Libraries,
     Jobs and Settings. The menus show each key; **?** (or the keyboard button above the table) lists them.
+- **Paths by library:** paths show as the library's name and the folder in it (*Miniatures › Studio/Dragon.zip*)
+  in Edit model, Mass edit's preview, the AI drawers, Sort files, Rename to match pattern, Duplicates, the Folders
+  page, the crawl dialog and job names; hovering shows the full path, and the Path column and copying still give it.
+  The Folders page's tree and the filter pane's Path section start at the libraries' names (a library with several
+  folders lists them by their last name).
+- **Libraries page:** folders have labelled **Crawl** and **Monitor** / **Monitored** buttons (**Find it…** when the
+  root is not found) and a **⋯** menu with the rest; libraries have **Add folder** and a ⋯ menu with *Rename…* and
+  *Remove library…*. Each folder shows its archives, records and last crawl (*crawled 2 hours ago*). The log of a
+  crawl started here shows below the libraries until it is hidden, instead of an empty Log card beside them.
+- **Settings → Patterns moved to the Libraries page:** *Patterns of its folders…* on a library folder lists its
+  folders with their patterns (and sets several at once); `#/settings/patterns` leads to the Libraries page.
 
 ## 2026.50.0 — 2026-12-11
 

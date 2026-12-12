@@ -14,6 +14,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { api, unwrap } from "../api/client";
 import { hasRole, useUser } from "../auth/user";
 import { DetailPane } from "../browser/DetailPane";
+import { PathText } from "../PathText";
 import { formatSize } from "../format";
 import { addJob, type Job, type JobRequest, isActive, percent, progressText } from "../jobs/jobs";
 import { SETTINGS_QUERY } from "../settings/librarySettings";
@@ -111,7 +112,7 @@ function useRemover(): { remover: Remover; confirm: ReactNode } {
   const confirm = (
     <Modal opened={asking != null} onClose={() => setAsking(null)} title="Delete archive file">
       <Text size="sm">Delete the archive file of “{asking?.title || "(untitled)"}” and remove the model from the library?</Text>
-      {asking?.path && <Text size="xs" c="dimmed" mt={4} style={{ wordBreak: "break-all" }}>{asking.path}</Text>}
+      {asking?.path && <PathText size="xs" c="dimmed" mt={4} path={asking.path} />}
       <Text size="sm" mt="sm">
         {trash ? `The file is moved to the trash folder (${trash}).` : "The file is deleted for good: no trash folder is set in the library settings."}
       </Text>
@@ -245,9 +246,7 @@ function Archive({ remover, onOpen, ...target }: Target & { remover: Remover; on
           </Anchor>
         )}
         {path && (
-          <Text size="xs" c="dimmed" td={gone ? "line-through" : undefined} style={{ wordBreak: "break-all" }}>
-            {path}
-          </Text>
+          <PathText size="xs" c="dimmed" td={gone ? "line-through" : undefined} path={path} />
         )}
         {d && <Text size="xs" c={d.state === "failed" ? "red" : "dimmed"}>{deletionLabel(d)}</Text>}
       </Box>

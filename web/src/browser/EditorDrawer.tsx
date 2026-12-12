@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { api, type Schemas, unwrap } from "../api/client";
+import { PathText } from "../PathText";
 import { StickyActions } from "../shell/StickyActions";
 import { formOf, mergeAiFields } from "./aiFields";
 import { uniqueOptions } from "./suggest";
@@ -103,9 +104,7 @@ export function EditorDrawer({ id, onClose }: { id: number | null; onClose: () =
         <Loader size="sm" />
       ) : (
         <Stack gap="sm" data-testid="editor">
-          <Text size="xs" c="dimmed" style={{ wordBreak: "break-all" }}>
-            {model.data.archive_path}
-          </Text>
+          <PathText size="xs" c="dimmed" path={model.data.archive_path} />
           <Autocomplete label="Title" value={form.title} onChange={set("title")} data={list("titles")} limit={LIMIT} />
           <SimpleGrid cols={2}>
             <Autocomplete label="Creator" value={form.creator} onChange={set("creator")} data={list("creators")} limit={LIMIT} />

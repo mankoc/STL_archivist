@@ -448,7 +448,8 @@ function PathTree({ tree, spec, onChange, onFolderMenu }: Props) {
   );
 }
 
-/** A library in the Path section: a value of the Library facet, over its folders' roots. */
+/** A library in the Path section: a value of the Library facet, over its folders' roots (by their last
+ * name), or over the folders in its folder when it has only one. */
 function LibraryFolders({ lib, tree, spec, onChange, onFolderMenu }: { lib: LibraryNode } & Props) {
   const [open, setOpen] = useState(true);
   return (
@@ -460,7 +461,7 @@ function LibraryFolders({ lib, tree, spec, onChange, onFolderMenu }: { lib: Libr
         onClick={() => onChange(cycleValue(spec, "library", lib.id))}
         expand={{ open, onToggle: () => setOpen(!open) }}
       />
-      {open && lib.roots.map((n) => <Folder key={n.path} node={n} depth={1} tree={tree} spec={spec} onChange={onChange} onFolderMenu={onFolderMenu} />)}
+      {open && (lib.roots.length === 1 ? lib.roots[0].children : lib.roots).map((n) => <Folder key={n.path} node={n} depth={1} tree={tree} spec={spec} onChange={onChange} onFolderMenu={onFolderMenu} />)}
     </Box>
   );
 }
@@ -470,7 +471,7 @@ function Folder({ node, depth, tree, spec, onChange, onFolderMenu }: { node: Fol
   return (
     <Box>
       <ValueRow
-        label={node.name}
+        label={<span title={node.path}>{node.name}</span>}
         count={pathCount(tree, node.path)}
         mark={markOf(spec, "path", node.path)}
         onClick={() => onChange(cycleValue(spec, "path", node.path))}

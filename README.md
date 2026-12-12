@@ -36,7 +36,8 @@ Version: 2026.50.0
   records store paths relative to their folder, in a form that is the same on Windows, Linux
   and macOS, so a folder moves to another disk, mount point or machine (and from Windows to
   Linux) by pointing it at its new place — no re-crawl, nothing lost; folders can sit inside
-  one another
+  one another; paths show as the library's name and the folder in it (*Miniatures › Studio/Dragon.zip*),
+  the full path on hover
 - **Metadata extraction** — from `info.json` (in the archive, or beside a lone archive), `.url` files and the folder structure
   through [path patterns](#path-patterns)
 - **Thumbnails** — up to N images per archive (JPEG; animated GIFs stay animated), stored
@@ -259,7 +260,7 @@ are cancelled, and the `METADATA.7z` sidecars of the latest edits are written fi
    copy path). In the filter tree, a folder opens on a click and filters on a double-click.
 3. **Libraries → Update all** (or **Update** at the top of any page) re-crawls every library later, keeping the records of archives moved
    between libraries and removing those of archives that are gone.
-4. Or let the server keep up: the eye button on a library **monitors** it. The server
+4. Or let the server keep up: **Monitor** on a library folder **monitors** it. The server
    compares it with the library every 30 minutes (*Settings → Library*) by file size and
    date, and crawls it when archives were added, changed or removed. Removed archives are
    marked missing; *Settings → Maintenance → Remove missing archives* deletes their records.

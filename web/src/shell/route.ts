@@ -5,15 +5,14 @@ import { useEffect, useState } from "react";
 export const PAGES = ["library", "folders", "find", "duplicates", "lookups", "libraries", "jobs", "stats", "settings", "help"] as const;
 export type Page = (typeof PAGES)[number];
 
-/** Pages that became something else: where their links lead now. */
-const MOVED: Record<string, string> = { maintenance: "settings/maintenance" };
+/** Pages (or settings tabs) that became something else: where their links lead now. */
+const MOVED: Record<string, string> = { maintenance: "settings/maintenance", "settings/patterns": "libraries" };
 
 /** `hash` with a moved page's address replaced by its new one (else unchanged). */
 export function currentHash(hash: string): string {
   const path = hash.replace(/^#\/?/, "");
-  const [name, ...rest] = path.split("/");
-  const to = MOVED[name];
-  return to ? `#/${[to, ...rest].join("/")}` : hash;
+  const from = Object.keys(MOVED).find((m) => path === m || path.startsWith(`${m}/`));
+  return from ? `#/${MOVED[from]}${path.slice(from.length)}` : hash;
 }
 
 export function pageFromHash(hash: string): Page {

@@ -1,6 +1,6 @@
 // *Set pattern…*: the path pattern kept for folders of a library folder, without crawling
 // them, or before a crawl. One folder shows what the pattern reads and which names it does
-// not fit. Opened from the filter pane's folder menu and Settings → Patterns.
+// not fit. Opened from the filter pane's folder menu and the Libraries page (FolderPatterns).
 import { Button, Checkbox, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";

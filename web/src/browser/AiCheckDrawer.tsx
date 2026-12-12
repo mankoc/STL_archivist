@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
 import { api, unwrap } from "../api/client";
+import { PathText } from "../PathText";
 import { percent } from "../jobs/jobs";
 import { type AiIssue, applyIssues, canApply, formOf } from "./aiFields";
 import { count } from "../plural";
@@ -140,7 +141,7 @@ export function AiCheckDrawer({ ids, opened, onClose, onEdit }: { ids: number[];
                     </Table.Td>
                     <Table.Td>
                       <Text size="sm">{r.title}</Text>
-                      <Text size="xs" c="dimmed" style={{ wordBreak: "break-all" }}>{r.archive_path}</Text>
+                      <PathText size="xs" c="dimmed" path={r.archive_path} />
                     </Table.Td>
                     <Table.Td><Text size="sm">{r.field}</Text></Table.Td>
                     <Table.Td>

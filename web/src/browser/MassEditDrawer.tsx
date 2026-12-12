@@ -10,6 +10,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { type PointerEvent as ReactPointerEvent, useEffect, useState } from "react";
 
 import { api, unwrap } from "../api/client";
+import { PathText } from "../PathText";
 import { StickyActions } from "../shell/StickyActions";
 import { CLEAR_PRESUPPORTS, emptyForm, FIND_FIELDS, MANUAL, type ManualField, type MassForm, toRequest } from "./massEdit";
 import { clampWidth, loadWidth, MASS_EDIT, saveWidth } from "./paneWidth";
@@ -244,7 +245,7 @@ export function MassEditDrawer({ ids, opened, onClose }: { ids: number[]; opened
                     <Table.Tbody>
                       {preview.map((p) => (
                         <Table.Tr key={p.archive_path} c={p.fields.length ? undefined : "dimmed"}>
-                          <Table.Td style={{ wordBreak: "break-all" }}>{p.archive_path}</Table.Td>
+                          <Table.Td><PathText size="xs" path={p.archive_path} /></Table.Td>
                           {columns.map((c) => (
                             <Table.Td key={c}>{p.fields.find(([k]) => k === c)?.[1] ?? ""}</Table.Td>
                           ))}

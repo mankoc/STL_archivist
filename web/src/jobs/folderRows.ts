@@ -1,4 +1,4 @@
-// Settings → Patterns: which folder rows to show (PatternsTab.tsx).
+// The Libraries page: which folder rows a folder's patterns show (FolderPatterns.tsx).
 
 /** At most this many folder rows at once: a library can hold thousands of folders. */
 export const MAX_ROWS = 200;

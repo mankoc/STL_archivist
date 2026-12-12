@@ -93,11 +93,11 @@ thousands of models, and the AI with its components installed.
 
 ## 3. Paths and the Libraries page (`feature/library-paths`)
 
-- [ ] Paths as library name + folder everywhere; the full path on hover and when copied.
-- [ ] The Path filter and the Folders tree start at the library's name.
-- [ ] Libraries page: labelled folder buttons (or a "⋯" menu with text), each folder's last crawl, archives and status;
+- [x] Paths as library name + folder everywhere; the full path on hover and when copied.
+- [x] The Path filter and the Folders tree start at the library's name.
+- [x] Libraries page: labelled folder buttons (or a "⋯" menu with text), each folder's last crawl, archives and status;
       the log only while a crawl runs.
-- [ ] *Settings → Patterns* merged into the Libraries page.
+- [x] *Settings → Patterns* merged into the Libraries page.
 
 ## 4. Navigation (`feature/navigation`)
 

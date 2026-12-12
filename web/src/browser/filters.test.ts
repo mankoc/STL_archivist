@@ -146,7 +146,7 @@ describe("folder tree", () => {
     const t = libraryFolderTree(folders, libs);
     expect(t.libraries.map((l) => l.name)).toEqual(["Minis", "Gambody"]);
     const [stl, more] = t.libraries[0].roots;
-    expect([stl.name, stl.path, more.name, more.path]).toEqual(["D:\\STL", "D:/STL", "/srv/more/", "/srv/more"]);
+    expect([stl.name, stl.path, more.name, more.path]).toEqual(["STL", "D:/STL", "more", "/srv/more"]);
     expect(stl.children.map((n) => n.path)).toEqual(["D:/STL/Studio"]);
     expect(stl.children[0].children[0].path).toBe("D:/STL/Studio/A");
     expect(more.children[0].path).toBe("/srv/more/x");
