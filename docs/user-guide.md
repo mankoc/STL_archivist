@@ -155,8 +155,12 @@ Drag the filter pane's right edge to resize it (a double-click resets it).
   Hiding a value keeps the models with no value there (hiding one warning still shows models
   without warnings). Creators and types match exactly as listed: *Merge similar…* on the Lookups
   page joins spellings like `Alice` and `ALICE`.
-- The **circle on a section's header** cycles *has a value* / *has no value* / off, for
-  example "models without tags".
+- An open section starts with **Any / Has a value / None**, for example "models without
+  tags". A section with an active filter has its title in the accent colour.
+- **Chips** above the table list the active filters and the search: blue for a value shown,
+  red ("not …") for one hidden, grey for *has a value / none* and the search. The × removes
+  that filter, a click on the text opens its section, and **Clear all** removes every filter
+  and the search.
 - The numbers beside values count the models each would match together with the other
   active filters. Long sections have their own search box.
 - **Clear** (top of the pane) removes every filter.
@@ -164,6 +168,10 @@ Drag the filter pane's right edge to resize it (a double-click resets it).
 ### Table and grid
 
 - Click a column header to sort (ascending, descending, off); drag a header's edge to resize.
+- The **Image** column (first, on by default; hide it in **Columns**) shows each model's first
+  picture, larger while you point at it. A **⚠** before a title says the model has warnings;
+  point at it to read them. When columns go past the right edge, a shadow there says so and
+  the scrollbar below scrolls to them.
 - **Columns** chooses which columns are shown (saved with your account). The standard
   columns are on until you hide them; *More columns* lists further fields, off until you turn
   them on: Warning, Sequence, Images, Compression, To print, Missing, Added, Updated, URL,
@@ -180,11 +188,16 @@ Drag the filter pane's right edge to resize it (a double-click resets it).
   shows below each title (creator, file name, path, file size, date, added). Double-click an image to
   see the model's images at full size.
 - Click a row to select it; **Ctrl**-click adds or removes rows; **Shift**-click selects a range.
-  The count of selected models shows above the table.
+  The count of selected models shows above the table. The keys do the same (↑/↓, Shift+↑/↓,
+  Space, Esc), and act on the selection: see [Keyboard and mouse](#keyboard-and-mouse), or press
+  **?** (or the keyboard button above the table).
 
 ### Details pane
 
-The selected model's title, one row of actions, and three tabs: **Images** (the pane opens on
+With nothing selected the pane folds to a thin strip. With several models selected it sums them
+up: how many, their pictures, how many have warnings, their creators and size, with **Mass edit**
+and **Actions** (*Show the last clicked model* shows that one's details instead). With one model:
+the model's title, one row of actions, and three tabs: **Images** (the pane opens on
 it), **Details** and **Files**; the tab chosen last stays chosen. Drag the pane's left edge to
 make it wider or narrower (double-click the edge to reset); the width is remembered in this
 browser.
@@ -532,5 +545,8 @@ until a rescan. **Set pattern…** shows how many archives would not fit before 
 | Table | Click selects; Ctrl-click adds/removes; Shift-click selects a range; double-click a cell edits it |
 | Cell editor | Enter saves; Esc cancels |
 | Image viewer | ← / → previous and next image; Esc closes |
-| Filter pane | Click a value: include → exclude → off; click a header's circle: has value → no value → off |
+| Filter pane | Click a value: include → exclude → off; in an open section, *Any / Has a value / None* |
+| Library page | ↑ / ↓ next and previous model (Shift extends the selection); Space selects or unselects; Ctrl+A all; Esc clears the selection; / or Ctrl+K search; ? lists the keys |
+| Library page, selected models | Enter edit; Ctrl+M mass edit; V view model; F2 rename to match pattern; Ctrl+Shift+O sort files; R rescan; Ctrl+I AI tagger; Ctrl+Shift+I AI metadata check; Del remove from library; Shift+Del delete files |
+| Any page | Alt+1 Library; Alt+2 Libraries; Alt+3 Jobs; Alt+5 Settings |
 | Desktop app | Ctrl+L back to the start page (switch server); Ctrl+R reload; F1 help; Ctrl+Q quit |

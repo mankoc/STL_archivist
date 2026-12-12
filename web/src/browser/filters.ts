@@ -1,6 +1,6 @@
 // The browser's filter model, as the desktop's filter pane: each value cycles
-// off → include (+) → exclude (−) → off; a section header cycles off → "has a
-// value" → "has no value" → off. The state is the server's FilterSpecDto.
+// off → include (+) → exclude (−) → off; a section is "any", "has a value"
+// or "has no value" (`setGroup` in chips.ts). The state is the server's FilterSpecDto.
 import type { Schemas } from "../api/client";
 
 export type FilterSpec = Schemas["FilterSpecDto"];

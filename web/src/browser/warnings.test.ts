@@ -1,4 +1,4 @@
-import { rowTone, warningsByFile } from "./warnings";
+import { rowTone, warningLines, warningsByFile } from "./warnings";
 
 describe("rowTone", () => {
   it("colours rows by their warnings", () => {
@@ -19,5 +19,12 @@ describe("warningsByFile", () => {
     expect(map.get("a/inner.zip")).toEqual(["Nested archives", "Models with presupported stl"]);
     expect(map.get("b.stl")).toEqual(["Models with presupported stl"]);
     expect(map.size).toBe(2);
+  });
+});
+
+describe("warningLines", () => {
+  it("lists the warnings without blank lines", () => {
+    expect(warningLines(" A \n\nB")).toEqual(["A", "B"]);
+    expect(warningLines(null)).toEqual([]);
   });
 });

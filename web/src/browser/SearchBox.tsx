@@ -4,29 +4,34 @@
 import { ActionIcon, Anchor, Checkbox, Popover, SimpleGrid, Stack, Switch, Text, TextInput, Tooltip } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { IconAdjustmentsHorizontal, IconSearch } from "@tabler/icons-react";
-import { useEffect, useState } from "react";
+import { type Ref, useEffect, useState } from "react";
 
 import { customised, DEFAULT_OPTIONS, placeholder, SEARCH_FIELDS, type SearchOptions } from "./search";
 
 /** How long typing pauses before the search runs. */
 export const SEARCH_DELAY = 250;
 
-export function SearchBox({ options, onOptions, onSearch }: {
+export function SearchBox({ options, onOptions, onSearch, inputRef }: {
   options: SearchOptions;
   onOptions: (o: SearchOptions) => void;
   /** The text, once typing pauses. */
   onSearch: (text: string) => void;
+  /** The input, to focus it (`/`, Ctrl+K, the search chip). */
+  inputRef?: Ref<HTMLInputElement>;
 }) {
   const [text, setText] = useState("");
   const [settled] = useDebouncedValue(text, SEARCH_DELAY);
   useEffect(() => onSearch(settled), [settled, onSearch]);
   return (
     <TextInput
+      ref={inputRef}
       size="xs"
       placeholder={placeholder(options)}
       leftSection={<IconSearch size={14} />}
       value={text}
       onChange={(e) => setText(e.currentTarget.value)}
+      // Esc leaves the box, so that the page's keys work again.
+      onKeyDown={(e) => e.key === "Escape" && e.currentTarget.blur()}
       w={320}
       rightSectionPointerEvents="all"
       rightSection={

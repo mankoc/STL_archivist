@@ -8,8 +8,13 @@ describe("columns", () => {
     expect(idsFrom(["path", 3, "title"])).toEqual(["path"]);
     expect(idsFrom("path")).toEqual([]);
     expect(choiceFrom({ table_hidden_columns: ["path"], table_shown_columns: ["url"] })).toEqual({ hidden: ["path"], shown: ["url"], order: [] });
-    expect(choiceFrom({ table_column_order: ["path", 2, "title"] }).order).toEqual(["path", "title"]);
+    expect(choiceFrom({ table_column_order: ["thumb", "path", 2, "title"] }).order).toEqual(["thumb", "path", "title"]);
     expect(choiceFrom(undefined)).toEqual(none);
+  });
+
+  it("puts the Image column first in an order saved before it", () => {
+    expect(choiceFrom({ table_column_order: ["path", "title"] }).order).toEqual(["thumb", "path", "title"]);
+    expect(choiceFrom({ table_column_order: ["path", "thumb"] }).order).toEqual(["path", "thumb"]);
   });
 
   it("shows standard columns until hidden and optional ones once turned on", () => {

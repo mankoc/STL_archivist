@@ -61,7 +61,8 @@ async function uploadImages(id: number, files: File[], view = false): Promise<Sc
   return postForm(`/api/models/${id}/images${view ? "?view=true" : ""}`, form);
 }
 
-export function DetailPane({ id, onEdit }: { id: number | null; onEdit: (id: number) => void }) {
+/** `viewRequest`: raised to open the model viewer (the V key). */
+export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null; onEdit: (id: number) => void; viewRequest?: number }) {
   const user = useUser();
   const editor = hasRole(user, "editor");
   // The image open in the full-size viewer (an index into the shown images).
@@ -81,6 +82,9 @@ export function DetailPane({ id, onEdit }: { id: number | null; onEdit: (id: num
     setModelView(null);
     setImageMenu(null);
   }, [id]);
+  useEffect(() => {
+    if (viewRequest > 0) setModelView({ file: null });
+  }, [viewRequest]);
   const meshpeek = useQuery({ queryKey: ["meshpeek"], queryFn: meshpeekState, enabled: inDesktopShell() });
   const packer = useQuery({ queryKey: ["packer"], queryFn: packerState, enabled: inDesktopShell() });
   const queryClient = useQueryClient();

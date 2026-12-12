@@ -2,7 +2,7 @@
 // models) and the right-click menu of a row or image: editing, metadata,
 // archive files and removal for editors; for one model also its archive
 // (download, open, copy path), which viewers get too.
-import { Menu } from "@mantine/core";
+import { Menu, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import {
   IconAlertTriangleOff,
@@ -26,6 +26,14 @@ import { api, unwrap } from "../api/client";
 import { inDesktopShell, meshpeekState, openFolder, openInMeshPeek, openInPacker, packerState } from "../desktop";
 import type { JobRequest } from "../jobs/jobs";
 import { SETTINGS_QUERY } from "../settings/librarySettings";
+import { keyOf, type ShortcutId } from "./shortcuts";
+
+/** A menu item's key (`shortcuts.ts`), at its right. */
+const key = (id: ShortcutId) => (
+  <Text size="xs" c="dimmed">
+    {keyOf(id)}
+  </Text>
+);
 
 export interface ModelActionHandlers {
   edit: (id: number) => void;
@@ -57,7 +65,7 @@ export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; wh
   return (
     <>
       {menu && editor && (
-        <Menu.Item leftSection={<IconEdit size={14} />} onClick={() => (one != null ? on.edit(one) : on.massEdit())}>
+        <Menu.Item leftSection={<IconEdit size={14} />} rightSection={key(one != null ? "edit" : "massEdit")} onClick={() => (one != null ? on.edit(one) : on.massEdit())}>
           {one != null ? "Edit…" : `Mass edit ${ids.length} models…`}
         </Menu.Item>
       )}
@@ -65,11 +73,11 @@ export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; wh
       {editor && (
         <>
           <Menu.Label>Metadata</Menu.Label>
-          <Menu.Item leftSection={<IconSparkles size={14} />} onClick={on.aiTagger}>AI tagger…</Menu.Item>
-          <Menu.Item leftSection={<IconSparkles size={14} />} onClick={() => on.aiCheck(ids)}>AI metadata check…</Menu.Item>
+          <Menu.Item leftSection={<IconSparkles size={14} />} rightSection={key("aiTagger")} onClick={on.aiTagger}>AI tagger…</Menu.Item>
+          <Menu.Item leftSection={<IconSparkles size={14} />} rightSection={key("aiCheck")} onClick={() => on.aiCheck(ids)}>AI metadata check…</Menu.Item>
           <Menu.Item leftSection={<IconAlertTriangleOff size={14} />} onClick={() => on.clearWarnings(ids)}>Clear warnings</Menu.Item>
           <Menu.Label>Archive files</Menu.Label>
-          <Menu.Item leftSection={<IconRefresh size={14} />} onClick={() => on.queueJob({ kind: "rescan", ids }, "Rescan")}>
+          <Menu.Item leftSection={<IconRefresh size={14} />} rightSection={key("rescan")} onClick={() => on.queueJob({ kind: "rescan", ids }, "Rescan")}>
             {ids.length > 1 ? `Rescan ${ids.length} archives` : "Rescan"}
           </Menu.Item>
           <Menu.Item leftSection={<IconPhoto size={14} />} onClick={() => on.queueJob({ kind: "generate_thumbnails", ids }, "Thumbnail generation")}>
@@ -77,13 +85,13 @@ export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; wh
           </Menu.Item>
           {moves && (
             <>
-              <Menu.Item leftSection={<IconFolders size={14} />} onClick={on.sortFiles}>Sort files…</Menu.Item>
-              <Menu.Item leftSection={<IconCursorText size={14} />} onClick={on.renameFiles}>Rename to match pattern…</Menu.Item>
+              <Menu.Item leftSection={<IconFolders size={14} />} rightSection={key("sort")} onClick={on.sortFiles}>Sort files…</Menu.Item>
+              <Menu.Item leftSection={<IconCursorText size={14} />} rightSection={key("rename")} onClick={on.renameFiles}>Rename to match pattern…</Menu.Item>
             </>
           )}
-          {deletes && <Menu.Item color="red" leftSection={<IconFileX size={14} />} onClick={on.deleteFiles}>Delete files…</Menu.Item>}
+          {deletes && <Menu.Item color="red" leftSection={<IconFileX size={14} />} rightSection={key("deleteFiles")} onClick={on.deleteFiles}>Delete files…</Menu.Item>}
           <Menu.Divider />
-          <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={on.remove} data-testid="remove-models">
+          <Menu.Item color="red" leftSection={<IconTrash size={14} />} rightSection={key("remove")} onClick={on.remove} data-testid="remove-models">
             Remove from library…
           </Menu.Item>
         </>

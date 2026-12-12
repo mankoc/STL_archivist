@@ -1,27 +1,25 @@
 // The filter pane: one collapsible section per facet, as in the desktop app.
-// A value cycles include (+) → exclude (−) → off; the circle on a section
-// header cycles "has a value" → "has no value" → off. A row with children
+// A value cycles include (+) → exclude (−) → off; an open section chooses
+// "any", "has a value" or "has none" above its values. A section with an
+// active filter has its title in the accent colour. A row with children
 // (a folder, a year, a collection) opens on a click and filters on a
 // double-click or a click on its mark. Long lists are grouped by first letter.
 // Counts are scoped by the other sections while a filter is active.
-import { ActionIcon, Box, Group, Text, TextInput, Tooltip, UnstyledButton } from "@mantine/core";
+import { ActionIcon, Box, Group, SegmentedControl, Text, TextInput, UnstyledButton } from "@mantine/core";
 import {
   IconChevronDown,
   IconChevronRight,
-  IconCircle,
-  IconCircleCheck,
-  IconCircleMinus,
   IconFilter,
   IconMinus,
   IconPlus,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
-import { type MouseEvent, type ReactNode, useMemo, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, unwrap } from "../api/client";
+import { setGroup } from "./chips";
 import {
   countOf,
-  cycleGroup,
   cycleValue,
   type FilterSpec,
   type FilterTree,
@@ -47,6 +45,12 @@ interface Props {
   onChange: (spec: FilterSpec) => void;
   /** A folder of the Path section was right-clicked (none: the browser's own menu). */
   onFolderMenu?: (folder: string, e: MouseEvent) => void;
+}
+
+/** Open a section and bring it into view (a filter chip was clicked); `n` changes each time. */
+export interface OpenRequest {
+  section: string;
+  n: number;
 }
 
 /** Sections with more values than this get their own search box, and their list letter groups. */
@@ -125,15 +129,13 @@ function ValueRow(props: {
   );
 }
 
-function GroupIcon({ mark }: { mark: ReturnType<typeof groupMarkOf> }) {
-  if (mark === "has") return <IconCircleCheck size={16} color="var(--mantine-color-green-6)" />;
-  if (mark === "no") return <IconCircleMinus size={16} color="var(--mantine-color-red-6)" />;
-  return <IconCircle size={16} />;
-}
-
 function Section(props: {
   title: string;
   group?: string;
+  /** The section's name for chips and requests (its group, else this). */
+  name?: string;
+  active: Set<string>;
+  openRequest?: OpenRequest | null;
   spec: FilterSpec;
   tree: FilterTree;
   onChange: (s: FilterSpec) => void;
@@ -143,30 +145,25 @@ function Section(props: {
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+  const name = props.group ?? props.name ?? props.title;
+  const request = props.openRequest;
+  useEffect(() => {
+    if (request?.section !== name) return;
+    setOpen(true);
+    ref.current?.scrollIntoView({ block: "nearest" });
+  }, [request, name]);
   const mark = props.group ? groupMarkOf(props.spec, props.group) : undefined;
   const count = props.group ? groupCount(props.tree, props.group) : props.count;
+  const active = props.active.has(name);
   return (
-    <Box className={classes.section}>
+    <Box className={classes.section} ref={ref} data-section={name}>
       <Group gap={4} wrap="nowrap" className={classes.sectionHeader}>
-        <ActionIcon variant="subtle" size="sm" onClick={() => setOpen(!open)} aria-label={open ? "Collapse" : "Expand"}>
+        <ActionIcon variant="subtle" size="sm" onClick={() => setOpen(!open)} aria-label={open ? `Collapse ${props.title}` : `Expand ${props.title}`}>
           {open ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
         </ActionIcon>
-        {props.group ? (
-          <Tooltip label="Has a value / has no value" openDelay={600}>
-            <ActionIcon
-              variant="subtle"
-              size="sm"
-              onClick={() => props.onChange(cycleGroup(props.spec, props.group!))}
-              aria-label={`${props.title}: has a value or not`}
-            >
-              <GroupIcon mark={mark} />
-            </ActionIcon>
-          </Tooltip>
-        ) : (
-          <Box w={22} />
-        )}
         <UnstyledButton onClick={() => setOpen(!open)} flex={1}>
-          <Text size="sm" fw={500}>
+          <Text size="sm" fw={active ? 700 : 500} c={active ? "var(--mantine-primary-color-light-color)" : undefined}>
             {props.title}
             {count !== undefined && (
               <Text span size="xs" c="dimmed">
@@ -179,6 +176,23 @@ function Section(props: {
       </Group>
       {open && (
         <Box pb={4}>
+          {props.group && (
+            <SegmentedControl
+              size="xs"
+              fullWidth
+              mx={8}
+              mb={6}
+              value={mark ?? "any"}
+              onChange={(v) => props.onChange(setGroup(props.spec, props.group!, v === "any" ? undefined : (v as "has" | "no")))}
+              data={[
+                { value: "any", label: "Any" },
+                { value: "has", label: "Has a value" },
+                { value: "no", label: "None" },
+              ]}
+              aria-label={`${props.title}: any, has a value, or none`}
+              data-testid="section-has-value"
+            />
+          )}
           {props.searchable && (
             <TextInput
               size="xs"
@@ -233,7 +247,7 @@ function Letters<T>(props: {
   );
 }
 
-export function FilterPane({ tree, spec, onChange, onFolderMenu }: Props) {
+export function FilterPane({ tree, spec, onChange, onFolderMenu, active, openRequest }: Props & { active: Set<string>; openRequest?: OpenRequest | null }) {
   const value = (facet: string, v: FilterValue, label: string, kind: string, countKey: string, depth = 0) => (
     <ValueRow
       key={`${facet}:${JSON.stringify(v)}`}
@@ -268,7 +282,7 @@ export function FilterPane({ tree, spec, onChange, onFolderMenu }: Props) {
       render={(n, depth) => value(facet, n.id, n.name, facet, String(n.id), depth)}
     />
   );
-  const common = { spec, tree, onChange };
+  const common = { spec, tree, onChange, active, openRequest };
 
   return (
     <div className={classes.pane}>
@@ -310,7 +324,7 @@ export function FilterPane({ tree, spec, onChange, onFolderMenu }: Props) {
       <Section title="Warnings" group="warning" {...common}>
         {(s) => texts("warning", Object.keys(tree.counts.warning ?? {}).sort(), s)}
       </Section>
-      <Section title="File Type" {...common}>
+      <Section title="File Type" name="filetype" {...common}>
         {(s) => texts("filetype", tree.filetypes, s)}
       </Section>
       <Section title="Path" group="path" {...common}>

@@ -1,8 +1,8 @@
 // The browser: filter pane, table and detail pane (the desktop's main window).
-import { Box, Button, Center, CloseButton, Group, Loader, Menu, SegmentedControl, Text, Tooltip, VisuallyHidden } from "@mantine/core";
+import { ActionIcon, Box, Button, Center, CloseButton, Group, Loader, Menu, SegmentedControl, Text, Tooltip, VisuallyHidden } from "@mantine/core";
 import { useHotkeys } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
-import { IconChevronDown, IconEdit, IconFilterOff, IconPhoto, IconTable } from "@tabler/icons-react";
+import { IconChevronDown, IconEdit, IconFilterOff, IconKeyboard, IconLayoutSidebarRight, IconPhoto, IconTable } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
@@ -11,7 +11,12 @@ import { hasRole, useUser } from "../auth/user";
 import type { JobRequest } from "../jobs/jobs";
 import { DetailPane } from "./DetailPane";
 import { EditorDrawer } from "./EditorDrawer";
-import { FilterPane } from "./FilterPane";
+import { FilterPane, type OpenRequest } from "./FilterPane";
+import { FilterChips } from "./FilterChips";
+import { activeSections, chipsOf } from "./chips";
+import { SelectionSummary } from "./SelectionSummary";
+import { ShortcutsModal } from "./ShortcutsModal";
+import { SHORTCUTS, type ShortcutId, step } from "./shortcuts";
 import { GridView } from "./GridView";
 import { usePaneWidths } from "./usePaneWidths";
 import { ColumnsMenu } from "./ColumnsMenu";
@@ -40,6 +45,9 @@ import { count } from "../plural";
 /** The order while the ids load (one array, so that effects and memos keep still). */
 const NO_IDS: number[] = [];
 
+/** The folded details pane's width. */
+const RAIL_WIDTH = 32;
+
 const SHOW = ["library", "author", "tags", "source", "date", "sculptor", "collection", "subcollection", "category", "release", "scale", "presupports", "path"];
 
 /** `active`: shown. The page stays mounted while another one shows (Shell). */
@@ -49,6 +57,14 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   const [search, setSearch] = useState("");
   // Bumped to empty the search box (it keeps its own text).
   const [searchBox, setSearchBox] = useState(0);
+  const searchRef = useRef<HTMLInputElement>(null);
+  // A filter chip asks the filter pane to open its section.
+  const [openRequest, setOpenRequest] = useState<OpenRequest | null>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // Raised by the V key: the details pane opens the model viewer.
+  const [viewRequest, setViewRequest] = useState(0);
+  // With several models selected, the details of the last clicked one instead of the summary.
+  const [showCurrent, setShowCurrent] = useState(false);
   const [searchOptions, setSearchOptionsState] = useState<SearchOptions>(loadOptions);
   const setSearchOptions = (o: SearchOptions) => {
     setSearchOptionsState(o);
@@ -70,7 +86,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   const prefs = useQuery({ queryKey: ["me-settings"], queryFn: async () => unwrap(await api.GET("/api/me/settings")) as Record<string, unknown> });
   const choice = choiceFrom(prefs.data);
   // Read ahead for the action menus, whose items depend on it: none may appear under the pointer.
-  useQuery(SETTINGS_QUERY);
+  const settings = useQuery(SETTINGS_QUERY);
   // The column order, by dragging a header.
   const moveCol = async (from: string, to: string) => {
     const order = moveColumn(COLUMNS, choice.order, from, to);
@@ -102,6 +118,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     setRenaming(false);
     setMenu(null);
     setFolderMenu(null);
+    setShortcutsOpen(false);
   }, [active]);
   const queueJob = async (body: JobRequest, what: string) => {
     try {
@@ -127,7 +144,54 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   const selected = useMemo(() => order.filter((i) => selection.ids.has(i)), [order, selection.ids]);
   const covered = coverage(selection, order);
   const selectEvery = (all: boolean) => setSelection((s) => (all ? selectAll(s, order) : NONE));
-  useHotkeys(active ? [["mod+A", () => selectEvery(true)]] : []);
+  useEffect(() => setShowCurrent(false), [selection.ids.size]);
+  // Nothing selected: the details pane folds to a strip.
+  const folded = selection.ids.size === 0 && selection.current == null;
+  // The keys (`shortcuts.ts`): only while the page shows and nothing floats over it.
+  const moves = settings.data?.file_sorting_enabled === true;
+  const deletes = settings.data?.allow_file_delete === true;
+  const some = selected.length > 0;
+  const move = (by: 1 | -1, shift: boolean) => {
+    const next = step(order, selection.current, by);
+    if (next != null) setSelection((s) => click(s, order, next, { ctrl: false, shift }));
+  };
+  const keys: Record<ShortcutId, () => void> = {
+    up: () => move(-1, false),
+    down: () => move(1, false),
+    extendUp: () => move(-1, true),
+    extendDown: () => move(1, true),
+    toggle: () => {
+      const id = selection.current ?? step(order, null, 1);
+      if (id != null) setSelection((s) => click(s, order, id, { ctrl: true, shift: false }));
+    },
+    selectAll: () => selectEvery(true),
+    clear: () => setSelection(NONE),
+    search: () => searchRef.current?.focus(),
+    searchAlt: () => searchRef.current?.focus(),
+    edit: () => editor && selection.current != null && setEditing(selection.current),
+    massEdit: () => editor && some && setMassEdit(true),
+    view: () => {
+      if (selection.current == null) return;
+      setShowCurrent(true);
+      setViewRequest((n) => n + 1);
+    },
+    rename: () => editor && moves && some && setRenaming(true),
+    sort: () => editor && moves && some && setSorting(true),
+    rescan: () => editor && some && void queueJob({ kind: "rescan", ids: selected }, "Rescan"),
+    aiTagger: () => editor && some && setAiTagger(true),
+    aiCheck: () => editor && some && setAiCheck(selected),
+    remove: () => editor && some && setConfirmRemove(true),
+    deleteFiles: () => editor && deletes && some && setConfirmDelete(true),
+    help: () => setShortcutsOpen(true),
+  };
+  const overlay = editing != null || massEdit || aiTagger || aiCheck != null || confirmRemove || confirmDelete || sorting || renaming
+    || menu != null || folderMenu != null || shortcutsOpen;
+  // A key that closed a dialog or menu (Esc) still reaches the page after it closed: not for the page.
+  const fromPage = (fn: () => void) => (e: KeyboardEvent) => {
+    if (e.target instanceof Element && e.target.closest("[role=dialog], [role=menu], [role=listbox]")) return;
+    fn();
+  };
+  useHotkeys(active && !overlay ? SHORTCUTS.map((s) => [s.hotkey, fromPage(keys[s.id])]) : []);
   // The right-click menu of a row or image: editors act on the selection it
   // makes, viewers on the clicked model (its archive).
   const openMenu = (id: number, e: React.MouseEvent) => {
@@ -178,7 +242,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   });
 
   return (
-    <div className={classes.layout} ref={layoutRef} style={{ "--detail-width": `${detailWidth}px`, "--filter-width": `${filterWidth}px` } as CSSProperties}>
+    <div className={classes.layout} ref={layoutRef} style={{ "--detail-width": `${folded ? RAIL_WIDTH : detailWidth}px`, "--filter-width": `${filterWidth}px` } as CSSProperties}>
       <Box className={classes.filters}>
         <div
           className={`${classes.splitter} ${classes.splitterRight}`}
@@ -207,6 +271,8 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
             tree={tree.data}
             spec={filter}
             onChange={setFilter}
+            active={activeSections(filter)}
+            openRequest={openRequest}
             onFolderMenu={editor ? (folder, e) => setFolderMenu({ x: e.clientX, y: e.clientY, folder }) : undefined}
           />
         ) : (
@@ -215,7 +281,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
       </Box>
       <Box className={classes.table}>
         <Group px="xs" py={6} className={classes.toolbar}>
-          <SearchBox key={searchBox} options={searchOptions} onOptions={setSearchOptions} onSearch={setSearch} />
+          <SearchBox key={searchBox} inputRef={searchRef} options={searchOptions} onOptions={setSearchOptions} onSearch={setSearch} />
           <Group gap={4} wrap="nowrap">
             <Text size="xs" c="dimmed">
               {ids.data ? count(ids.data.length, "model") : ""}
@@ -253,8 +319,22 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
               ]}
               data-testid="view-toggle"
             />
+            <Tooltip label="Keyboard shortcuts (?)">
+              <ActionIcon size="sm" variant="subtle" color="gray" onClick={() => setShortcutsOpen(true)} aria-label="Keyboard shortcuts" data-testid="shortcuts-button">
+                <IconKeyboard size={16} />
+              </ActionIcon>
+            </Tooltip>
           </Group>
         </Group>
+        <FilterChips
+          chips={chipsOf(filter, tree.data, search)}
+          onRemove={(c) => (c.key === "search" ? setSearchBox((k) => k + 1) : setFilter(c.remove(filter)))}
+          onOpen={(c) => (c.section ? setOpenRequest({ section: c.section, n: Date.now() }) : searchRef.current?.focus())}
+          onClearAll={() => {
+            setFilter(EMPTY);
+            setSearchBox((k) => k + 1);
+          }}
+        />
         <Box className={classes.tableBody}>
           {ids.data?.length === 0 ? (
             <EmptyState
@@ -287,6 +367,14 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
         </Box>
       </Box>
       <Box className={classes.detail}>
+        {folded ? (
+          <Tooltip label="Select a model to see its details" position="left">
+            <Center className={classes.rail} data-testid="detail-rail">
+              <IconLayoutSidebarRight size={16} />
+            </Center>
+          </Tooltip>
+        ) : (
+        <>
         <div
           className={classes.splitter}
           data-dragging={dragging === "detail" || undefined}
@@ -295,8 +383,15 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
           title="Drag to resize; double-click to reset"
           data-testid="detail-splitter"
         />
-        <DetailPane id={selection.current} onEdit={setEditing} />
+        {selection.ids.size > 1 && !showCurrent ? (
+          <SelectionSummary ids={selected} editor={editor} actions={actions} onShowCurrent={selection.current != null ? () => setShowCurrent(true) : undefined} />
+        ) : (
+          <DetailPane id={selection.current} onEdit={setEditing} viewRequest={viewRequest} />
+        )}
+        </>
+        )}
       </Box>
+      <ShortcutsModal opened={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <AiCheckDrawer ids={aiCheck ?? []} opened={aiCheck != null} onClose={() => setAiCheck(null)} onEdit={setEditing} />
       <EditorDrawer id={editing} onClose={() => setEditing(null)} />
       <MassEditDrawer ids={selected} opened={massEdit} onClose={() => setMassEdit(false)} />

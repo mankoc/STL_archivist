@@ -1,0 +1,43 @@
+.row {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  flex: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding-left: 10px;
+  border-radius: 999px;
+  max-width: 320px;
+  background: var(--mantine-color-blue-light);
+  color: var(--mantine-color-blue-light-color);
+}
+
+.chip[data-tone="exclude"] {
+  background: var(--mantine-color-red-light);
+  color: var(--mantine-color-red-light-color);
+}
+
+.chip[data-tone="group"],
+.chip[data-tone="search"] {
+  background: var(--mantine-color-default-hover);
+  color: var(--mantine-color-text);
+}
+
+.text {
+  color: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.field {
+  opacity: 0.75;
+}
+
+.close {
+  color: inherit;
+  flex: none;
+}

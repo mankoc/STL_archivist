@@ -1,9 +1,9 @@
 // The browser table: every matching id in display order (one request), rows
 // fetched in blocks as they scroll into view, virtualised rendering. Sorting
 // runs on the server (`/api/models/ids`), ties ordered by id.
-import { Anchor, Box, Center, Checkbox, Group, Loader, Text, Tooltip, UnstyledButton } from "@mantine/core";
+import { Anchor, Box, Center, Checkbox, Group, HoverCard, Image, Loader, Text, Tooltip, UnstyledButton } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconChevronDown, IconChevronUp, IconGripVertical } from "@tabler/icons-react";
+import { IconAlertTriangle, IconChevronDown, IconChevronUp, IconGripVertical, IconPhotoOff } from "@tabler/icons-react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type ColumnDef,
@@ -13,13 +13,13 @@ import {
   useReactTable,
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, type Schemas, unwrap } from "../api/client";
 import { baseName, formatDate, formatSize } from "../format";
 import type { FilterSpec } from "./filters";
 import { type ColumnChoice, visible } from "./columns";
-import { rowTone } from "./warnings";
+import { rowTone, warningLines } from "./warnings";
 import { shownPath, webHref } from "./cells";
 import { CELL_CHOICES } from "./suggest";
 import { SuggestInput } from "./SuggestInput";
@@ -41,10 +41,12 @@ export interface Query {
   sort: Sort | null;
 }
 
-/** How cells show their values (the user's choices). */
+/** How cells show their values (the user's choices), and what they show besides rows. */
 interface CellOptions {
   /** The Path column shows paths below their library folder. */
   relativePaths: boolean;
+  /** Each model's first thumbnail (loaded only while the Image column shows). */
+  thumbs: Map<number, string | null>;
 }
 
 interface Column {
@@ -66,8 +68,12 @@ const stamp = (s: string | null | undefined) => (s ? s.slice(0, 16) : null);
 
 const text = (key: keyof Row) => (r: Row) => String(r[key] ?? "");
 
+/** The Image column's id: its rows are taller. */
+export const THUMB_COLUMN = "thumb";
+
 export const COLUMNS: Column[] = [
-  { id: "title", header: "Title", size: 280, sortKey: "title", render: (r) => r.title ?? baseName(r.archive_path), field: "title", text: text("title") },
+  { id: THUMB_COLUMN, header: "Image", size: 84, render: (r, o) => <ThumbCell url={o.thumbs.get(r.id)} title={r.title ?? baseName(r.archive_path)} /> },
+  { id: "title", header: "Title", size: 280, sortKey: "title", render: (r) => <TitleCell row={r} />, field: "title", text: text("title") },
   { id: "creator", header: "Creator", size: 140, sortKey: "creator", render: (r) => r.creator, field: "creator", text: text("creator") },
   { id: "source", header: "Type", size: 110, sortKey: "source", render: (r) => r.source, field: "source", text: text("source") },
   { id: "date", header: "Date", size: 80, sortKey: "release_date", render: (r) => formatDate(r.release_year, r.release_month), field: "date", text: (r) => formatDate(r.release_year, r.release_month) },
@@ -101,6 +107,47 @@ export const COLUMNS: Column[] = [
 ];
 
 const ROW_HEIGHT = 30;
+/** The ids while they load (one array, so that effects keep still). */
+const NO_IDS: number[] = [];
+/** Rows with the Image column: room for a thumbnail. */
+const THUMB_ROW_HEIGHT = 48;
+
+/** A model's first thumbnail, larger while pointed at. */
+function ThumbCell({ url, title }: { url: string | null | undefined; title: string }) {
+  if (url === undefined) return null;
+  if (url === null) return <IconPhotoOff size={16} className={classes.noThumb} aria-label="No image" />;
+  return (
+    <HoverCard openDelay={250} closeDelay={0} position="right" shadow="md" withinPortal>
+      <HoverCard.Target>
+        <img src={url} alt="" className={classes.thumb} loading="lazy" draggable={false} />
+      </HoverCard.Target>
+      <HoverCard.Dropdown p={6}>
+        <Image src={url} w={260} radius="sm" alt={title} />
+      </HoverCard.Dropdown>
+    </HoverCard>
+  );
+}
+
+/** The title, after a ⚠ naming the model's warnings (red for an unreadable archive). */
+function TitleCell({ row }: { row: Row }) {
+  const title = row.title ?? baseName(row.archive_path);
+  const lines = warningLines(row.warning);
+  if (lines.length === 0) return title;
+  return (
+    <span className={classes.titleCell}>
+      <Tooltip label={<span style={{ whiteSpace: "pre-line" }}>{lines.join("\n")}</span>} openDelay={200} multiline maw={360}>
+        <IconAlertTriangle
+          size={15}
+          className={classes.warnIcon}
+          data-tone={rowTone(row.warning)}
+          aria-label={`Warnings: ${lines.join("; ")}`}
+          data-testid="row-warning"
+        />
+      </Tooltip>
+      <span className={classes.titleText}>{title}</span>
+    </span>
+  );
+}
 
 /** A web address opens in a new tab; anything else is shown as text. */
 function UrlCell({ url }: { url: string | null | undefined }) {
@@ -146,6 +193,24 @@ interface Props {
   relativePaths?: boolean;
   /** At the header's right end, kept in view (the Columns menu). */
   corner?: ReactNode;
+}
+
+/** Thumbnails of the shown blocks' models (`/api/views/grid`), while the Image column shows. */
+function useThumbs(all: number[], blocks: number[], enabled: boolean): Map<number, string | null> {
+  const queries = useQueries({
+    queries: blocks.map((b) => {
+      const blockIdList = blockIds(all, b);
+      return {
+        queryKey: ["grid", "thumbs", blockIdList],
+        queryFn: async () => unwrap(await api.POST("/api/views/grid", { body: { ids: blockIdList } })),
+        staleTime: 30_000,
+        enabled,
+      };
+    }),
+  });
+  const out = new Map<number, string | null>();
+  for (const q of queries) for (const c of q.data ?? []) out.set(c.id, c.thumbnail ?? null);
+  return out;
 }
 
 const CHECK_WIDTH = 34;
@@ -201,11 +266,19 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<{ id: number; column: number } | null>(null);
   const ids = useModelIds(query);
-  const all = ids.data ?? [];
+  const all = ids.data ?? NO_IDS;
   const scrollRef = useRef<HTMLDivElement>(null);
   const [sizing, setSizing] = useState<ColumnSizingState>({});
 
   const shown = useMemo(() => visible(COLUMNS, choice ?? { hidden: [], shown: [], order: [] }), [choice]);
+  const withThumbs = shown.some((c) => c.id === THUMB_COLUMN);
+  const rowHeight = withThumbs ? THUMB_ROW_HEIGHT : ROW_HEIGHT;
+  // Columns past the right edge: a shadow there says so.
+  const [moreRight, setMoreRight] = useState(false);
+  const checkRight = () => {
+    const el = scrollRef.current;
+    if (el) setMoreRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+  };
   const cellChoices = useCellChoices(editing ? shown[editing.column]?.field : undefined, editing != null);
   // Moving a column (dragged by its grip): the one dragged, and the one it would take the place of.
   const dragged = useRef<string | null>(null);
@@ -227,9 +300,17 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
   const virtualizer = useVirtualizer({
     count: all.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: () => rowHeight,
     overscan: 20,
   });
+  // Taller rows with the Image column: lay them out again.
+  useEffect(() => virtualizer.measure(), [rowHeight, virtualizer]);
+  // The current row stays in view as the keys move it.
+  const current = selection.current;
+  useEffect(() => {
+    const at = current == null ? -1 : all.indexOf(current);
+    if (at >= 0) virtualizer.scrollToIndex(at, { align: "auto" });
+  }, [current, all, virtualizer]);
   const items = virtualizer.getVirtualItems();
   const blocks = blocksFor(items[0]?.index ?? 0, items[items.length - 1]?.index ?? -1, all.length);
   const rowQueries = useQueries({
@@ -244,6 +325,9 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
   });
   const rows = new Map<number, Row>();
   for (const q of rowQueries) for (const r of q.data ?? []) rows.set(r.id, r);
+  const thumbs = useThumbs(all, blocks, withThumbs);
+  // Whether columns are past the right edge, after any change of width.
+  useEffect(checkRight);
 
   const width = table.getTotalSize() + (checkboxes ? CHECK_WIDTH : 0);
   const sortOf = (c: Column) => (query.sort?.column === c.sortKey ? query.sort : null);
@@ -270,7 +354,8 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
   }
 
   return (
-    <div ref={scrollRef} className={classes.scroll} data-testid="model-table">
+    <div className={classes.frame} data-more-right={moreRight || undefined}>
+    <div ref={scrollRef} className={classes.scroll} data-testid="model-table" onScroll={checkRight} style={{ "--row-height": `${rowHeight}px` } as CSSProperties}>
       <div className={classes.header} style={{ width: width + (corner ? CORNER_WIDTH : 0), minWidth: "100%" }}>
         {checkboxes && (
           <div className={`${classes.headerCell} ${classes.check}`} style={{ width: CHECK_WIDTH }}>
@@ -366,7 +451,7 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
               data-selected={selection.ids.has(id) || undefined}
               data-current={selection.current === id || undefined}
               data-tone={(highlightWarnings && rowTone(row?.warning)) || undefined}
-              style={{ transform: `translateY(${item.start}px)`, height: ROW_HEIGHT, width }}
+              style={{ transform: `translateY(${item.start}px)`, height: rowHeight, width }}
               // Shift+click selects a range of rows, not the text between two clicks.
               onMouseDown={(e) => e.shiftKey && e.preventDefault()}
               onClick={(e) => onRowClick(id, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })}
@@ -416,7 +501,7 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
                         }}
                       />
                     ) : row ? (
-                      c.render(row, { relativePaths })
+                      c.render(row, { relativePaths, thumbs })
                     ) : i === 0 ? (
                       "…"
                     ) : null}
@@ -432,6 +517,7 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
           <Text c="dimmed">No models match.</Text>
         </Center>
       )}
+    </div>
     </div>
   );
 }

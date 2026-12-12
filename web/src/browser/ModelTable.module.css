@@ -143,8 +143,66 @@
 .cell {
   flex: none;
   padding: 0 8px;
-  line-height: 30px;
+  line-height: var(--row-height, 30px);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The table and, while columns are past its right edge, a shadow there. */
+.frame {
+  position: relative;
+  height: 100%;
+}
+
+.frame[data-more-right]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 24px;
+  pointer-events: none;
+  background: linear-gradient(to left, light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.45)), transparent);
+}
+
+/* A scrollbar that can be seen (and grabbed). */
+.scroll {
+  scrollbar-width: auto;
+  scrollbar-color: light-dark(var(--mantine-color-gray-5), var(--mantine-color-dark-3)) transparent;
+}
+
+.thumb {
+  display: block;
+  width: 40px;
+  height: 40px;
+  margin-top: 4px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.noThumb {
+  margin-top: 16px;
+  color: var(--mantine-color-dimmed);
+}
+
+.titleCell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+}
+
+.titleText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.warnIcon {
+  flex: none;
+  color: var(--mantine-color-orange-text);
+}
+
+.warnIcon[data-tone="unreadable"] {
+  color: var(--mantine-color-red-text);
 }
