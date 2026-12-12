@@ -62,6 +62,8 @@
 - **Small screens:** below 900 pixels the table fills the page: **Filters** in its toolbar slides the filter pane
   out (with the number of sections in use), clicking a model opens its details full-screen, and the pages are in one
   menu at the top (Alt+4). Below 1300 pixels the filter and details panes start narrower (a width you dragged stays).
+- **Libraries: pattern groups stay as you left them:** a group of folders under a pattern you opened is open again
+  next time (remembered in this browser).
 
 ## 2026.50.0 — 2026-12-11
 

@@ -112,7 +112,8 @@ pattern, and is crawled, monitored and moved on its own. Part of a folder laid o
 can have a pattern of its own: right-click it in the filter pane's Path section, **Set
 pattern…** (*Save and crawl* crawls it at once), or set it here: **Patterns of its folders…** on
 a folder lists every folder holding archives below it with the pattern it uses and sets several
-ticked folders together. A folder's pattern is for the archives directly in it: its sub-folders keep
+ticked folders together. Folded, a library folder lists each pattern of its folders once; its arrow shows
+the folders, and this browser remembers which groups you left open. A folder's pattern is for the archives directly in it: its sub-folders keep
 their own, or the library folder's when they have none. While you type one, a sample shows what
 it reads from a few of the folder's archives, picked at random (*Other samples* shows others).
 Crawls, monitoring and Rescan use it. Records store their archive's path
