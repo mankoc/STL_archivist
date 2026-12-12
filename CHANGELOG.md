@@ -52,6 +52,13 @@
   crawl started here shows below the libraries until it is hidden, instead of an empty Log card beside them.
 - **Settings → Patterns moved to the Libraries page:** *Patterns of its folders…* on a library folder lists its
   folders with their patterns (and sets several at once); `#/settings/patterns` leads to the Libraries page.
+- **Simpler top bar:** *Library*, *Libraries* and *Jobs* buttons and a **Tools** menu (Alt+4) with *Folders*,
+  *Find by Image*, *Duplicates* and *Statistics* (the button shows the tool that is open); **Settings** is a gear beside
+  the user menu, and in it. **Update all** moved to the left of the status bar.
+- **Lookups is now Settings → Tags & names:** the same editors, as a Settings tab; `#/lookups` leads there.
+- **Statistics tiles open the Library:** a total in blue (*Models*, *Presupported*, *With warnings*, *Without images*,
+  *Sculptors*, *Tags*, …) shows its models in the Library with the matching filter.
+- **Maintenance explains its buttons:** each one has a line saying what it does.
 
 ## 2026.50.0 — 2026-12-11
 

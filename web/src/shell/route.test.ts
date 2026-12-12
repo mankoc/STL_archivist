@@ -17,6 +17,8 @@ describe("pages from the hash", () => {
     expect(pageFromHash("#/maintenance")).toBe("settings");
     expect(currentHash("#/jobs/12")).toBe("#/jobs/12");
     expect(currentHash("#/settings/patterns")).toBe("#/libraries");
+    expect(currentHash("#/lookups")).toBe("#/settings/tags");
+    expect(pageFromHash("#/lookups")).toBe("settings");
     expect(currentHash("#/settings/library")).toBe("#/settings/library");
     expect(currentHash("")).toBe("");
   });

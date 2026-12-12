@@ -1,0 +1,4 @@
+/* A statistic that opens the Library page on its models. */
+.link:hover {
+  background: var(--mantine-color-default-hover);
+}

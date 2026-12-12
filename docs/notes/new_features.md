@@ -101,12 +101,12 @@ thousands of models, and the AI with its components installed.
 
 ## 4. Navigation (`feature/navigation`)
 
-- [ ] Buttons for *Library*, *Libraries* and *Jobs*; *Folders*, *Find by Image*, *Duplicates* and *Statistics* in a
+- [x] Buttons for *Library*, *Libraries* and *Jobs*; *Folders*, *Find by Image*, *Duplicates* and *Statistics* in a
       *Tools* menu; *Settings* beside the user menu.
-- [ ] *Lookups* becomes *Settings → Tags & names* (`#/lookups` leads there).
-- [ ] *Update* beside the status bar.
-- [ ] Statistics tiles open the library filtered (*With warnings 17*).
-- [ ] A line of explanation for each Maintenance button.
+- [x] *Lookups* becomes *Settings → Tags & names* (`#/lookups` leads there).
+- [x] *Update* beside the status bar.
+- [x] Statistics tiles open the library filtered (*With warnings 17*).
+- [x] A line of explanation for each Maintenance button.
 
 ## 5. Small screens (`feature/small-screens`)
 

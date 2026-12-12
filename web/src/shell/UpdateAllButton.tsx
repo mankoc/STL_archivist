@@ -1,6 +1,6 @@
-// The header's Update button: the Libraries page's *Update all* from any page. It stands
-// apart from the page buttons, as it starts a job instead of opening a page.
-import { Anchor, Button, Divider, Loader, Stack, Text } from "@mantine/core";
+// The status bar's Update button: the Libraries page's *Update all* from any page, beside
+// the jobs it starts.
+import { Anchor, Button, Loader } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconRefresh } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -31,24 +31,18 @@ export function UpdateAllButton() {
   };
 
   return (
-    <>
-      <Divider orientation="vertical" mx={4} my={6} />
-      <Button
-        h={40}
-        px={8}
-        variant="light"
-        disabled={!state.enabled}
-        title={state.hint}
-        aria-label="Update all libraries"
-        onClick={() => void start()}
-        style={{ flexShrink: 0 }}
-        data-testid="update-all"
-      >
-        <Stack gap={1} align="center">
-          {state.busy ? <Loader size={17} /> : <IconRefresh size={17} stroke={1.8} />}
-          <Text span fz={11} fw={500} lh={1}>Update</Text>
-        </Stack>
-      </Button>
-    </>
+    <Button
+      size="compact-xs"
+      variant="light"
+      disabled={!state.enabled}
+      title={state.hint}
+      aria-label="Update all libraries"
+      leftSection={state.busy ? <Loader size={12} /> : <IconRefresh size={12} />}
+      onClick={() => void start()}
+      style={{ flexShrink: 0 }}
+      data-testid="update-all"
+    >
+      Update all
+    </Button>
   );
 }

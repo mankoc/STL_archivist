@@ -6,6 +6,7 @@ import { notifications } from "@mantine/notifications";
 import {
   IconBooks,
   IconChartBar,
+  IconChevronDown,
   IconCopy,
   IconFolders,
   IconHelp,
@@ -16,7 +17,7 @@ import {
   IconLogout,
   IconPhotoSearch,
   IconSettings,
-  IconTags,
+  IconTools,
 } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
@@ -25,13 +26,12 @@ import { type FormEvent, lazy, Suspense, useEffect, useState } from "react";
 import { ACCENT_SETTING, DEFAULT_ACCENT, isAccent, useSetAccent } from "../accent";
 import { api, type Schemas, unwrap } from "../api/client";
 import { useServerEvents } from "../api/events";
-import { hasRole, UserContext } from "../auth/user";
+import { UserContext } from "../auth/user";
 import { BrowserPage } from "../browser/BrowserPage";
 import { PAGE_KEYS } from "../browser/shortcuts";
 import splash from "../help/splash.jpg";
 import { type Page, usePage } from "./route";
 import { STATUS_BAR_HEIGHT, StatusBar } from "./StatusBar";
-import { UpdateAllButton } from "./UpdateAllButton";
 import { UpdateBanner } from "./UpdateBanner";
 import { CHECK_UPDATES } from "./updates";
 
@@ -39,26 +39,41 @@ import { CHECK_UPDATES } from "./updates";
 const HelpPage = lazy(() => import("../help/HelpPage").then((m) => ({ default: m.HelpPage })));
 const JobsPage = lazy(() => import("../jobs/JobsPage").then((m) => ({ default: m.JobsPage })));
 const LibrariesPage = lazy(() => import("../jobs/LibrariesPage").then((m) => ({ default: m.LibrariesPage })));
-const LookupsPage = lazy(() => import("../lookups/LookupsPage").then((m) => ({ default: m.LookupsPage })));
 const DuplicatesPage = lazy(() => import("../tools/DuplicatesPage").then((m) => ({ default: m.DuplicatesPage })));
 const FindByImagePage = lazy(() => import("../tools/FindByImagePage").then((m) => ({ default: m.FindByImagePage })));
 const FoldersPage = lazy(() => import("../tools/FoldersPage").then((m) => ({ default: m.FoldersPage })));
 const StatsPage = lazy(() => import("../tools/StatsPage").then((m) => ({ default: m.StatsPage })));
 const SettingsPage = lazy(() => import("../settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 
-/** The header's page buttons, in order (Help is the ? button). */
-const PAGE_BUTTONS: { value: Page; label: string; icon: typeof IconBooks }[] = [
+type PageButton = { value: Page; label: string; icon: typeof IconBooks };
+
+/** The header's page buttons, in order (the status bar also leads to Jobs). */
+const PAGE_BUTTONS: PageButton[] = [
   { value: "library", label: "Library", icon: IconBooks },
+  { value: "libraries", label: "Libraries", icon: IconLibrary },
+  { value: "jobs", label: "Jobs", icon: IconListCheck },
+];
+
+/** The pages of the Tools menu (Alt+4 opens it). */
+const TOOLS: PageButton[] = [
   { value: "folders", label: "Folders", icon: IconFolders },
   { value: "find", label: "Find by Image", icon: IconPhotoSearch },
   { value: "duplicates", label: "Duplicates", icon: IconCopy },
-  { value: "lookups", label: "Lookups", icon: IconTags },
-  { value: "libraries", label: "Libraries", icon: IconLibrary },
   { value: "stats", label: "Statistics", icon: IconChartBar },
-  { value: "settings", label: "Settings", icon: IconSettings },
-  // The status bar also leads to it.
-  { value: "jobs", label: "Jobs", icon: IconListCheck },
 ];
+
+/** A header button: an icon over a short label. */
+function PageLabel({ icon: Icon, label, menu }: { icon: typeof IconBooks; label: string; menu?: boolean }) {
+  return (
+    <Stack gap={1} align="center">
+      <Icon size={17} stroke={1.8} />
+      <Group gap={2} wrap="nowrap">
+        <Text span fz={11} fw={500} lh={1}>{label}</Text>
+        {menu && <IconChevronDown size={10} />}
+      </Group>
+    </Stack>
+  );
+}
 
 export function Shell({ user }: { user: Schemas["User"] }) {
   useServerEvents();
@@ -66,8 +81,10 @@ export function Shell({ user }: { user: Schemas["User"] }) {
   const [passwordOpen, password] = useDisclosure(false);
   const [aboutOpen, about] = useDisclosure(false);
   const [page, setPage] = usePage();
-  // Alt and a number goes to a page (`shortcuts.ts`).
-  useHotkeys(PAGE_KEYS.map((k) => [k.hotkey, () => setPage(k.page as Page)]));
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const tool = TOOLS.find((t) => t.value === page);
+  // Alt and a number goes to a page, or opens the Tools menu (`shortcuts.ts`).
+  useHotkeys(PAGE_KEYS.map((k) => [k.hotkey, () => (k.page === "tools" ? setToolsOpen((o) => !o) : setPage(k.page as Page))]));
   // The colour scheme and accent colour this user chose (Settings → Account).
   const { setColorScheme } = useMantineColorScheme();
   const setAccent = useSetAccent();
@@ -100,13 +117,23 @@ export function Shell({ user }: { user: Schemas["User"] }) {
                     onClick={() => setPage(p.value)}
                     style={{ flexShrink: 0 }}
                   >
-                    <Stack gap={1} align="center">
-                      <p.icon size={17} stroke={1.8} />
-                      <Text span fz={11} fw={500} lh={1}>{p.label}</Text>
-                    </Stack>
+                    <PageLabel icon={p.icon} label={p.label} />
                   </Button>
                 ))}
-                {hasRole(user, "editor") && <UpdateAllButton />}
+                <Menu opened={toolsOpen} onChange={setToolsOpen} position="bottom-start">
+                  <Menu.Target>
+                    <Button h={40} px={8} variant={tool ? "filled" : "default"} aria-current={tool ? "page" : undefined} style={{ flexShrink: 0 }} data-testid="tools-menu">
+                      <PageLabel icon={tool?.icon ?? IconTools} label={tool ? tool.label : "Tools"} menu />
+                    </Button>
+                  </Menu.Target>
+                  <Menu.Dropdown>
+                    {TOOLS.map((t) => (
+                      <Menu.Item key={t.value} leftSection={<t.icon size={14} />} onClick={() => setPage(t.value)} fw={page === t.value ? 600 : undefined}>
+                        {t.label}
+                      </Menu.Item>
+                    ))}
+                  </Menu.Dropdown>
+                </Menu>
               </Group>
             </Group>
             <Group gap="xs">
@@ -118,6 +145,18 @@ export function Shell({ user }: { user: Schemas["User"] }) {
             <Tooltip label="About StlArchivist">
               <ActionIcon variant="subtle" size="lg" aria-label="About" onClick={about.open} data-testid="about-button">
                 <IconInfoCircle size={20} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Settings (Alt+5)">
+              <ActionIcon
+                variant={page === "settings" ? "filled" : "subtle"}
+                size="lg"
+                aria-label="Settings"
+                aria-current={page === "settings" ? "page" : undefined}
+                onClick={() => setPage("settings")}
+                data-testid="settings-button"
+              >
+                <IconSettings size={20} />
               </ActionIcon>
             </Tooltip>
             <Menu position="bottom-end">
@@ -135,6 +174,9 @@ export function Shell({ user }: { user: Schemas["User"] }) {
                 </UnstyledButton>
               </Menu.Target>
               <Menu.Dropdown>
+                <Menu.Item leftSection={<IconSettings size={14} />} onClick={() => setPage("settings")}>
+                  Settings
+                </Menu.Item>
                 <Menu.Item leftSection={<IconHelp size={14} />} onClick={() => setPage("help")}>
                   Help
                 </Menu.Item>
@@ -168,8 +210,6 @@ export function Shell({ user }: { user: Schemas["User"] }) {
             <JobsPage />
           ) : page === "settings" ? (
             <SettingsPage />
-          ) : page === "lookups" ? (
-            <LookupsPage />
           ) : page === "stats" ? (
             <StatsPage />
           ) : page === "folders" ? (

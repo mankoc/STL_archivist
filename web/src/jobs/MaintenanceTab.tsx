@@ -2,10 +2,10 @@
 // produce a record list (Verify, duplicate entries), the actions on that list
 // (Find Moved in DB, Search in Folder, Merge Moved, Remove), warning re-checks and
 // the store jobs. Sidecars, backups and workers have tabs of their own.
-import { Alert, Badge, Button, Card, Checkbox, Group, Modal, NumberInput, Progress, Stack, Table, Text, Title, Tooltip } from "@mantine/core";
+import { Alert, Badge, Button, Card, Checkbox, Group, Modal, NumberInput, Progress, Stack, Table, Text, Title } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 
 import { api, unwrap } from "../api/client";
 import { hasRole, useUser } from "../auth/user";
@@ -56,94 +56,75 @@ export function MaintenanceTab() {
           <Title order={5} mb="xs">
             Records
           </Title>
-          <Group gap="xs">
-            <Tooltip label="Check every archive path for existence on disk, unchanged in size">
-              <Button size="xs" variant="default" disabled={!editor} onClick={() => start({ kind: "verify_archives" })} data-testid="verify">
-                Verify archives
-              </Button>
-            </Tooltip>
-            <Tooltip label="Records sharing the same content hash, or the same file name and size">
-              <Button size="xs" variant="default" disabled={!editor} onClick={() => start({ kind: "find_duplicate_entries" })}>
-                Find duplicate entries
-              </Button>
-            </Tooltip>
-            <Tooltip label="Read the file list and STL list of the archives that have none (crawls open only new and changed archives; sidecars carry neither)" multiline w={320}>
-              <Button size="xs" variant="default" disabled={!editor} onClick={() => start({ kind: "read_file_lists" })} data-testid="read-file-lists">
-                Read missing file lists
-              </Button>
-            </Tooltip>
-          </Group>
+          <Stack gap="xs">
+            <Action label="Verify archives" disabled={!editor} onClick={() => start({ kind: "verify_archives" })} testId="verify">
+              Looks up every archive on disk, unchanged in size; the list beside shows the missing and moved ones.
+            </Action>
+            <Action label="Find duplicate entries" disabled={!editor} onClick={() => start({ kind: "find_duplicate_entries" })}>
+              Lists records with the same content, or the same file name and size.
+            </Action>
+            <Action label="Read missing file lists" disabled={!editor} onClick={() => start({ kind: "read_file_lists" })} testId="read-file-lists">
+              Reads the file and STL lists of archives that have none (crawls open only new and changed archives; sidecars carry neither).
+            </Action>
+          </Stack>
         </Card>
         <Card withBorder>
           <Title order={5} mb="xs">
             Warnings
           </Title>
-          <Text size="xs" c="dimmed" mb="xs">
-            Re-read every archive's file list and fix one warning, without a rescan.
-          </Text>
-          <Group gap="xs">
-            <Button size="xs" variant="default" disabled={!editor} onClick={() => start({ kind: "recheck_warnings", warning: "no_images" })}>
-              Check images warning
-            </Button>
-            <Button size="xs" variant="default" disabled={!editor} onClick={() => start({ kind: "recheck_warnings", warning: "presupported" })}>
-              Check presupport warning
-            </Button>
-          </Group>
+          <Stack gap="xs">
+            <Action label="Check images warning" disabled={!editor} onClick={() => start({ kind: "recheck_warnings", warning: "no_images" })}>
+              Re-reads every archive's file list and sets or clears <i>Archive without images</i>, without a rescan.
+            </Action>
+            <Action label="Check presupport warning" disabled={!editor} onClick={() => start({ kind: "recheck_warnings", warning: "presupported" })}>
+              The same for <i>Models with presupported stl</i>, with the presupport patterns of the settings.
+            </Action>
+          </Stack>
         </Card>
         <Card withBorder>
           <Title order={5} mb="xs">
             Links and info.json
           </Title>
-          <Text size="xs" c="dimmed" mb="xs">
-            Read every archive's .url link and info.json again, as a crawl does (inside the archive, beside it, or in the folder
-            above), without a rescan: URL, title, creator, type, description and release, and their tags are added.
-          </Text>
-          <Group gap="md">
-            <Button size="xs" variant="default" disabled={!editor} onClick={() => start({ kind: "reread_links", overwrite: replaceLinks })}
-              data-testid="reread-links">
-              Re-read links and info.json
-            </Button>
-            <Checkbox size="xs" label="Replace stored values (otherwise only empty fields are filled)" checked={replaceLinks}
+          <Stack gap="xs">
+            <Action label="Re-read links and info.json" disabled={!editor} onClick={() => start({ kind: "reread_links", overwrite: replaceLinks })} testId="reread-links">
+              Reads every archive's .url link and info.json again, as a crawl does (inside the archive, beside it, or in the folder
+              above), without a rescan: URL, title, creator, type, description and release; their tags are added.
+            </Action>
+            <Checkbox size="xs" ml={ACTION_WIDTH + 12} label="Replace stored values (otherwise only empty fields are filled)" checked={replaceLinks}
               onChange={(e) => setReplaceLinks(e.currentTarget.checked)} />
-          </Group>
+          </Stack>
         </Card>
         <Card withBorder>
           <Title order={5} mb="xs">
             Images and storage
           </Title>
           <Stack gap="xs">
-            <Group gap="xs">
-              <Button size="xs" variant="default" disabled={!editor} onClick={() => start({ kind: "recompute_dhashes", all: false })}>
-                Compute missing image hashes
-              </Button>
-              <Button size="xs" variant="default" disabled={!editor} onClick={() => start({ kind: "recompute_dhashes", all: true })}>
-                Recompute all image hashes
-              </Button>
-            </Group>
-            <Group gap="xs">
-              <Button size="xs" variant="default" disabled={!editor} onClick={() => start({ kind: "compute_embeddings", all: false })}>
-                Compute missing embeddings
-              </Button>
-              <Button size="xs" variant="default" disabled={!editor} onClick={() => start({ kind: "compute_embeddings", all: true })}>
-                Recompute all embeddings
-              </Button>
-            </Group>
-            <Group gap="xs" align="flex-end">
-              <NumberInput size="xs" label="Images per model" min={0} w={130} value={keep} onChange={(v) => setKeep(Number(v) || 0)} />
-              <Button size="xs" variant="default" disabled={!editor} onClick={() => start({ kind: "prune_images", keep })}>
-                Prune images
-              </Button>
-              {admin && (
-                <Button size="xs" variant="default" onClick={() => start({ kind: "compact_database" })}>
-                  Compact database
-                </Button>
-              )}
-              <Tooltip label="Delete the records of every archive marked missing (monitored folders mark vanished archives missing); the files are not touched">
-                <Button size="xs" variant="default" color="red" disabled={!editor} onClick={() => setConfirmMissing(true)} data-testid="remove-missing">
-                  Remove missing archives
-                </Button>
-              </Tooltip>
-            </Group>
+            <Action label="Compute missing image hashes" disabled={!editor} onClick={() => start({ kind: "recompute_dhashes", all: false })}>
+              The perceptual hashes Duplicates compares images by, for the images that have none.
+            </Action>
+            <Action label="Recompute all image hashes" disabled={!editor} onClick={() => start({ kind: "recompute_dhashes", all: true })}>
+              Every image's hash again.
+            </Action>
+            <Action label="Compute missing embeddings" disabled={!editor} onClick={() => start({ kind: "compute_embeddings", all: false })}>
+              The CLIP embeddings Find by Image searches, for the images that have none.
+            </Action>
+            <Action label="Recompute all embeddings" disabled={!editor} onClick={() => start({ kind: "compute_embeddings", all: true })}>
+              Every image's embedding again (after changing the CLIP model).
+            </Action>
+            <Action label="Prune images" disabled={!editor} onClick={() => start({ kind: "prune_images", keep })}>
+              <Group gap="xs" wrap="nowrap" align="center">
+                <NumberInput size="xs" aria-label="Images per model" min={0} w={80} value={keep} onChange={(v) => setKeep(Number(v) || 0)} />
+                <span>images kept per model; the others are deleted with their thumbnails.</span>
+              </Group>
+            </Action>
+            {admin && (
+              <Action label="Compact database" onClick={() => start({ kind: "compact_database" })}>
+                Gives the space of deleted records back to the disk.
+              </Action>
+            )}
+            <Action label="Remove missing archives" color="red" disabled={!editor} onClick={() => setConfirmMissing(true)} testId="remove-missing">
+              Deletes the records of every archive marked missing (monitored folders mark vanished archives missing); the files are not touched.
+            </Action>
           </Stack>
         </Card>
         {current && <JobLog id={current.id} job={current} />}
@@ -299,5 +280,29 @@ function RecordList({ job, editor, start }: { job: Job | undefined; editor: bool
         </Stack>
       </Modal>
     </Card>
+  );
+}
+
+/** The maintenance buttons' width, so that their explanations line up. */
+const ACTION_WIDTH = 230;
+
+/** A maintenance button and a line saying what it does. */
+function Action({ label, onClick, disabled, color, testId, children }: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  color?: string;
+  testId?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Group gap="sm" wrap="nowrap" align="flex-start">
+      <Button size="xs" variant="default" color={color} w={ACTION_WIDTH} style={{ flexShrink: 0 }} disabled={disabled} onClick={onClick} data-testid={testId}>
+        {label}
+      </Button>
+      <Text size="xs" c="dimmed" component="div" pt={5} style={{ flex: 1 }}>
+        {children}
+      </Text>
+    </Group>
   );
 }

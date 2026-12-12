@@ -1,5 +1,5 @@
-// The lookup editors (Tag, Category, Collection, Subcollection, Scale and
-// Author editors in the desktop app). Reading needs a session, changes the
+// Settings → Tags & names: the lookup editors (Tag, Category, Collection,
+// Subcollection, Scale and Author editors in the desktop app). Reading needs a session, changes the
 // editor role.
 import {
   ActionIcon, Autocomplete, Button, Card, Checkbox, Group, Modal, Radio, ScrollArea, Select, Stack, Table, Tabs, Text, TextInput, Tooltip,
@@ -33,7 +33,7 @@ function fail(err: unknown) {
 
 export function LookupsPage() {
   return (
-    <Tabs defaultValue="tag" p="md" keepMounted={false}>
+    <Tabs defaultValue="tag" variant="pills" keepMounted={false}>
       <Tabs.List mb="md">
         {KINDS.map((k) => (
           <Tabs.Tab key={k.kind} value={k.kind}>

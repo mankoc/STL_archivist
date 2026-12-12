@@ -2,11 +2,11 @@
 // can be bookmarked; no router library needed for a handful of pages.
 import { useEffect, useState } from "react";
 
-export const PAGES = ["library", "folders", "find", "duplicates", "lookups", "libraries", "jobs", "stats", "settings", "help"] as const;
+export const PAGES = ["library", "folders", "find", "duplicates", "libraries", "jobs", "stats", "settings", "help"] as const;
 export type Page = (typeof PAGES)[number];
 
 /** Pages (or settings tabs) that became something else: where their links lead now. */
-const MOVED: Record<string, string> = { maintenance: "settings/maintenance", "settings/patterns": "libraries" };
+const MOVED: Record<string, string> = { maintenance: "settings/maintenance", "settings/patterns": "libraries", lookups: "settings/tags" };
 
 /** `hash` with a moved page's address replaced by its new one (else unchanged). */
 export function currentHash(hash: string): string {

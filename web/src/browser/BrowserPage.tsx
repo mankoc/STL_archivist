@@ -8,6 +8,7 @@ import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useStat
 
 import { api, unwrap } from "../api/client";
 import { hasRole, useUser } from "../auth/user";
+import { OPEN_LIBRARY } from "../shell/openLibrary";
 import type { JobRequest } from "../jobs/jobs";
 import { DetailPane } from "./DetailPane";
 import { EditorDrawer } from "./EditorDrawer";
@@ -58,6 +59,12 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   // Bumped to empty the search box (it keeps its own text).
   const [searchBox, setSearchBox] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
+  // Other pages open the library with filters of theirs (Statistics' tiles).
+  useEffect(() => {
+    const open = (e: Event) => setFilter((e as CustomEvent<FilterSpec>).detail);
+    window.addEventListener(OPEN_LIBRARY, open);
+    return () => window.removeEventListener(OPEN_LIBRARY, open);
+  }, []);
   // A filter chip asks the filter pane to open its section.
   const [openRequest, setOpenRequest] = useState<OpenRequest | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
