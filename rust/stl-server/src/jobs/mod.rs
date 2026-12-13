@@ -541,6 +541,7 @@ fn run(lib: &Library, job: &Job) -> Result<String, String> {
         JobRequest::RereadLinks { overwrite } => reread_links(lib, job, overwrite),
         JobRequest::RecomputeDhashes { all } => recompute_dhashes(lib, job, all),
         JobRequest::PruneImages { keep } => prune_images(lib, job, keep),
+        JobRequest::RemovePdfImages => remove_pdf_images(lib, job),
         JobRequest::CompactDatabase => compact(lib, job),
         JobRequest::ComputeEmbeddings { all } => compute_embeddings(lib, job, all),
         JobRequest::InstallComponents { components, variants } => install_components(lib, job, &components, &variants),

@@ -421,7 +421,9 @@ with a line saying what it does; **Sidecars**, **Backups** (administrators) and 
 - **Warnings** — **Check images warning** and **Check presupport warning** re-read every
   archive's file list and fix just that warning, much faster than a rescan.
 - **Images and storage** — compute missing (or all) image hashes and AI embeddings; **Prune
-  images** keeps at most N images per model; **Compact database** (administrators) reclaims
+  images** keeps at most N images per model; **Remove PDF images** deletes the thumbnails crawls
+  made of PDFs (then checks the images warning again: a model whose only pictures were PDFs is
+  *without images*); **Compact database** (administrators) reclaims
   space after large deletions: it rewrites the database without its free pages, drops the
   thumbnails no image uses any more, and rewrites the thumbnail store (`thumbnails.lmdb`)
   the same way. Thumbnails wait while the store is rewritten; both files need room for a
@@ -498,7 +500,10 @@ at the bottom of the page.
 - **Library** (changed by administrators, shown to everyone; once something is changed, a bar at
   the bottom offers **Save** and **Undo changes**):
   - *Crawler* — thumbnails per archive, thumbnail size, the size of model viewer captures
-    (the thumbnail size unless set), parallel workers, crawl subfolders, **detect changed
+    (the thumbnail size unless set), parallel workers, crawl subfolders, **make thumbnails of
+    PDFs** (on by default: a PDF's first page becomes one of the archive's thumbnails, with
+    pdfium; off, crawls do not read PDFs, and *Maintenance → Remove PDF images* removes those
+    already made), **detect changed
     archives by size only** (a crawl skips an archive whose size and modification time match
     its record; with this on, the size alone is enough: for drives or sync tools that change
     times without changing files; an archive changed in place to the very same size then

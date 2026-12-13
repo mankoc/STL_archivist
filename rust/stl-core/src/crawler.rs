@@ -46,6 +46,8 @@ pub struct CrawlConfig {
     pub size_only: bool,
     pub max_thumbnails: usize,
     pub max_thumb_size: u32,
+    /// Make no thumbnails of PDFs: they are not read, and take no thumbnail's place.
+    pub skip_pdfs: bool,
     pub max_workers: usize,
     /// The UnRAR executable, resolved (`""`: none).
     pub unrar: String,
@@ -259,11 +261,12 @@ type Phase1 = (Vec<String>, Vec<FileList>, Vec<String>);
 
 // ── phase 3 ──────────────────────────────────────────────────────────────────
 
-fn is_wanted(name: &str) -> bool {
+/// A member a crawl reads: images, PDFs (with `pdfs`), `.url` links and `info.json`.
+fn is_wanted(name: &str, pdfs: bool) -> bool {
     let p = MemberPath::new(name);
     let suffix = p.suffix().to_lowercase();
     rules::IMAGE_SUFFIXES.contains(&suffix.as_str())
-        || suffix == ".pdf"
+        || (pdfs && suffix == ".pdf")
         || suffix == ".url"
         || (p.name.is_ascii() && p.name.eq_ignore_ascii_case("info.json"))
 }
@@ -273,6 +276,12 @@ fn is_image_or_pdf(name: &str) -> bool {
     rules::IMAGE_SUFFIXES.contains(&suffix.as_str()) || suffix == ".pdf"
 }
 
+/// A member that may become a thumbnail: an image, or a PDF with `pdfs`.
+fn is_thumbnail_source(name: &str, pdfs: bool) -> bool {
+    let suffix = MemberPath::new(name).suffix().to_lowercase();
+    rules::IMAGE_SUFFIXES.contains(&suffix.as_str()) || (pdfs && suffix == ".pdf")
+}
+
 fn size_limit(name: &str) -> u64 {
     if is_image_or_pdf(name) { SIZE_LIMIT_IMAGE } else { SIZE_LIMIT_META }
 }
@@ -280,15 +289,15 @@ fn size_limit(name: &str) -> u64 {
 const STL_EXTS: [&str; 7] = [".stl", ".obj", ".lys", ".lyt", ".chitubox", ".ctp", ".ags"];
 
 /// The archive's catalog and its `.url` and `info.json` members, with its first
-/// `max_images` images and PDFs (`None`: every one; in a solid archive, reading
-/// stops after the last member wanted). `None` where the catalog cannot be read.
-pub(crate) fn extract_native(path: &str, unrar: &str, max_images: Option<usize>) -> Option<Extracted> {
+/// `max_images` images and PDFs (PDFs only with `pdfs`; `None`: every one; in a solid
+/// archive, reading stops after the last member wanted). `None` where the catalog cannot be read.
+pub(crate) fn extract_native(path: &str, unrar: &str, max_images: Option<usize>, pdfs: bool) -> Option<Extracted> {
     let members = archive::list_members(Path::new(path)).ok()?;
-    Some(extract_listed(path, &members, unrar, max_images))
+    Some(extract_listed(path, &members, unrar, max_images, pdfs))
 }
 
 /// [`extract_native`] of an archive whose catalog is at hand.
-pub(crate) fn extract_listed(path: &str, members: &[archive::ArchiveMember], unrar: &str, max_images: Option<usize>) -> Extracted {
+pub(crate) fn extract_listed(path: &str, members: &[archive::ArchiveMember], unrar: &str, max_images: Option<usize>, pdfs: bool) -> Extracted {
     let p = Path::new(path);
     let names: Vec<String> = members.iter().map(|m| m.name.clone()).collect();
     let uncompressed = Some(members.iter().filter_map(|m| m.size).sum::<u64>() as i64);
@@ -297,11 +306,11 @@ pub(crate) fn extract_listed(path: &str, members: &[archive::ArchiveMember], unr
     let mut images = 0;
     let to_read: Vec<String> = names
         .iter()
-        .filter(|n| is_wanted(n))
+        .filter(|n| is_wanted(n, pdfs))
         .filter(|n| size_by_name.get(n.as_str()).copied().flatten().is_none_or(|s| s <= size_limit(n)))
         .filter(|n| {
-            images += usize::from(is_image_or_pdf(n));
-            !is_image_or_pdf(n) || max_images.is_none_or(|max| images <= max)
+            images += usize::from(is_thumbnail_source(n, pdfs));
+            !is_thumbnail_source(n, pdfs) || max_images.is_none_or(|max| images <= max)
         })
         .cloned()
         .collect();
@@ -406,14 +415,14 @@ struct Prepared {
 fn prepare(path: &str, members: Option<&Vec<archive::ArchiveMember>>, cfg: &CrawlConfig, host: &dyn Host) -> Prepared {
     let max = Some(cfg.max_thumbnails);
     let mut extracted = match members {
-        Some(members) => extract_listed(path, members, &cfg.unrar, max),
-        None => extract_native(path, &cfg.unrar, max).unwrap_or_default(),
+        Some(members) => extract_listed(path, members, &cfg.unrar, max, !cfg.skip_pdfs),
+        None => extract_native(path, &cfg.unrar, max, !cfg.skip_pdfs).unwrap_or_default(),
     };
     if let Some(why) = &extracted.unread {
         host.emit(Event::Warning(format!("{}: images not read ({why}); its file list is kept", WinPath::new(path).name())));
     }
     let candidates: Vec<&(String, Vec<u8>)> =
-        extracted.contents.iter().filter(|(n, _)| is_image_or_pdf(n)).take(cfg.max_thumbnails).collect();
+        extracted.contents.iter().filter(|(n, _)| is_thumbnail_source(n, !cfg.skip_pdfs)).take(cfg.max_thumbnails).collect();
     let precomp = candidates
         .into_iter()
         .map(|(name, raw)| {
@@ -1339,15 +1348,20 @@ mod tests {
             z.write_all(b"data").unwrap();
         }
         z.finish().unwrap();
-        let read = |max| {
-            let x = extract_native(&path.to_string_lossy(), "", max).unwrap();
+        let read_with = |max, pdfs| {
+            let x = extract_native(&path.to_string_lossy(), "", max, pdfs).unwrap();
             assert_eq!(x.names.len(), 7, "the catalog is whole");
             x.contents.into_iter().map(|(n, _)| n).collect::<Vec<_>>()
         };
+        let read = |max| read_with(max, true);
         assert_eq!(read(Some(2)), ["1.jpg", "2.png", "info.json", "link.url"]);
         assert!(is_image_or_pdf("renders/Cover.JFIF"), "JFIF is JPEG under another name");
         assert_eq!(read(Some(0)), ["info.json", "link.url"]);
         assert_eq!(read(None).len(), 6);
+        // Without PDFs, the PDF is not read, and takes no image's place.
+        assert!(!read_with(None, false).iter().any(|n| n == "4.pdf"));
+        assert_eq!(read_with(Some(4), false), ["1.jpg", "2.png", "info.json", "3.jpg", "link.url"]);
+        assert_eq!(read(Some(4)), ["1.jpg", "2.png", "info.json", "3.jpg", "link.url", "4.pdf"]);
     }
 
     /// A host that records the embedding requests it gets.
@@ -1508,7 +1522,7 @@ endsolid
     #[test]
     fn a_pdf_made_into_a_thumbnail_is_an_image() {
         use std::io::Write;
-        let warning_with = |pdf: Option<Vec<u8>>| {
+        let warning_with = |pdf: Option<Vec<u8>>, skip_pdfs: bool| {
             let dir = tempfile::tempdir().unwrap();
             let folder = dir.path().join("archives");
             std::fs::create_dir(&folder).unwrap();
@@ -1530,6 +1544,7 @@ endsolid
                 max_thumbnails: 5,
                 max_thumb_size: 64,
                 max_workers: 1,
+                skip_pdfs,
                 ..Default::default()
             };
             crawl(&db, Some(&store), &cfg, &Recorder { pdf, ..Default::default() }).unwrap();
@@ -1538,8 +1553,9 @@ endsolid
         let mut page = std::io::Cursor::new(Vec::new());
         image::RgbImage::from_pixel(8, 8, image::Rgb([9, 9, 9])).write_to(&mut page, image::ImageFormat::Png).unwrap();
         let page = crate::thumbnail::make_thumbnail(&page.into_inner(), 8, false).unwrap();
-        assert!(!warning_with(Some(page)).contains(rules::WARNING_NO_IMAGES));
-        assert!(warning_with(None).contains(rules::WARNING_NO_IMAGES), "no PDF library, no thumbnail: still without images");
+        assert!(!warning_with(Some(page.clone()), false).contains(rules::WARNING_NO_IMAGES));
+        assert!(warning_with(None, false).contains(rules::WARNING_NO_IMAGES), "no PDF library, no thumbnail: still without images");
+        assert!(warning_with(Some(page), true).contains(rules::WARNING_NO_IMAGES), "PDFs skipped: no thumbnail of them");
     }
 
     #[test]

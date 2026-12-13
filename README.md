@@ -41,7 +41,8 @@ Version: 2026.50.2
 - **Metadata extraction** — from `info.json` (in the archive, or beside a lone archive), `.url` files and the folder structure
   through [path patterns](#path-patterns)
 - **Thumbnails** — up to N images per archive (JPEG; animated GIFs stay animated), stored
-  once even when many archives share them; PDF previews with pdfium
+  once even when many archives share them; PDF previews with pdfium (can be turned off, and those
+  made removed with *Maintenance → Remove PDF images*)
 - **Scale, presupport and warning detection** — scales such as `28mm`, `32mm`, `1/35` (a model
   can have several); Lychee / Chitubox / presupported STL detection; warnings for archives
   with presupported STLs, no images, no printable files, nested archives or (optionally) low compression or a file name that does not

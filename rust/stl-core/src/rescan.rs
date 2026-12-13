@@ -49,7 +49,7 @@ pub fn rescan(path: &str, old_size: Option<i64>, old_mtime: Option<i64>, old_has
     let pats = patterns(&opts.presupport_patterns)?;
     // The catalog listed above, not listed again.
     let listed = members.as_deref().ok_or("the server cannot read this archive; left unchanged")?;
-    let extracted = crate::crawler::extract_listed(path, listed, &opts.unrar, Some(0));
+    let extracted = crate::crawler::extract_listed(path, listed, &opts.unrar, Some(0), false);
     if extracted.names.is_empty() {
         return Err("Could not read archive contents — left unchanged".into());
     }

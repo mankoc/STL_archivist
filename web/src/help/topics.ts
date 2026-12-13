@@ -115,7 +115,7 @@ export const TOPICS: Topic[] = [
       { list: [
         "**Missing records** — records whose archive is no longer on disk are noted first, so they can be matched if the archive turns up elsewhere.",
         "**Fingerprints** — each archive gets a fingerprint from its contents' CRCs, without decompressing it. An archive whose size and date match its record is not even read again (its size alone, with *Detect changed archives by size only* in the library settings: for drives or sync tools that change dates without changing files; an archive changed in place to the very same size then needs Rescan).",
-        "**New and changed archives** are read in parallel (*Parallel workers* setting): file list, images (up to *Thumbnails per archive*, at *Thumbnail size*), metadata, scales, presupports and warnings. With embeddings during crawls on, their [AI embeddings](embeddings) are computed too.",
+        "**New and changed archives** are read in parallel (*Parallel workers* setting): file list, images (up to *Thumbnails per archive*, at *Thumbnail size*; PDFs' first pages too, unless *Make thumbnails of PDFs* is off), metadata, scales, presupports and warnings. With embeddings during crawls on, their [AI embeddings](embeddings) are computed too.",
         "**Moved archives** — an archive with a known fingerprint at a new path takes over its old record, keeping its edits, tags and images.",
         "**Gone archives** — records of archives that vanished from the library are deleted (or [marked missing](monitored-folders) by monitored crawls). Records elsewhere wait for their own folder's crawl, so other drives stay asleep; a new archive that matches one is still recognised as moved. Nothing is deleted below a folder that could not be read, and a library that comes back empty (a disconnected share, say) is only marked missing; a marked archive that returns is unmarked. Libraries inside the crawled one are left to their own crawls.",
         "**Sidecars** — with [sidecars](sidecars) on, each folder's `METADATA.7z` is imported first (restoring records without reading the archives) and written afterwards.",
@@ -450,7 +450,7 @@ export const TOPICS: Topic[] = [
         "**Find duplicate entries** lists records that catalogue the same archive twice.",
         "On that list: **Find moved in DB** looks for each missing record's archive among the other records; **Merge moved** moves its metadata there. **Search in folder…** looks for missing archives in a folder you pick and points the records at them. **Remove selected** / **Remove all missing** delete records. Actions apply to ticked rows, or to all when none is ticked.",
         "**Remove missing archives** deletes the records of every archive marked missing — for example those [monitored folders](monitored-folders) marked. Files are not touched.",
-        "**Prune images** keeps at most N images per model; **Compact database** (administrators) reclaims space after large deletions: the database and the thumbnail store are rewritten without their free pages, and thumbnails no image uses any more are dropped (thumbnails wait while the store is rewritten; each file needs room for a copy on its drive).",
+        "**Prune images** keeps at most N images per model; **Remove PDF images** deletes the thumbnails crawls made of PDFs, then checks the images warning again; **Compact database** (administrators) reclaims space after large deletions: the database and the thumbnail store are rewritten without their free pages, and thumbnails no image uses any more are dropped (thumbnails wait while the store is rewritten; each file needs room for a copy on its drive).",
       ] },
       { h: "Warnings, hashes and embeddings" },
       { list: [
@@ -532,7 +532,7 @@ export const TOPICS: Topic[] = [
         "**Library** (administrators change, everyone sees; once something is changed, a bar at the bottom offers **Save** and **Undo changes**):",
       ] },
       { table: { head: ["Section", "Settings"], rows: [
-        ["Crawler", "Thumbnails per archive, thumbnail size, the size of model viewer captures (the thumbnail size unless set), parallel workers, detect changed archives by size only, check monitored folders every N minutes, crawl subfolders, AI image embeddings, compute embeddings during crawls (the list of STL files is always stored)"],
+        ["Crawler", "Thumbnails per archive, thumbnail size, the size of model viewer captures (the thumbnail size unless set), make thumbnails of PDFs (their first page; off, crawls skip PDFs), parallel workers, detect changed archives by size only, check monitored folders every N minutes, crawl subfolders, AI image embeddings, compute embeddings during crawls (the list of STL files is always stored)"],
         ["Warnings", "Which warnings crawls raise, the low-compression threshold, presupport file-name patterns"],
         ["Archive files", "Allow Sort files and Rename to match pattern, allow Delete files, the trash folder"],
         ["AI tagger", "Temperature"],

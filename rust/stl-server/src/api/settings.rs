@@ -20,6 +20,8 @@ pub struct Settings {
     pub max_thumbnails: usize,
     /// Longest thumbnail edge in pixels.
     pub max_thumb_size: u32,
+    /// Crawls make a thumbnail of each PDF's first page (among the `max_thumbnails`); off, PDFs are not read.
+    pub pdf_thumbnails: bool,
     /// Longest edge of a thumbnail made from a model viewer capture (default: `max_thumb_size`).
     pub view_thumb_size: u32,
     /// Parallel crawl workers.
@@ -72,6 +74,7 @@ impl Settings {
         Settings {
             max_thumbnails: s.max_thumbnails(),
             max_thumb_size: s.max_thumb_size(),
+            pdf_thumbnails: s.pdf_thumbnails(),
             view_thumb_size: s.view_thumb_size(),
             max_workers: s.max_workers(),
             recurse_subdirs: s.recurse_subdirs(),
