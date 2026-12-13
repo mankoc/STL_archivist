@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.50.3 — 2026-12-13
 
 - **PDFs as thumbnails, or not:** *Settings → Library → Crawler → Make thumbnails of PDFs* (on by default, as before).
   Off, crawls do not read the PDFs in archives, and they take no thumbnail's place.
