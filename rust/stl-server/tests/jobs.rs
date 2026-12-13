@@ -376,9 +376,17 @@ async fn maintenance_jobs() {
     assert_eq!(wait(&lib, &ed, id).await["job"]["message"], "2 computed, 0 skipped (no thumbnail or not decodable)");
     assert_eq!(count(&lib, "SELECT count(*) FROM images WHERE dhash LIKE '2:%' AND length(dhash) = 34"), 2);
 
+    // Images made from PDFs go, and a model left without pictures gets the warning.
+    lib.state.db.with(|c| c.execute("UPDATE images SET filename = 'guide.PDF' WHERE id = (SELECT min(id) FROM images)", [])).unwrap();
+    let id = submit(&lib, &ed, json!({"kind": "remove_pdf_images"})).await;
+    let v = wait(&lib, &ed, id).await;
+    assert_eq!(v["job"]["state"], "done", "{v}");
+    assert!(v["job"]["message"].as_str().unwrap().starts_with("1 PDF image(s) removed from 1 model(s)"), "{v}");
+    assert_eq!(count(&lib, "SELECT count(*) FROM images"), 1);
+
     // Prune to zero images per model.
     let id = submit(&lib, &ed, json!({"kind": "prune_images", "keep": 0})).await;
-    assert_eq!(wait(&lib, &ed, id).await["job"]["message"], "2 image(s) removed from 2 model(s)");
+    assert_eq!(wait(&lib, &ed, id).await["job"]["message"], "1 image(s) removed from 1 model(s)");
     assert_eq!(count(&lib, "SELECT count(*) FROM images"), 0);
 
     // Compacting needs an administrator.
@@ -396,7 +404,7 @@ async fn maintenance_jobs() {
     assert_eq!(lib.state.thumbs.get_many(&[999]).unwrap().len(), 1);
 
     let jobs = call(&lib.state, "GET", "/api/jobs", Some(&ed), None).await.json();
-    assert_eq!(jobs.as_array().unwrap().len(), 5);
+    assert_eq!(jobs.as_array().unwrap().len(), 6);
 }
 
 #[tokio::test(flavor = "multi_thread")]

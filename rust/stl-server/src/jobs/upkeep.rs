@@ -95,6 +95,42 @@ pub(super) fn prune_images(lib: &Library, job: &Job, keep: usize) -> Result<Stri
     Ok(format!("{images} image(s) removed from {models} model(s)"))
 }
 
+/// Remove PDF images: delete the thumbnails made from PDFs, then check the images warning
+/// again (a model whose only pictures were PDFs is without images now).
+pub(super) fn remove_pdf_images(lib: &Library, job: &Job) -> Result<String, String> {
+    let rows = lib.db.with(maintenance::pdf_images).map_err(db_err)?;
+    job.ctl.set_total(rows.len() as u64);
+    lib.job_log(job, format!("Removing {} image(s) made from PDFs…", rows.len()));
+    let mut models: Vec<i64> = rows.iter().map(|&(_, m)| m).collect();
+    models.dedup();
+    let mut removed = 0usize;
+    for chunk in rows.chunks(PRUNE_BATCH) {
+        if job.stopped() {
+            break;
+        }
+        let ids: Vec<i64> = chunk.iter().map(|&(i, _)| i).collect();
+        lib.db.with_tx(|tx| maintenance::delete_images(tx, &ids)).map_err(db_err)?;
+        let refs: Vec<u64> = ids.iter().map(|&i| i as u64).collect();
+        lib.drop_thumbs(&refs).map_err(db_err)?;
+        let mut owners: Vec<i64> = chunk.iter().map(|&(_, m)| m).collect();
+        owners.dedup();
+        let paths = lib.db.with(|c| stl_core::storage::model_editor::archive_paths(c, &owners)).map_err(db_err)?;
+        job.touch_sidecars(paths.into_values());
+        removed += ids.len();
+        job.ctl.advance(chunk.len() as u64);
+    }
+    let mut message = format!("{removed} PDF image(s) removed from {} model(s)", models.len());
+    if removed > 0 && !job.stopped() {
+        let log = |line: String| lib.job_log(job, line);
+        let r = crate::maint::recheck_warnings(lib, &job.ctl, &log, crate::maint::Recheck::NoImages)?;
+        job.touch_sidecars(r.touched);
+        if r.added > 0 {
+            message.push_str(&format!("; {} now without images", r.added));
+        }
+    }
+    Ok(message)
+}
+
 pub(super) fn compute_embeddings(lib: &Library, job: &Job, all: bool) -> Result<String, String> {
     use stl_core::storage::vectors;
     let log = |line: String| lib.job_log(job, line);

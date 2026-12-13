@@ -875,6 +875,7 @@ One of:
 - `kind: "reread_links"` — `overwrite`: Read every archive's `.url` and `info.json` again (as a crawl does) into empty fields, or over them with `overwrite`; tags are added.
 - `kind: "recompute_dhashes"` — `all`: Compute perceptual hashes from stored thumbnails (all, or only missing / outdated).
 - `kind: "prune_images"` — `keep`: Keep at most `keep` images per model (the oldest).
+- `kind: "remove_pdf_images"`: Delete the images made from PDFs in archives, then check the images warning again.
 - `kind: "compact_database"`: `VACUUM` the database and truncate its write-ahead log; drop unused thumbnails and rewrite the thumbnail store without its free pages.
 - `kind: "compute_embeddings"` — `all`: Compute CLIP embeddings from stored thumbnails (all, or only images without one).
 - `kind: "find_content_duplicates"` — `threshold`: Find Duplicate Archives → STL files: archive pairs whose file lists (name and size) overlap by at least `threshold` (0–1) of the larger list.
@@ -1491,6 +1492,7 @@ The settings, with their effective values (defaults filled in).
 | `monitor_interval_minutes` | integer | Monitored folders are checked this often (minutes, 1 to 1440). |
 | `openai_model` | string | The model asked at the OpenAI-compatible endpoint (for example `gemini-flash-lite-latest`). |
 | `openrouter_model` | string | The OpenRouter model id (for example `nvidia/nemotron-3.5-super-vl:free`). |
+| `pdf_thumbnails` | boolean | Crawls make a thumbnail of each PDF's first page (among the `max_thumbnails`); off, PDFs are not read. |
 | `presupport_patterns` | string[] | Regular expressions for presupported STL file names (case-insensitive). |
 | `recurse_subdirs` | boolean |  |
 | `trash_folder_path` | string |  |

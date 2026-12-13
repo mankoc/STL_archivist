@@ -2441,6 +2441,9 @@ export interface components {
             kind: "prune_images";
         } | {
             /** @enum {string} */
+            kind: "remove_pdf_images";
+        } | {
+            /** @enum {string} */
             kind: "compact_database";
         } | {
             all?: boolean;
@@ -3345,6 +3348,8 @@ export interface components {
             openai_model: string;
             /** @description The OpenRouter model id (for example `nvidia/nemotron-3.5-super-vl:free`). */
             openrouter_model: string;
+            /** @description Crawls make a thumbnail of each PDF's first page (among the `max_thumbnails`); off, PDFs are not read. */
+            pdf_thumbnails: boolean;
             /** @description Regular expressions for presupported STL file names (case-insensitive). */
             presupport_patterns: string[];
             recurse_subdirs: boolean;

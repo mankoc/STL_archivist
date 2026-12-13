@@ -43,6 +43,7 @@ const KIND_LABEL: Record<string, string> = {
   verify_archives: "Verify archives",
   recompute_dhashes: "Recompute image hashes",
   prune_images: "Prune images",
+  remove_pdf_images: "Remove PDF images",
   compact_database: "Compact database",
   compute_embeddings: "Compute embeddings",
   find_content_duplicates: "Find duplicate STL files",

@@ -6921,6 +6921,21 @@
           },
           {
             "type": "object",
+            "description": "Delete the images made from PDFs in archives, then check the images warning again.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "remove_pdf_images"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "`VACUUM` the database and truncate its write-ahead log; drop unused\nthumbnails and rewrite the thumbnail store without its free pages.",
             "required": [
               "kind"
@@ -9706,6 +9721,7 @@
         "required": [
           "max_thumbnails",
           "max_thumb_size",
+          "pdf_thumbnails",
           "view_thumb_size",
           "max_workers",
           "recurse_subdirs",
@@ -9802,6 +9818,10 @@
           "openrouter_model": {
             "type": "string",
             "description": "The OpenRouter model id (for example `nvidia/nemotron-3.5-super-vl:free`)."
+          },
+          "pdf_thumbnails": {
+            "type": "boolean",
+            "description": "Crawls make a thumbnail of each PDF's first page (among the `max_thumbnails`); off, PDFs are not read."
           },
           "presupport_patterns": {
             "type": "array",

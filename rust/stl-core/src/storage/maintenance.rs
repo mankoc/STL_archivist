@@ -220,6 +220,13 @@ pub fn excess_images(conn: &Connection, model_ids: &[i64], keep: usize) -> Resul
     Ok((pruned, excess))
 }
 
+/// `remove_pdf_images`: `(image id, model id)` of every image made from a PDF in an
+/// archive (its name ends in `.pdf`), by model.
+pub fn pdf_images(conn: &Connection) -> Result<Vec<(i64, i64)>> {
+    let mut st = conn.prepare("SELECT id, model_id FROM images WHERE lower(filename) LIKE '%.pdf' ORDER BY model_id, id")?;
+    st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+}
+
 /// Delete images by id (their vectors go with them through the TEMP trigger).
 pub fn delete_images(tx: &Transaction, ids: &[i64]) -> Result<usize> {
     let json = super::id_json(ids);
