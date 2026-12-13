@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **PDFs as thumbnails, or not:** *Settings → Library → Crawler → Make thumbnails of PDFs* (on by default, as before).
+  Off, crawls do not read the PDFs in archives, and they take no thumbnail's place.
+- **Maintenance → Remove PDF images:** deletes the thumbnails made from PDFs, then checks the images warning again
+  (a model whose only pictures were PDFs gets *Archive without images*).
+
 ## 2026.50.2 — 2026-12-12
 
 - **Sort files… and Rename to match pattern… are hidden when they are not allowed:** *Actions* and the right-click menu
@@ -66,10 +73,6 @@
   next time (remembered in this browser).
 - **Fixed: "unknown group \"library\"" in the filter pane:** the Library section no longer offers *Any / Has a value /
   None* (every model has a library, and the server has no such filter for it), which emptied the table.
-- **PDFs as thumbnails, or not:** *Settings → Library → Crawler → Make thumbnails of PDFs* (on by default, as before).
-  Off, crawls do not read the PDFs in archives, and they take no thumbnail's place.
-- **Maintenance → Remove PDF images:** deletes the thumbnails made from PDFs, then checks the images warning again
-  (a model whose only pictures were PDFs gets *Archive without images*).
 
 ## 2026.50.0 — 2026-12-11
 
