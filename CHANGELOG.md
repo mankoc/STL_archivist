@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.50.2 — 2026-12-12
 
 - **Sort files… and Rename to match pattern… are hidden when they are not allowed:** *Actions* and the right-click menu
   show them only with *Settings → Library → Archive files → Allow Sort files and Rename to match pattern* on (it is off
