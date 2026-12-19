@@ -1,4 +1,4 @@
-import { CLEAR_PRESUPPORTS, emptyForm, toRequest } from "./massEdit";
+import { CLEAR_PRESUPPORTS, emptyForm, parsedEffect, toRequest } from "./massEdit";
 
 describe("mass edit request", () => {
   it("sends nothing for an untouched form", () => {
@@ -40,5 +40,14 @@ describe("mass edit request", () => {
     f.findFields = ["title"];
     f.findRegex = true;
     expect(toRequest(f, [1]).find).toEqual({ find: "x", replace: "", case: false, regex: true, fields: ["title"] });
+  });
+});
+
+describe("parsed values", () => {
+  it("overwrite by default", () => expect(emptyForm().overwrite).toBe(true));
+  it("replace, keep or fill", () => {
+    expect(parsedEffect(["title"], "title", true)).toBe("replace");
+    expect(parsedEffect(["title"], "title", false)).toBe("kept");
+    expect(parsedEffect(["title"], "creator", true)).toBe("fill");
   });
 });

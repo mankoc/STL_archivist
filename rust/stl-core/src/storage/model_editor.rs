@@ -585,6 +585,31 @@ impl Replacer {
     }
 }
 
+/// Which of the `extracted` fields (with a value) model `id` has already: those a mass edit
+/// replaces with `overwrite`, and leaves alone without it (as `apply_extracted` judges them).
+pub fn filled_fields(conn: &rusqlite::Connection, id: i64, extracted: &[(String, String)]) -> EResult<Vec<String>> {
+    let Some((row, _)) = load_row(conn, id)? else { return Ok(Vec::new()) };
+    let set = |v: Option<i64>| v.is_some_and(|n| n != 0);
+    Ok(extracted
+        .iter()
+        .filter(|(_, value)| !value.is_empty())
+        .filter(|(attr, _)| match attr.as_str() {
+            "source" => !empty(&row.source),
+            "creator" => !empty(&row.creator),
+            "title" => !empty(&row.title),
+            "url" => !empty(&row.url),
+            "release_date" => set(row.release_year),
+            "sculptor_name" => set(row.sculptor_id),
+            "collection_name" => set(row.collection_id),
+            "subcollection_name" => set(row.subcollection_id),
+            "sequence" => set(row.sequence),
+            "release_name" => set(row.release_id),
+            _ => false,
+        })
+        .map(|(attr, _)| attr.clone())
+        .collect())
+}
+
 /// `path_pattern.apply_extracted_to_model` on a row.
 fn apply_extracted(tx: &Transaction, row: &mut Row, extracted: &[(String, String)], overwrite: bool) -> EResult<()> {
     let should = |current_empty: bool| overwrite || current_empty;

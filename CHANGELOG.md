@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Mass edit replaces by default:** *Parsed and typed values replace existing ones* and AI fill's *Replace filled
+  fields* start on. In the path pattern's sample, a value that replaces one the model has is highlighted; with the
+  switch off it is struck out (the model keeps its own). *Read values from the paths, or ask the AI* starts open.
+- **Less rounded buttons:** buttons, icon buttons and segmented controls have half the corner radius they had (as
+  round as the fields), instead of pill shapes.
+
 ## 2026.50.3 — 2026-12-13
 
 - **PDFs as thumbnails, or not:** *Settings → Library → Crawler → Make thumbnails of PDFs* (on by default, as before).

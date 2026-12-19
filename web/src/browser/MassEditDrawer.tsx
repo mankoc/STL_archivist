@@ -12,7 +12,7 @@ import { type PointerEvent as ReactPointerEvent, useEffect, useState } from "rea
 import { api, unwrap } from "../api/client";
 import { PathText } from "../PathText";
 import { StickyActions } from "../shell/StickyActions";
-import { CLEAR_PRESUPPORTS, emptyForm, FIND_FIELDS, MANUAL, type ManualField, type MassForm, toRequest } from "./massEdit";
+import { CLEAR_PRESUPPORTS, emptyForm, FIND_FIELDS, MANUAL, type ManualField, type MassForm, parsedEffect, toRequest } from "./massEdit";
 import { clampWidth, loadWidth, MASS_EDIT, saveWidth } from "./paneWidth";
 import { AiPatternButton } from "./AiPatternButton";
 import { PatternTools } from "./PatternTools";
@@ -31,7 +31,7 @@ export function MassEditDrawer({ ids, opened, onClose }: { ids: number[]; opened
   const [saving, setSaving] = useState(false);
   const [all, setAll] = useState(false);
   // The path pattern and AI fill, folded away until wanted.
-  const [fromPath, setFromPath] = useState(false);
+  const [fromPath, setFromPath] = useState(true);
   // The drawer's width, dragged by its left edge.
   const [width, setWidth] = useState(() => loadWidth(MASS_EDIT.key, MASS_EDIT.fallback, MASS_EDIT.min));
   const [dragging, setDragging] = useState(false);
@@ -62,10 +62,10 @@ export function MassEditDrawer({ ids, opened, onClose }: { ids: number[]; opened
     if (opened) {
       setForm(emptyForm());
       setAll(false);
-      setFromPath(false);
+      setFromPath(true);
     }
   }, [opened]);
-  const [aiOverwrite, setAiOverwrite] = useState(false);
+  const [aiOverwrite, setAiOverwrite] = useState(true);
   const aiFill = async () => {
     try {
       const job = unwrap(await api.POST("/api/jobs", { body: { kind: "ai_fill", ids, overwrite: aiOverwrite } }));
@@ -82,7 +82,7 @@ export function MassEditDrawer({ ids, opened, onClose }: { ids: number[]; opened
     enabled: opened && pattern !== "",
     placeholderData: keepPreviousData,
   });
-  const preview = pattern && parsed.data ? parsed.data.map((r) => ({ archive_path: r.archive_path, fields: r.fields as [string, string][] })) : null;
+  const preview = pattern && parsed.data ? parsed.data.map((r) => ({ archive_path: r.archive_path, fields: r.fields as [string, string][], filled: r.filled })) : null;
   const choices = useQuery({
     queryKey: ["lookups", "choices"],
     queryFn: async () => unwrap(await api.GET("/api/editor/choices")) as Record<string, string[]>,
@@ -226,6 +226,15 @@ export function MassEditDrawer({ ids, opened, onClose }: { ids: number[]; opened
                       ? `${matched} of ${count(preview.length, "path")} match.`
                       : `The first ${preview.length} of ${ids.length} paths: ${matched} match.`}
                   </Text>
+                  {preview.some((p) => p.filled.length > 0) && (
+                    <Text size="xs" c="dimmed">
+                      {form.overwrite ? (
+                        <><span className={classes.replace}>Highlighted</span>: replaces a value the model has.</>
+                      ) : (
+                        <><span className={classes.kept}>Struck out</span>: the model has a value, left as it is.</>
+                      )}
+                    </Text>
+                  )}
                   {!all && ids.length > PREVIEW_ROWS && (
                     <Button size="compact-xs" variant="default" onClick={() => setAll(true)} data-testid="mass-parse-all">
                       Show all parsed values
@@ -246,9 +255,16 @@ export function MassEditDrawer({ ids, opened, onClose }: { ids: number[]; opened
                       {preview.map((p) => (
                         <Table.Tr key={p.archive_path} c={p.fields.length ? undefined : "dimmed"}>
                           <Table.Td><PathText size="xs" path={p.archive_path} /></Table.Td>
-                          {columns.map((c) => (
-                            <Table.Td key={c}>{p.fields.find(([k]) => k === c)?.[1] ?? ""}</Table.Td>
-                          ))}
+                          {columns.map((c) => {
+                            const value = p.fields.find(([k]) => k === c)?.[1] ?? "";
+                            const effect = value ? parsedEffect(p.filled, c, form.overwrite) : "fill";
+                            return (
+                              <Table.Td key={c} className={classes[effect]} data-effect={effect}
+                                title={effect === "replace" ? "Replaces the model's current value" : effect === "kept" ? "Not used: the model has a value" : undefined}>
+                                {value}
+                              </Table.Td>
+                            );
+                          })}
                         </Table.Tr>
                       ))}
                     </Table.Tbody>

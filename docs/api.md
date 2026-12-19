@@ -1215,6 +1215,7 @@ Whether an OpenRouter API key is set (the key itself is never sent back).
 |---|---|---|
 | `archive_path` | string |  |
 | `fields` | [][] | What the pattern extracted (`title`, `sculptor_name`, `release_name`, …), in pattern order; empty when the path does not match. |
+| `filled` | string[] | The `fields` the model has a value for already (replaced when the mass edit overwrites). |
 | `id` | integer |  |
 
 ### PasswordChange

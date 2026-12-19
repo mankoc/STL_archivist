@@ -1,5 +1,5 @@
 // The client's Mantine theme: rounded corners throughout — boxes (cards,
-// modals, menus) more than fields, and pill-shaped buttons.
+// modals, menus) more than fields and buttons.
 import {
   ActionIcon,
   Alert,
@@ -20,9 +20,10 @@ export const theme = createTheme({
   // Inputs, table highlights, images and anything not listed below.
   defaultRadius: "md",
   components: {
-    Button: Button.extend({ defaultProps: { radius: "xl" } }),
-    ActionIcon: ActionIcon.extend({ defaultProps: { radius: "xl" } }),
-    SegmentedControl: SegmentedControl.extend({ defaultProps: { radius: "xl" } }),
+    // Half the pill shape they had: as round as the fields.
+    Button: Button.extend({ defaultProps: { radius: "md" } }),
+    ActionIcon: ActionIcon.extend({ defaultProps: { radius: "md" } }),
+    SegmentedControl: SegmentedControl.extend({ defaultProps: { radius: "md" } }),
     // Square-ish, so that they do not read as radio buttons.
     Checkbox: Checkbox.extend({ defaultProps: { radius: "sm" } }),
     Card: Card.extend({ defaultProps: { radius: "lg" } }),

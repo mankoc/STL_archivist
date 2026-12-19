@@ -371,6 +371,8 @@ pub struct Parsed {
     /// What the pattern extracted (`title`, `sculptor_name`, `release_name`, …), in
     /// pattern order; empty when the path does not match.
     pub fields: Vec<(String, String)>,
+    /// The `fields` the model has a value for already (replaced when the mass edit overwrites).
+    pub filled: Vec<String>,
 }
 
 /// What a path pattern extracts from each model's archive path (the mass
@@ -385,15 +387,16 @@ pub async fn parse_paths(State(lib): State<AppState>, _me: CurrentUser, Json(req
         .run(move |lib| {
             let paths = lib.db.with(|c| model_editor::archive_paths(c, &req.ids))?;
             let pattern = req.pattern.trim().to_string();
-            Ok(req
-                .ids
-                .iter()
-                .filter_map(|id| paths.get(id).map(|p| (*id, p.clone())))
-                .map(|(id, archive_path)| {
-                    let fields = if pattern.is_empty() { Vec::new() } else { stl_core::path_pattern::parse_path(&pattern, &archive_path) };
-                    Parsed { id, archive_path, fields }
-                })
-                .collect())
+            let mut out = Vec::new();
+            for (id, archive_path) in req.ids.iter().filter_map(|id| paths.get(id).map(|p| (*id, p.clone()))) {
+                let fields = if pattern.is_empty() { Vec::new() } else { stl_core::path_pattern::parse_path(&pattern, &archive_path) };
+                let filled = lib
+                    .db
+                    .with(|c| Ok::<_, rusqlite::Error>(model_editor::filled_fields(c, id, &fields)))?
+                    .map_err(|e| ApiError::internal(e.to_string()))?;
+                out.push(Parsed { id, archive_path, fields, filled });
+            }
+            Ok(out)
         })
         .await?;
     Ok(Json(out))

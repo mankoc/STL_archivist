@@ -48,11 +48,18 @@ function presupportsValue(choice: string): string | null {
   return choice === CLEAR_PRESUPPORTS ? "" : choice;
 }
 
+/** What a parsed value does to its model: replaces a value it has (`replace`), is left out because the model
+ * has one and nothing is overwritten (`kept`), or fills an empty field (`fill`). */
+export function parsedEffect(filled: readonly string[], field: string, overwrite: boolean): "replace" | "kept" | "fill" {
+  if (!filled.includes(field)) return "fill";
+  return overwrite ? "replace" : "kept";
+}
+
 export function emptyForm(): MassForm {
   const blank = Object.fromEntries(MANUAL.map(([k]) => [k, ""])) as Record<ManualField, string>;
   const off = Object.fromEntries(MANUAL.map(([k]) => [k, false])) as Record<ManualField, boolean>;
   return {
-    pattern: "", overwrite: false, manual: blank, clear: off, scale: "", presupports: "", release: "",
+    pattern: "", overwrite: true, manual: blank, clear: off, scale: "", presupports: "", release: "",
     collection: "", subcollection: "", category: "", sculptor: "", tags: "", clearTags: false, find: "", replace: "",
     findCase: false, findRegex: false, findFields: [], trim: false,
   };

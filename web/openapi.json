@@ -8818,7 +8818,8 @@
         "required": [
           "id",
           "archive_path",
-          "fields"
+          "fields",
+          "filled"
         ],
         "properties": {
           "archive_path": {
@@ -8839,6 +8840,13 @@
               ]
             },
             "description": "What the pattern extracted (`title`, `sculptor_name`, `release_name`, …), in\npattern order; empty when the path does not match."
+          },
+          "filled": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The `fields` the model has a value for already (replaced when the mass edit overwrites)."
           },
           "id": {
             "type": "integer",
