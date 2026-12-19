@@ -3042,6 +3042,8 @@ export interface components {
                 string,
                 string
             ][];
+            /** @description The `fields` the model has a value for already (replaced when the mass edit overwrites). */
+            filled: string[];
             /** Format: int64 */
             id: number;
         };

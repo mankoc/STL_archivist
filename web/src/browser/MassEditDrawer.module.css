@@ -17,3 +17,16 @@
     display: none;
   }
 }
+
+/* A parsed value in the preview that replaces the model's current value. */
+.replace {
+  background: var(--mantine-color-orange-light);
+  color: var(--mantine-color-orange-light-color);
+  font-weight: 600;
+}
+
+/* One left out: the model has a value and nothing is overwritten. */
+.kept {
+  color: var(--mantine-color-dimmed);
+  text-decoration: line-through;
+}

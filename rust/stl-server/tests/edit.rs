@@ -248,6 +248,7 @@ async fn parse_paths_previews_a_pattern() {
     assert_eq!(r.status, StatusCode::OK);
     let v = r.json();
     assert_eq!(v[0]["fields"], json!([["release_name", "030"], ["title", "Red riding hood"]]));
+    assert_eq!(v[0]["filled"], json!(["title"]), "the title is set (old 0), the release is not");
     let v = l.call("POST", "/api/models/parse-paths", Some(json!({"ids": l.ids, "pattern": "ZZZ_{title}"}))).await.json();
     assert_eq!(v[1]["fields"], json!([]));
     assert_eq!(l.title(l.ids[0]).as_deref(), Some("old 0"), "nothing saved");

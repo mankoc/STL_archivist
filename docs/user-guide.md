@@ -305,13 +305,15 @@ Editing needs the editor role.
 - **Mass edit** — select several models, then **Mass edit** (**Apply** and **Cancel** stay at
   the bottom, as **Save** does in *Edit*):
   - *Fields* sets values for all of them; **Clear** empties a field. With the *replace*
-    switch on, typed and parsed values replace existing ones; otherwise they only fill empty
-    fields. Scales and tags are added.
+    switch on (the default), typed and parsed values replace existing ones; off, they only fill
+    empty fields. Scales and tags are added.
   - *Find & replace* changes text in the chosen fields (optionally case-sensitive or a
     regular expression); *Trim* removes stray spaces.
-  - *Read values from the paths, or ask the AI* (folded away; click to open): *Path pattern*
-    takes values from each model's folder path and shows what it finds before saving; *AI fill*
-    asks the AI model in one job.
+  - *Read values from the paths, or ask the AI* (open; its arrow folds it): *Path pattern*
+    takes values from each model's folder path and shows what it finds before saving; a value
+    that replaces one the model has is highlighted, and with the *replace* switch off such a
+    value is struck out (the model keeps its own). *AI fill* asks the AI model in one job
+    (*Replace filled fields* is on by default).
 - **Remove from library** removes the selected records (and their images) from the catalogue;
   the archive files stay. Crawling the folder again brings them back.
 - **Settings → Tags & names** (`#/lookups` leads there) — tags, categories, collections, subcollections, scales, sculptors and releases: rename,
