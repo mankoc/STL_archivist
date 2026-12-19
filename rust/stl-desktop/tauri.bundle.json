@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "version": "2026.50.3",
+  "version": "2026.51.0",
   "bundle": {
     "active": true,
     "targets": ["nsis"],
