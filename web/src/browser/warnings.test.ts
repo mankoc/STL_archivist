@@ -1,4 +1,4 @@
-import { rowTone, warningLines, warningsByFile } from "./warnings";
+import { rowTone, warningLines, warningsByFile, whyText } from "./warnings";
 
 describe("rowTone", () => {
   it("colours rows by their warnings", () => {
@@ -26,5 +26,14 @@ describe("warningLines", () => {
   it("lists the warnings without blank lines", () => {
     expect(warningLines(" A \n\nB")).toEqual(["A", "B"]);
     expect(warningLines(null)).toEqual([]);
+  });
+});
+
+describe("whyText", () => {
+  it("says how many files raise a warning, how large they are and their share of the archive", () => {
+    expect(whyText([])).toBe("raised by something the archive lacks, not by a file");
+    expect(whyText([{ size: null }])).toBe("1 file, marked below");
+    expect(whyText([{ size: 1024 * 1024 }, { size: 1024 * 1024 }], 8 * 1024 * 1024)).toBe("2 files, 2.0 MB (25% of the archive), marked below");
+    expect(whyText([{ size: 2048 }])).toBe("1 file, 2.0 KB, marked below");
   });
 });

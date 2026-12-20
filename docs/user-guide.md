@@ -266,7 +266,8 @@ pages are in one menu at the top (Alt+4 opens it).
   MeshPeek on this computer → Choose program…** picks it (kept by the desktop app for this
   computer); **Find automatically** goes back to looking for it.
 - Warnings (for example *Archive without images*) show on the **Files** tab (marked ⚠), with
-  the files that trigger each one. *Archive without images* goes once the model has an image
+  the files that trigger each one, how large they are together and their share of the archive
+  (*Models with presupported stl — 12 files, 340.5 MB (48% of the archive)*). *Archive without images* goes once the model has an image
   of its own: one beside the archive, a view added from the model viewer, or an image dropped
   on the pane. A [file name warning](#file-name-check) shows the name expected.
 - Click an image to view it full screen at full resolution: the original is read from the

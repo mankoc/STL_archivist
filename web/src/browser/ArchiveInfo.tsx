@@ -11,7 +11,7 @@ import { useMemo } from "react";
 import { api, unwrap } from "../api/client";
 import { formatSize } from "../format";
 import { fileTree } from "./fileTree";
-import { warningsByFile } from "./warnings";
+import { warningsByFile, whyText } from "./warnings";
 
 export function FileList({ id, warned, onView }: { id: number; warned: boolean; onView: (file: string) => void }) {
   const q = useQuery({
@@ -33,6 +33,7 @@ export function FileList({ id, warned, onView }: { id: number; warned: boolean; 
     retry: false,
   });
   const warnings = useMemo(() => warningsByFile(details.data?.sections ?? []), [details.data]);
+  const archiveSize = useMemo(() => (q.data ?? []).reduce((a, f) => a + (f.size ?? 0), 0), [q.data]);
   if (q.isPending) return <Loader size="sm" />;
   if (q.isError) return <Alert color="red">{q.error.message}</Alert>;
   if (!q.data.length) {
@@ -55,7 +56,7 @@ export function FileList({ id, warned, onView }: { id: number; warned: boolean; 
                 </Text>
                 <Text span size="xs" c="dimmed">
                   {" — "}
-                  {s.note ?? whyText(s.members.length)}
+                  {s.note ?? whyText(s.members, archiveSize)}
                 </Text>
               </Text>
             </Group>
@@ -70,12 +71,6 @@ export function FileList({ id, warned, onView }: { id: number; warned: boolean; 
       <FileTreeView files={q.data} viewable={viewable} warnings={warnings} onView={onView} />
     </Stack>
   );
-}
-
-/** Why a warning is raised, from the number of files that trigger it. */
-export function whyText(files: number): string {
-  if (files === 0) return "raised by something the archive lacks, not by a file";
-  return `${files} file${files === 1 ? "" : "s"}, marked below`;
 }
 
 /** The archive's folders and files, all folders open; model files have a view button, and files behind a warning stand out. */
