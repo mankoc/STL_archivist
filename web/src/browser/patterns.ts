@@ -18,6 +18,23 @@ export const TOKENS: { token: string; aliases: string[]; field: string }[] = [
   { token: "url", aliases: [], field: "URL" },
 ];
 
+/** The pieces the chips under a pattern field add: separators, then the tokens (and, when
+ * reading paths, `*` for a folder level to skip). */
+export function patternPieces(mode: "sort" | "parse"): { piece: string; label: string; hint: string }[] {
+  return [
+    { piece: "/", label: "/", hint: "A folder level" },
+    { piece: " - ", label: "-", hint: "A dash between two parts" },
+    ...(mode === "parse" ? [{ piece: "*", label: "*", hint: "A folder level to skip" }] : []),
+    ...TOKENS.map((t) => ({ piece: `{${t.token}}`, label: t.token, hint: t.field })),
+  ];
+}
+
+/** `pattern` with `piece` added at its end; a `/` never starts it or doubles one. */
+export function appendPiece(pattern: string, piece: string): string {
+  if (piece === "/" && (pattern === "" || pattern.endsWith("/"))) return pattern;
+  return pattern + piece;
+}
+
 /** What Sort files does with fields without a value. */
 export type MissingMode = "unknown" | "empty" | "text";
 export interface MissingChoice {

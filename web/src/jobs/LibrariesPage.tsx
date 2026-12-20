@@ -13,6 +13,7 @@ import { JobLog } from "./JobsPage";
 import { PathText } from "../PathText";
 import { LibrariesCard } from "./LibrariesCard";
 import { AiPatternButton } from "../browser/AiPatternButton";
+import { PatternChips } from "../browser/PatternChips";
 import { PatternSample } from "../browser/PatternSample";
 
 export function LibrariesPage() {
@@ -50,6 +51,7 @@ export function LibrariesPage() {
                 value={crawl.pattern}
                 onChange={(e) => setCrawl({ ...crawl, pattern: e.currentTarget.value })}
               />
+              <PatternChips pattern={crawl.pattern} onChange={(pattern) => setCrawl((c) => c && { ...c, pattern })} mode="parse" />
               <AiPatternButton folder={crawl.folder} onPattern={(pattern) => setCrawl((c) => c && { ...c, pattern })} />
               <PatternSample folder={crawl.folder} pattern={crawl.pattern} />
               <Checkbox label="Re-extract archives whose content did not change" checked={crawl.force} onChange={(e) => setCrawl({ ...crawl, force: e.currentTarget.checked })} />

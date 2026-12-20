@@ -525,7 +525,9 @@ at the bottom of the page.
 A path pattern describes how your folders are named, so crawls and *Mass edit* can fill fields
 from them, and *Sort files* can build folders from fields. The pattern a folder was crawled with is
 kept, and Rescan fills empty fields from it as a crawl does. Each `{token}` matches one folder
-level (or the file name for the last one); `*` matches a level to ignore.
+level (or the file name for the last one); `*` matches a level to ignore. Under every pattern
+field a row of buttons adds `/`, ` - `, `*` (when reading paths) and each token at the end of the
+pattern, so it can be built without typing the braces.
 
 | Token | Aliases | Field |
 |---|---|---|

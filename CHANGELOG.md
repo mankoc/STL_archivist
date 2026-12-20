@@ -7,6 +7,9 @@
   switch off it is struck out (the model keeps its own). *Read values from the paths, or ask the AI* starts open.
 - **Less rounded buttons:** buttons, icon buttons and segmented controls have half the corner radius they had (as
   round as the fields), instead of pill shapes.
+- **Pattern buttons:** under every path pattern field (Set pattern, the crawl dialog, the Libraries page, Mass edit,
+  Sort files) a row of buttons adds `/`, ` - `, `*` (when reading paths) or a token such as `{creator}` or `{title}`
+  at the end of the pattern.
 
 ## 2026.50.3 — 2026-12-13
 

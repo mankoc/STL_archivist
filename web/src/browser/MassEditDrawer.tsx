@@ -15,6 +15,7 @@ import { StickyActions } from "../shell/StickyActions";
 import { CLEAR_PRESUPPORTS, emptyForm, FIND_FIELDS, MANUAL, type ManualField, type MassForm, parsedEffect, toRequest } from "./massEdit";
 import { clampWidth, loadWidth, MASS_EDIT, saveWidth } from "./paneWidth";
 import { AiPatternButton } from "./AiPatternButton";
+import { PatternChips } from "./PatternChips";
 import { PatternTools } from "./PatternTools";
 import { SuggestInput } from "./SuggestInput";
 import classes from "./MassEditDrawer.module.css";
@@ -212,6 +213,7 @@ export function MassEditDrawer({ ids, opened, onClose }: { ids: number[]; opened
               />
               <PatternTools pattern={form.pattern} onChange={(p) => set("pattern", p)} mode="parse" />
             </Group>
+            <PatternChips pattern={form.pattern} onChange={(p) => set("pattern", p)} mode="parse" />
             <AiPatternButton ids={ids} onPattern={(p) => set("pattern", p)} />
             {parsed.isError && pattern && (
               <Text size="xs" c="red">

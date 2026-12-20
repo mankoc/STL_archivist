@@ -4,6 +4,7 @@ import { ActionIcon, Group, Stack, Text, TextInput, Tooltip } from "@mantine/cor
 import { IconCheck, IconPencil, IconTrash, IconX } from "@tabler/icons-react";
 import { useState } from "react";
 
+import { PatternChips } from "../browser/PatternChips";
 import { PatternSample } from "../browser/PatternSample";
 
 export function StoredPattern({ folder, pattern, editor, onSave, fallback, sampleFolder, count, group, bare }: {
@@ -54,6 +55,7 @@ export function StoredPattern({ folder, pattern, editor, onSave, fallback, sampl
             </Group>
           }
         />
+        <PatternChips pattern={draft} onChange={setDraft} mode="parse" />
         {sampleFolder && <PatternSample folder={sampleFolder} pattern={draft || fallback || ""} />}
       </Stack>
     );

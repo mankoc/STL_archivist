@@ -10,6 +10,7 @@ import { api, unwrap } from "../api/client";
 import { AiPatternButton } from "./AiPatternButton";
 import { NameCheck } from "./NameCheck";
 import { PatternSample } from "./PatternSample";
+import { PatternChips } from "./PatternChips";
 import { PatternTools } from "./PatternTools";
 import { SAVED_PATTERNS, savedPatterns, usedPatterns } from "./patterns";
 
@@ -76,6 +77,7 @@ export function SetPatternModal({ place, onClose, onCrawl }: {
           data-autofocus
           data-testid="set-pattern-input"
         />
+        <PatternChips pattern={pattern} onChange={setPattern} mode="parse" />
         <Group gap="xs">
           <PatternTools
             pattern={pattern}
