@@ -1,4 +1,5 @@
-// Highlighting rows by their stored warnings (Settings → Appearance).
+// Highlighting rows by their stored warnings (Settings → Appearance), and why a warning is raised.
+import { formatSize } from "../format";
 
 /** The per-user setting (`/api/me/settings`): highlight rows with warnings. */
 export const HIGHLIGHT_WARNINGS = "highlight_warnings";
@@ -27,4 +28,16 @@ export function warningsByFile(sections: { warning: string; members: { name: str
 /** A model's warnings, one per line (empty lines left out). */
 export function warningLines(warning: string | null | undefined): string[] {
   return (warning ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+}
+
+/** Why a warning is raised, from the files that trigger it: how many, how large together
+ * and what share of the archive (`archiveSize`) that is, when their sizes are known. */
+export function whyText(files: { size?: number | null }[], archiveSize?: number): string {
+  if (files.length === 0) return "raised by something the archive lacks, not by a file";
+  const count = `${files.length} file${files.length === 1 ? "" : "s"}`;
+  const sizes = files.map((f) => f.size).filter((s): s is number => s != null);
+  if (sizes.length === 0) return `${count}, marked below`;
+  const total = sizes.reduce((a, b) => a + b, 0);
+  const share = archiveSize && archiveSize > 0 ? ` (${Math.round((total / archiveSize) * 100)}% of the archive)` : "";
+  return `${count}, ${formatSize(total)}${share}, marked below`;
 }

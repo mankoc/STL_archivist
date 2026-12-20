@@ -10,6 +10,8 @@
 - **Pattern buttons:** under every path pattern field (Set pattern, the crawl dialog, the Libraries page, Mass edit,
   Sort files) a row of buttons adds `/`, ` - `, `*` (when reading paths) or a token such as `{creator}` or `{title}`
   at the end of the pattern.
+- **Warning sizes:** on the Files tab, a warning raised by files (presupported stl, nested archives) says how large
+  those files are together and what share of the archive that is, e.g. *12 files, 340.5 MB (48% of the archive)*.
 
 ## 2026.50.3 — 2026-12-13
 
