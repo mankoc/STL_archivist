@@ -9,6 +9,7 @@ import { api, type Schemas, unwrap } from "../api/client";
 import { useShortPath } from "../paths";
 import { FolderPicker } from "../jobs/FolderPicker";
 import { folderPlace, type MissingChoice, type MissingMode, missingChoice, missingValue, namedByFolders, sortPattern, usedPatterns } from "./patterns";
+import { PatternChips } from "./PatternChips";
 import { PatternTools } from "./PatternTools";
 import classes from "./SortModal.module.css";
 import { count } from "../plural";
@@ -150,6 +151,7 @@ export function SortModal({ ids, opened, onClose }: { ids: number[]; opened: boo
           />
           <PatternTools pattern={pattern} onChange={changePattern} mode="sort" more={[{ label: "Used by folders", patterns: usedPatterns(libraries.data ?? []) }]} />
         </Group>
+        <PatternChips pattern={pattern} onChange={changePattern} mode="sort" />
         <Group align="flex-end" gap="xs">
           <Select
             label="Missing fields"

@@ -1,5 +1,5 @@
 import {
-  fieldLabel, folderPlace, missingChoice, missingValue, nameCheckText, namedByFolders, renamePlan, savedPatterns, sortPattern, usedPatterns, withoutPattern, withPattern } from "./patterns";
+  appendPiece, fieldLabel, folderPlace, missingChoice, missingValue, nameCheckText, namedByFolders, patternPieces, renamePlan, savedPatterns, sortPattern, usedPatterns, withoutPattern, withPattern } from "./patterns";
 
 const libraries = [
   {
@@ -117,5 +117,21 @@ describe("fieldLabel", () => {
     expect(fieldLabel("sculptor_name")).toBe("Sculptor");
     expect(fieldLabel("title")).toBe("Title");
     expect(fieldLabel("something_else")).toBe("something else");
+  });
+});
+
+describe("pattern chips", () => {
+  it("lists separators, then the tokens; * only when reading paths", () => {
+    const sort = patternPieces("sort").map((p) => p.piece);
+    expect(sort.slice(0, 3)).toEqual(["/", " - ", "{creator}"]);
+    expect(sort).not.toContain("*");
+    expect(patternPieces("parse").map((p) => p.piece)).toContain("*");
+  });
+  it("appends a piece, never a leading or doubled /", () => {
+    expect(appendPiece("", "{creator}")).toBe("{creator}");
+    expect(appendPiece("{creator}", "/")).toBe("{creator}/");
+    expect(appendPiece("{creator}/", "/")).toBe("{creator}/");
+    expect(appendPiece("", "/")).toBe("");
+    expect(appendPiece("{date}", " - ")).toBe("{date} - ");
   });
 });
