@@ -77,7 +77,9 @@ Version: 2026.51.2
 - **Duplicates** — archives sharing STL files (with their sizes, sorted by most shared or by size), archives with similar images (perceptual hash
   or AI embedding, skipping banners shared by many archives), models with equal or similar
   metadata (exact, Levenshtein, Soundex), with side-by-side comparison and a button
-  before each archive that deletes its file (to the trash folder when one is set)
+  before each archive that deletes its file (to the trash folder when one is set); *Resolve*
+  groups them and keeps one archive per group (largest, newest, most images or in a library),
+  for one group or all of them at once after a review
 - **Find by Image** — drop a picture to find models whose thumbnails look like it
 - **AI tagger** — a local vision model through llama.cpp (Qwen3-VL 4B by default, or Qwen2.5-VL 3B; chosen in
   *Settings → Components*, any GGUF via `ai.model`), a free OpenRouter vision model, or any OpenAI-compatible
