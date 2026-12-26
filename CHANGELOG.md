@@ -104,6 +104,12 @@
   (`#/library?q=dragon&tag=elves&sort=-added&model=123`), so a reload keeps them and a view can be bookmarked or
   sent. Opening a model adds a history step, so Back closes it; leaving the Library and coming back keeps
   everything. *Copy link* in a model's right-click menu copies a link to that model.
+- **Apply a new pattern to the archives already there:** crawls and rescans only fill empty fields, so a folder's new
+  path pattern left the values read with the old one. *Set pattern…* (right-click a folder in the Path section) now
+  has *Save and apply…*: it saves the pattern and opens Mass edit on the archives that use it, with the pattern
+  filled in and *replace* on, so the sample shows every value that changes before you apply. Mass edit's *Path
+  pattern* also starts with the pattern of the selected models' folder when they share one
+  (`POST /api/models/pattern`; `POST /api/libraries/folders/{id}/models` lists a folder pattern's archives).
 
 ## 2026.50.3 — 2026-12-13
 

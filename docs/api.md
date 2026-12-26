@@ -18,17 +18,17 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
   or `GET /api/jobs/{id}`.
 - Writes that change the library are announced on `/api/events` as `library_changed`.
 
-## Endpoints (112)
+## Endpoints (114)
 
 - [Sign-in and sessions](#sign-in-and-sessions) (6)
 - [Users and preferences](#users-and-preferences) (7)
 - [System](#system) (1)
 - [Browsing the library](#browsing-the-library) (12)
-- [Editing models](#editing-models) (14)
+- [Editing models](#editing-models) (15)
 - [Lookups (sculptors, collections, tags…)](#lookups-sculptors-collections-tags) (13)
 - [Thumbnails and images](#thumbnails-and-images) (3)
 - [Files and folders](#files-and-folders) (3)
-- [Libraries and their folders](#libraries-and-their-folders) (9)
+- [Libraries and their folders](#libraries-and-their-folders) (10)
 - [Jobs and events](#jobs-and-events) (8)
 - [Maintenance](#maintenance) (3)
 - [Backups](#backups) (4)
@@ -99,6 +99,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 | `POST /api/models/delete` | Remove models from the library (their images and thumbnails too). The archive files are not touched. | body: [IdsRequest](#idsrequest) | 200 [Changed](#changed) | 403 |
 | `POST /api/models/mass-edit` | Apply the mass editor's changes to the listed models in one transaction. | body: [MassEdit](#massedit) | 200 [MassResult](#massresult) | 400 |
 | `POST /api/models/parse-paths` | What a path pattern extracts from each model's archive path (the mass editor's "Show parsed values"); nothing is saved. | body: [ParseRequest](#parserequest) | 200 [Parsed](#parsed)[] |  |
+| `POST /api/models/pattern` | The path pattern the models' archives share, for Mass edit to start from. | body: [IdsRequest](#idsrequest) | 200 [SharedPattern](#sharedpattern) | 400 |
 | `GET /api/models/{id}/editor` | A model as the editor shows it. | path `id`: integer | 200 [EditorModel](#editormodel) | 404 |
 | `PUT /api/models/{id}/editor` | Save the editor's form for one model. | path `id`: integer<br>body: [EditorSave](#editorsave) | 204 | 400, 404 |
 | `POST /api/models/{id}/images` | Add images to a model (multipart form, one file per part). Each becomes a thumbnail (resized to the library's thumbnail size, or its view capture size with `view`); the original is not kept. | path `id`: integer<br>query `view`?: boolean<br>body: `multipart/form-data` | 200 [AddedImages](#addedimages) | 404, 413 |
@@ -148,6 +149,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 | `POST /api/libraries` | Add a folder (editors, inside their roots) to a library, or as a new library: 201, or 200 with the folder already there (in that library). Records of folders around it below the folder move into it. | body: [NewLibrary](#newlibrary) | 200 [LibraryInfo](#libraryinfo)<br>201 [LibraryInfo](#libraryinfo) | 400, 403, 404 |
 | `PATCH /api/libraries/folders/{id}` | Set a library folder's pattern, monitor it, exclude a folder below its root from crawls (deleting its records) or include it again, or move it with its records to another library or a new one (editors). A library left without folders goes. | path `id`: integer<br>body: [FolderChange](#folderchange) | 200 [LibraryFolder](#libraryfolder) | 400, 404 |
 | `GET /api/libraries/folders/{id}/folders` | Every folder of a library folder that holds archives, with its own pattern (Settings → Patterns). | path `id`: integer | 200 [FolderPatternRow](#folderpatternrow)[] | 404 |
+| `POST /api/libraries/folders/{id}/models` | The models that read their archives with these folders' pattern (*Set pattern* → *Save and apply*, which opens Mass edit on them), folder by folder. | path `id`: integer<br>body: [PatternScope](#patternscope) | 200 [ModelIds](#modelids) | 400, 404 |
 | `POST /api/libraries/folders/{id}/remove` | Remove one folder of a library (editors): its records go to the folder around it, or are deleted with their images when there is none. A library left without folders goes too. Files are not touched. | path `id`: integer | 200 [LibraryRemoved](#libraryremoved) | 404 |
 | `GET /api/libraries/name-check` | How many archives' names are not the ones their folders' path patterns give, with the stored patterns or with one being typed (editors). Nothing is changed. | query `folder`?: string \| null<br>query `pattern`?: string<br>query `below`?: boolean | 200 [NameCheck](#namecheck) | 403, 404 |
 | `GET /api/libraries/pattern-sample` | What a crawl with this pattern would read from a few archives directly in the folder, picked at random (editors). Nothing is changed. | query `folder`: string<br>query `pattern`: string | 200 [PatternSample](#patternsample)[] | 403 |
@@ -1084,6 +1086,12 @@ Models with equal or similar values in one column.
 | `id` | integer |  |
 | `images` | [ImageRef](#imageref)[] |  |
 
+### ModelIds
+
+| Field | Type | Description |
+|---|---|---|
+| `ids` | integer[] |  |
+
 ### ModelQuery
 
 | Field | Type | Description |
@@ -1250,6 +1258,13 @@ One archive, and what the pattern reads from its path.
 |---|---|---|
 | `fields` | [SampleField](#samplefield)[] | Empty when the pattern does not fit the path. |
 | `path` | string | Below the library folder's root. |
+
+### PatternScope
+
+| Field | Type | Description |
+|---|---|---|
+| `below` (optional) | boolean | The folders below them too (as *Set pattern*'s "Also set on the folders below"). |
+| `folders` | string[] | Folders relative to the library folder's root (`""` is the root). |
 
 ### PreviewFolder
 
@@ -1548,6 +1563,12 @@ Some of the settings (`PATCH`): the fields given change, the others stay. Each t
 | `warn_no_images` (optional) | boolean \| null |  |
 | `warn_no_printable` (optional) | boolean \| null |  |
 | `warn_presupported_stl` (optional) | boolean \| null |  |
+
+### SharedPattern
+
+| Field | Type | Description |
+|---|---|---|
+| `pattern` (optional) | string \| null | The path pattern the models' archives are read with (their folder's own, else their library folder's), when they all share one; null when they differ or have none. |
 
 ### SignIn
 

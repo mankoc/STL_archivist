@@ -402,6 +402,24 @@ pub async fn parse_paths(State(lib): State<AppState>, _me: CurrentUser, Json(req
     Ok(Json(out))
 }
 
+#[derive(Serialize, ToSchema)]
+pub struct SharedPattern {
+    /// The path pattern the models' archives are read with (their folder's own, else their
+    /// library folder's), when they all share one; null when they differ or have none.
+    pub pattern: Option<String>,
+}
+
+/// The path pattern the models' archives share, for Mass edit to start from.
+#[utoipa::path(post, path = "/api/models/pattern", tag = "editing", request_body = IdsRequest,
+    responses((status = 200, body = SharedPattern), (status = 400, body = crate::error::ErrorBody)))]
+pub async fn shared_pattern(State(lib): State<AppState>, _me: CurrentUser, Json(req): Json<IdsRequest>) -> Result<Json<SharedPattern>, ApiError> {
+    if req.ids.len() > 100_000 {
+        return Err(ApiError::bad_request("at most 100000 models"));
+    }
+    let pattern = lib.run(move |lib| Ok(lib.db.with(|c| stl_core::storage::libraries::shared_pattern(c, &req.ids))?)).await?;
+    Ok(Json(SharedPattern { pattern }))
+}
+
 // ── removing models ──────────────────────────────────────────────────────────
 
 #[derive(Deserialize, ToSchema)]

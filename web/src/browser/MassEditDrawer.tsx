@@ -12,7 +12,7 @@ import { type PointerEvent as ReactPointerEvent, useEffect, useState } from "rea
 import { api, unwrap } from "../api/client";
 import { PathText } from "../PathText";
 import { StickyActions } from "../shell/StickyActions";
-import { CLEAR_PRESUPPORTS, emptyForm, FIND_FIELDS, MANUAL, type ManualField, type MassForm, parsedEffect, toRequest } from "./massEdit";
+import { CLEAR_PRESUPPORTS, emptyForm, FIND_FIELDS, MANUAL, type ManualField, type MassForm, parsedEffect, startPattern, toRequest } from "./massEdit";
 import { clampWidth, loadWidth, MASS_EDIT, saveWidth } from "./paneWidth";
 import { AiPatternButton } from "./AiPatternButton";
 import { PatternChips } from "./PatternChips";
@@ -26,7 +26,13 @@ const MANUAL_CHOICES: Partial<Record<ManualField, string>> = { title: "titles", 
 /** Paths parsed as the pattern is typed; *Show all parsed values* parses every selected one. */
 const PREVIEW_ROWS = 5;
 
-export function MassEditDrawer({ ids, opened, onClose }: { ids: number[]; opened: boolean; onClose: () => void }) {
+export function MassEditDrawer({ ids, opened, onClose, pattern: given }: {
+  ids: number[];
+  opened: boolean;
+  onClose: () => void;
+  /** The path pattern to start with (*Set pattern* → *Save and apply*); else the one the models share. */
+  pattern?: string;
+}) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<MassForm>(emptyForm);
   const [saving, setSaving] = useState(false);
@@ -59,13 +65,24 @@ export function MassEditDrawer({ ids, opened, onClose }: { ids: number[]; opened
     setWidth(MASS_EDIT.fallback);
     saveWidth(MASS_EDIT.fallback, MASS_EDIT.key);
   };
+  // The pattern the models' folders share, to start from (not when one is given).
+  const shared = useQuery({
+    queryKey: ["shared-pattern", ids],
+    queryFn: async () => unwrap(await api.POST("/api/models/pattern", { body: { ids } })),
+    enabled: opened && given === undefined && ids.length > 0,
+  });
+  const sharedPattern = shared.data?.pattern;
   useEffect(() => {
     if (opened) {
-      setForm(emptyForm());
+      setForm({ ...emptyForm(), pattern: startPattern(given, null) });
       setAll(false);
       setFromPath(true);
     }
-  }, [opened]);
+  }, [opened, given]);
+  // Arrives after opening: taken while the pattern box is still empty.
+  useEffect(() => {
+    if (opened && given === undefined && sharedPattern) setForm((f) => (f.pattern === "" ? { ...f, pattern: startPattern(undefined, sharedPattern) } : f));
+  }, [opened, given, sharedPattern]);
   const [aiOverwrite, setAiOverwrite] = useState(true);
   const aiFill = async () => {
     try {
@@ -205,7 +222,13 @@ export function MassEditDrawer({ ids, opened, onClose }: { ids: number[]; opened
             <Group align="flex-end" gap="xs" wrap="nowrap">
               <TextInput
                 label="Path pattern"
-                description="Values parsed from each archive path, for example {sculptor}/{release} - {title}"
+                description={
+                  given !== undefined
+                    ? "The folder's new pattern: check what it reads and replaces below, then apply"
+                    : sharedPattern && form.pattern === sharedPattern
+                      ? "The pattern of the models' folder; values parsed from each archive path"
+                      : "Values parsed from each archive path, for example {sculptor}/{release} - {title}"
+                }
                 value={form.pattern}
                 onChange={(e) => set("pattern", e.currentTarget.value)}
                 flex={1}

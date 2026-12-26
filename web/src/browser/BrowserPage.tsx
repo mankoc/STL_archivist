@@ -130,6 +130,8 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   const [editing, setEditing] = useState<number | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [massEdit, setMassEdit] = useState(false);
+  // *Set pattern* → *Save and apply…*: Mass edit on the archives that use the new pattern.
+  const [applying, setApplying] = useState<{ ids: number[]; pattern: string } | null>(null);
   const [aiTagger, setAiTagger] = useState(false);
   // The models the AI check is about: the selection, or the right-clicked ones.
   const [aiCheck, setAiCheck] = useState<number[] | null>(null);
@@ -171,6 +173,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     }
     setEditing(null);
     setMassEdit(false);
+    setApplying(null);
     setAiTagger(false);
     setConfirmRemove(false);
     setConfirmDelete(false);
@@ -244,7 +247,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     deleteFiles: () => editor && deletes && some && setConfirmDelete(true),
     help: () => setShortcutsOpen(true),
   };
-  const overlay = editing != null || massEdit || aiTagger || aiCheck != null || confirmRemove || confirmDelete || sorting || renaming
+  const overlay = editing != null || massEdit || applying != null || aiTagger || aiCheck != null || confirmRemove || confirmDelete || sorting || renaming
     || menu != null || folderMenu != null || shortcutsOpen;
   // A key that closed a dialog or menu (Esc) still reaches the page after it closed: not for the page.
   const fromPage = (fn: () => void) => (e: KeyboardEvent) => {
@@ -499,6 +502,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
       <AiCheckDrawer ids={aiCheck ?? []} opened={aiCheck != null} onClose={() => setAiCheck(null)} onEdit={setEditing} />
       <EditorDrawer id={editing} onClose={() => setEditing(null)} />
       <MassEditDrawer ids={selected} opened={massEdit} onClose={() => setMassEdit(false)} />
+      <MassEditDrawer ids={applying?.ids ?? []} pattern={applying?.pattern} opened={applying != null} onClose={() => setApplying(null)} />
       <AiTaggerDrawer ids={selected} opened={aiTagger} onClose={() => setAiTagger(false)} />
       <Menu opened={menu != null} onChange={(o) => !o && setMenu(null)} position="bottom-start" withinPortal>
         <Menu.Target>
@@ -509,7 +513,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
         </Menu.Dropdown>
       </Menu>
       {/* Only while shown: leaving the page drops a half-typed pattern crawl. */}
-      {active && <FolderMenu at={folderMenu} onClose={() => setFolderMenu(null)} queueJob={queueJob} />}
+      {active && <FolderMenu at={folderMenu} onClose={() => setFolderMenu(null)} queueJob={queueJob} onApply={(ids, pattern) => setApplying({ ids, pattern })} />}
       {sorting && <SortModal ids={selected} opened onClose={() => setSorting(false)} />}
       {renaming && <RenameModal ids={selected} onClose={() => setRenaming(false)} />}
       <ConfirmModal

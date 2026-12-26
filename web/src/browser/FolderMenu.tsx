@@ -12,10 +12,12 @@ import { type PatternPlace, SetPatternModal } from "./SetPatternModal";
 
 export type FolderMenuAt = { x: number; y: number; folder: string };
 
-export function FolderMenu({ at, onClose, queueJob }: {
+export function FolderMenu({ at, onClose, queueJob, onApply }: {
   at: FolderMenuAt | null;
   onClose: () => void;
   queueJob: (body: JobRequest, what: string) => Promise<void>;
+  /** *Set pattern* → *Save and apply…*: Mass edit these archives with this pattern. */
+  onApply?: (ids: number[], pattern: string) => void;
 }) {
   const libraries = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
   // None for a folder outside every library folder (above their roots, say).
@@ -52,7 +54,14 @@ export function FolderMenu({ at, onClose, queueJob }: {
           </Menu.Item>
         </Menu.Dropdown>
       </Menu>
-      {place && <SetPatternModal place={place} onClose={() => setPlace(null)} onCrawl={(folder) => void queueJob({ kind: "crawl", folder, in_library: true }, "Crawl")} />}
+      {place && (
+        <SetPatternModal
+          place={place}
+          onClose={() => setPlace(null)}
+          onCrawl={(folder) => void queueJob({ kind: "crawl", folder, in_library: true }, "Crawl")}
+          onApply={onApply}
+        />
+      )}
     </>
   );
 }

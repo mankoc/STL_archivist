@@ -637,6 +637,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/libraries/folders/{id}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The models that read their archives with these folders' pattern (*Set pattern* →
+         *     *Save and apply*, which opens Mass edit on them), folder by folder.
+         */
+        post: operations["post_libraries_folders_by_id_models"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/libraries/folders/{id}/remove": {
         parameters: {
             query?: never;
@@ -1037,6 +1057,23 @@ export interface paths {
          *     editor's "Show parsed values"); nothing is saved.
          */
         post: operations["post_models_parse_paths"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/pattern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The path pattern the models' archives share, for Mass edit to start from. */
+        post: operations["post_models_pattern"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2939,6 +2976,9 @@ export interface components {
             id: number;
             images: components["schemas"]["ImageRef"][];
         };
+        ModelIds: {
+            ids: number[];
+        };
         ModelQuery: {
             /**
              * @default {
@@ -3109,6 +3149,12 @@ export interface components {
             fields: components["schemas"]["SampleField"][];
             /** @description Below the library folder's root. */
             path: string;
+        };
+        PatternScope: {
+            /** @description The folders below them too (as *Set pattern*'s "Also set on the folders below"). */
+            below?: boolean;
+            /** @description Folders relative to the library folder's root (`""` is the root). */
+            folders: string[];
         };
         /** @description One outermost folder of the sending side, and where a sync puts it. */
         PreviewFolder: {
@@ -3454,6 +3500,13 @@ export interface components {
             warn_no_images?: boolean | null;
             warn_no_printable?: boolean | null;
             warn_presupported_stl?: boolean | null;
+        };
+        SharedPattern: {
+            /**
+             * @description The path pattern the models' archives are read with (their folder's own, else their
+             *     library folder's), when they all share one; null when they differ or have none.
+             */
+            pattern?: string | null;
         };
         SignIn: {
             password: string;
@@ -4943,6 +4996,47 @@ export interface operations {
             };
         };
     };
+    post_libraries_folders_by_id_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatternScope"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelIds"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     post_libraries_folders_by_id_remove: {
         parameters: {
             query?: never;
@@ -5735,6 +5829,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Parsed"][];
+                };
+            };
+        };
+    };
+    post_models_pattern: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedPattern"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

@@ -1610,6 +1610,68 @@
         }
       }
     },
+    "/api/libraries/folders/{id}/models": {
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "The models that read their archives with these folders' pattern (*Set pattern* →\n*Save and apply*, which opens Mass edit on them), folder by folder.",
+        "operationId": "post_libraries_folders_by_id_models",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatternScope"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelIds"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/libraries/folders/{id}/remove": {
       "post": {
         "tags": [
@@ -2738,6 +2800,47 @@
                   "items": {
                     "$ref": "#/components/schemas/Parsed"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/models/pattern": {
+      "post": {
+        "tags": [
+          "editing"
+        ],
+        "summary": "The path pattern the models' archives share, for Mass edit to start from.",
+        "operationId": "post_models_pattern",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedPattern"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -8596,6 +8699,21 @@
           }
         }
       },
+      "ModelIds": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        }
+      },
       "ModelQuery": {
         "type": "object",
         "properties": {
@@ -9050,6 +9168,26 @@
             "description": "Below the library folder's root."
           }
         }
+      },
+      "PatternScope": {
+        "type": "object",
+        "required": [
+          "folders"
+        ],
+        "properties": {
+          "below": {
+            "type": "boolean",
+            "description": "The folders below them too (as *Set pattern*'s \"Also set on the folders below\")."
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Folders relative to the library folder's root (`\"\"` is the root)."
+          }
+        },
+        "additionalProperties": false
       },
       "PreviewFolder": {
         "type": "object",
@@ -10204,6 +10342,18 @@
           }
         },
         "additionalProperties": false
+      },
+      "SharedPattern": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The path pattern the models' archives are read with (their folder's own, else their\nlibrary folder's), when they all share one; null when they differ or have none."
+          }
+        }
       },
       "SignIn": {
         "type": "object",

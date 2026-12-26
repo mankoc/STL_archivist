@@ -254,6 +254,22 @@ async fn parse_paths_previews_a_pattern() {
     assert_eq!(l.title(l.ids[0]).as_deref(), Some("old 0"), "nothing saved");
 }
 
+/// Mass edit starts from the pattern the models' folder uses.
+#[tokio::test]
+async fn shared_pattern_of_the_models() {
+    let l = library();
+    let none = l.call("POST", "/api/models/pattern", Some(json!({"ids": l.ids}))).await;
+    assert_eq!(none.status, StatusCode::OK);
+    assert_eq!(none.json(), json!({"pattern": null}), "no pattern yet");
+    let library: i64 = l.scalar(&format!("SELECT library_id FROM models WHERE id = {}", l.ids[0]));
+    l.lib.state.db.with_tx(|c| stl_core::storage::libraries::set_folder_pattern(c, library, "Studio", "{release} - {title}")).unwrap();
+    let v = call(&l.lib.state, "POST", "/api/models/pattern", Some(&l.viewer), Some(json!({"ids": l.ids}))).await;
+    assert_eq!(v.json(), json!({"pattern": "{release} - {title}"}), "viewers may read it");
+    assert_eq!(l.call("POST", "/api/models/pattern", Some(json!({"ids": []}))).await.json(), json!({"pattern": null}));
+    assert_eq!(l.call("POST", "/api/models/pattern", Some(json!({"ids": l.ids, "x": 1}))).await.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(call(&l.lib.state, "POST", "/api/models/pattern", None, Some(json!({"ids": l.ids}))).await.status, StatusCode::UNAUTHORIZED);
+}
+
 #[tokio::test]
 async fn mass_edit_with_pattern_and_regex() {
     let l = library();

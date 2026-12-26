@@ -65,6 +65,12 @@ export function emptyForm(): MassForm {
   };
 }
 
+/** The path pattern Mass edit starts with: the one it is given (*Set pattern* → *Save and apply*),
+ * else the one the models' folders share, else none. */
+export function startPattern(given: string | undefined, shared: string | null | undefined): string {
+  return given ?? shared ?? "";
+}
+
 export function toRequest(form: MassForm, ids: number[]): MassEdit {
   const manual: Record<string, string | null> = {};
   for (const [k] of MANUAL) {

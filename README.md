@@ -397,7 +397,8 @@ Compared with the earlier desktop application, which could fall back to Python l
 
 Crawls, the mass editor and *Sort files* read and write folder paths with `{token}`
 placeholders. **Infer with AI** in the crawl dialogs asks the AI model for a pattern from the archive paths
-below the folder and the library's known names. Right-click a folder → **Set pattern…** keeps a pattern for it; with
+below the folder and the library's known names. Right-click a folder → **Set pattern…** keeps a pattern for it (*Save and apply…* then opens Mass edit on its
+archives, to replace the values an older pattern read after checking them); with
 the file name check on (*Settings → Library → Warnings*), archives whose name is not the one the pattern's last part
 gives (`{date} - {title}` → `2025-11 - model a.zip`) get a warning. *Sort files* names files by the pattern of the
 folder they go to, and keeps the one you type for folders without one; *Rename to match pattern…* renames archives in
