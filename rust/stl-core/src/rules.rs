@@ -27,7 +27,15 @@ pub fn is_archive_name(name: &str) -> bool {
     ARCHIVE_SUFFIXES.iter().any(|s| n.len() >= s.len() && n[n.len() - s.len()..].eq_ignore_ascii_case(s.as_bytes()))
 }
 
-const PRINTABLE_SUFFIXES: &[&str] = &[".stl", ".obj", ".lys", ".lyt", ".chitubox", ".ctp", ".ags"];
+/// Printable model files: what *Archive without printable files* looks for and
+/// what a model's STL file list keeps. Sliced files (G-code, resin layer files)
+/// are not among them.
+pub const PRINTABLE_SUFFIXES: &[&str] = &[".stl", ".obj", ".3mf", ".lys", ".lyt", ".chitubox", ".ctp", ".ags"];
+
+/// Whether member `name` is a printable model file ([`PRINTABLE_SUFFIXES`], any case).
+pub fn is_printable(name: &str) -> bool {
+    PRINTABLE_SUFFIXES.contains(&MemberPath::new(name).suffix_lower().as_str())
+}
 
 pub const DEFAULT_PRESUPPORT_PATTERNS: &[&str] = &[
     r"[_ -]presupported",
@@ -403,6 +411,10 @@ mod tests {
         assert_eq!(w(&["body_presupported.stl", "sub.zip"]), "Models with presupported stl\nArchive without images\nNested archives");
         assert_eq!(w(&["unsupported.stl", "a.jpg"]), "");
         assert_eq!(w(&["readme.txt"]), "Archive without images\nArchive without printable files");
+        // 3MF is a printable file; sliced files are not.
+        assert_eq!(w(&["Plates/plate.3MF", "a.jpg"]), "");
+        assert_eq!(w(&["plate.gcode", "plate.ctb", "a.jpg"]), WARNING_NO_PRINTABLE);
+        assert!(is_printable("x/Bust.3mf") && is_printable("a.STL") && !is_printable("a.bgcode") && !is_printable("a.ply"));
     }
 
     #[test]
