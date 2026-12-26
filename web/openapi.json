@@ -2889,6 +2889,57 @@
         }
       }
     },
+    "/api/models/print": {
+      "post": {
+        "tags": [
+          "editing"
+        ],
+        "summary": "The print queue, the prints made and the rating of models. They describe how the library is\nused, not the archives: no sidecar carries them, and `updated_at` stays.",
+        "operationId": "post_models_print",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrintRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintChanged"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/models/rows": {
       "post": {
         "tags": [
@@ -8746,7 +8797,7 @@
           },
           "fields": {
             "type": "object",
-            "description": "`title`, `creator`, `source`, `sculptor_name`, `collection_name`,\n`subcollection_name`, `category_name`, `release_name`, `release_year`,\n`release_month`, `archive_path`, `archive_size`, `is_missing`, `warning`,\n`presupports`, `compression_rate`, `sequence`, `created_at`, `to_print`, `needs_check`, `url`,\n`description`, `tags` and `scales` (comma-separated), `image_count`, `file_count`\n(the stored file list) and `stl_count`."
+            "description": "`title`, `creator`, `source`, `sculptor_name`, `collection_name`,\n`subcollection_name`, `category_name`, `release_name`, `release_year`,\n`release_month`, `archive_path`, `archive_size`, `is_missing`, `warning`,\n`presupports`, `compression_rate`, `sequence`, `created_at`, `to_print`, `needs_check`, `printed_count`, `last_printed`, `rating`, `url`,\n`description`, `tags` and `scales` (comma-separated), `image_count`, `file_count`\n(the stored file list) and `stl_count`."
           },
           "id": {
             "type": "integer",
@@ -9294,6 +9345,67 @@
           }
         }
       },
+      "PrintChanged": {
+        "type": "object",
+        "required": [
+          "models"
+        ],
+        "properties": {
+          "models": {
+            "type": "integer",
+            "description": "The models that changed.",
+            "minimum": 0
+          },
+          "to_print": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the queue change put them in the queue (a toggle's answer)."
+          }
+        }
+      },
+      "PrintRequest": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "printed_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A print made that day (`YYYY-MM-DD`, the client's date): one more print, the last\nprint's day, and out of the queue."
+          },
+          "queue": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QueueChange"
+              }
+            ]
+          },
+          "rating": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "1 to 5; 0 clears the rating."
+          }
+        },
+        "additionalProperties": false
+      },
       "Profile": {
         "type": "object",
         "description": "A creator's profile links; each may be null.",
@@ -9335,6 +9447,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "QueueChange": {
+        "type": "string",
+        "description": "A change to the print queue.",
+        "enum": [
+          "add",
+          "remove",
+          "toggle"
+        ]
       },
       "RankEntry": {
         "type": "object",
@@ -9640,6 +9761,7 @@
           "tags",
           "to_print",
           "needs_check",
+          "printed_count",
           "is_missing",
           "images",
           "library_id",
@@ -9723,6 +9845,13 @@
             "type": "boolean",
             "description": "The archive was not on disk when last checked."
           },
+          "last_printed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last print's day (`YYYY-MM-DD`)."
+          },
           "library": {
             "type": "string"
           },
@@ -9739,6 +9868,19 @@
               "string",
               "null"
             ]
+          },
+          "printed_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Prints made (`POST /api/models/print`)."
+          },
+          "rating": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "1 to 5."
           },
           "rel_path": {
             "type": "string",
@@ -10508,7 +10650,7 @@
         "properties": {
           "column": {
             "type": "string",
-            "description": "One of `title`, `creator`, `source`, `sculptor_name`, `collection_name`,\n`subcollection_name`, `sequence`, `release_name`, `archive_path`,\n`presupports`, `created_at`, `archive_size`, `compression_rate`, `category_name`,\n`library_name`, `release_date` (the release year, then its month)."
+            "description": "One of `title`, `creator`, `source`, `sculptor_name`, `collection_name`,\n`subcollection_name`, `sequence`, `release_name`, `archive_path`,\n`presupports`, `created_at`, `archive_size`, `compression_rate`, `category_name`,\n`library_name`, `release_date` (the release year, then its month), `rating`,\n`printed_count`, `last_printed`."
           },
           "descending": {
             "type": "boolean"

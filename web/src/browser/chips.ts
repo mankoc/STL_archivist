@@ -1,6 +1,7 @@
 // The active filters as chips above the table: one per filtered value, one per
 // "has a value / has none" section, and the search. Each chip removes itself.
 import { type FilterSpec, type FilterTree, type FilterValue, type GroupMark } from "./filters";
+import { stars } from "./printing";
 
 export type ChipTone = "include" | "exclude" | "group" | "search";
 
@@ -31,9 +32,17 @@ export const FACETS: { facet: string; field: string; section: string }[] = [
   { facet: "release", field: "Release", section: "release" },
   { facet: "scale", field: "Scale", section: "scale" },
   { facet: "presupports", field: "Presupports", section: "presupports" },
+  { facet: "rating", field: "Rating", section: "rating" },
   { facet: "warning", field: "Warning", section: "warning" },
   { facet: "filetype", field: "File type", section: "filetype" },
   { facet: "path", field: "Path", section: "path" },
+];
+
+/** The marks filtered as yes or no: their chip label and section (none: not in the pane). */
+export const MARKS: { group: string; field: string; section?: string }[] = [
+  { group: "check", field: "To check" },
+  { group: "print", field: "To print", section: "printing" },
+  { group: "printed", field: "Printed", section: "printing" },
 ];
 
 const key = (v: FilterValue) => JSON.stringify(v);
@@ -64,6 +73,7 @@ export function valueLabel(tree: FilterTree | undefined, facet: string, v: Filte
     const d = v as { year: number; month?: number | null };
     return d.month != null ? `${d.year}-${String(d.month).padStart(2, "0")}` : String(d.year);
   }
+  if (facet === "rating" && typeof v === "number") return stars(v);
   if (typeof v === "number") {
     const lists: Record<string, { id: number; name: string }[] | undefined> = {
       library: tree?.libraries, sculptor: tree?.sculptors, collection: tree?.collections, category: tree?.categories,
@@ -84,10 +94,15 @@ export function chipsOf(spec: FilterSpec, tree: FilterTree | undefined, search: 
   if (search.trim()) out.push({ key: "search", field: "Search", value: search.trim(), tone: "search", remove: (s) => s });
   if (spec.ids != null) out.push({ key: "ids", field: "Models", value: `${spec.ids.length} chosen`, tone: "include", remove: (s) => ({ ...s, ids: null }) });
   const groupLabel = (g: string) => FACETS.find((f) => f.section === g && f.facet === g)?.field ?? g;
-  // The "To check" mark (no section of its own: the Folders tab sets it).
-  const check: GroupMark = spec.has_value?.includes("check") ? "has" : spec.no_value?.includes("check") ? "no" : undefined;
-  if (check) {
-    out.push({ key: "group:check", field: "To check", value: check === "has" ? "yes" : "no", tone: "group", remove: (s) => setGroup(s, "check", undefined) });
+  // The marks: yes or no (the Folders tab sets "To check", the Printing section the others).
+  for (const m of MARKS) {
+    const mark: GroupMark = spec.has_value?.includes(m.group) ? "has" : spec.no_value?.includes(m.group) ? "no" : undefined;
+    if (mark) {
+      out.push({
+        key: `group:${m.group}`, field: m.field, value: mark === "has" ? "yes" : "no", tone: "group", section: m.section,
+        remove: (s) => setGroup(s, m.group, undefined),
+      });
+    }
   }
   for (const f of FACETS) {
     const mark: GroupMark = spec.has_value?.includes(f.facet) ? "has" : spec.no_value?.includes(f.facet) ? "no" : undefined;

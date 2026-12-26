@@ -20,6 +20,7 @@ import { api, unwrap } from "../api/client";
 import { setGroup } from "./chips";
 import {
   countOf,
+  cycleGroup,
   cycleValue,
   type FilterSpec,
   type FilterTree,
@@ -34,10 +35,12 @@ import {
   rowClick,
   type LibraryNode,
   markOf,
+  markOfGroup,
   pathCount,
   sumCounts,
   VALUE_GROUPS,
 } from "./filters";
+import { stars } from "./printing";
 import classes from "./FilterPane.module.css";
 
 interface Props {
@@ -334,6 +337,25 @@ export function FilterPane({ tree, spec, onChange, onFolderMenu, active, openReq
       </Section>
       <Section title="Presupports" group="presupports" {...common}>
         {(s) => texts("presupports", tree.presupports, s)}
+      </Section>
+      <Section title="Rating" group="rating" {...common}>
+        {() => [5, 4, 3, 2, 1].map((n) => value("rating", n, stars(n), "rating", String(n)))}
+      </Section>
+      <Section title="Printing" name="printing" {...common} count={groupCount(tree, "print")}>
+        {() =>
+          [
+            { group: "print", label: "In the print queue" },
+            { group: "printed", label: "Printed" },
+          ].map((m) => (
+            <ValueRow
+              key={m.group}
+              label={m.label}
+              count={groupCount(tree, m.group)}
+              mark={markOfGroup(spec, m.group)}
+              onClick={() => onChange(cycleGroup(spec, m.group))}
+            />
+          ))
+        }
       </Section>
       <Section title="Warnings" group="warning" {...common}>
         {(s) => texts("warning", Object.keys(tree.counts.warning ?? {}).sort(), s)}

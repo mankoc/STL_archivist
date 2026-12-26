@@ -18,6 +18,9 @@ import {
   IconLink,
   IconListCheck,
   IconListDetails,
+  IconPrinter,
+  IconPrinterOff,
+  IconCheck,
   IconPhoto,
   IconRefresh,
   IconSparkles,
@@ -29,6 +32,8 @@ import { api, unwrap } from "../api/client";
 import { inDesktopShell, meshpeekState, openFolder, openInMeshPeek, openInPacker, packerState } from "../desktop";
 import type { JobRequest } from "../jobs/jobs";
 import { SETTINGS_QUERY } from "../settings/librarySettings";
+import type { PrintChange } from "./marks";
+import { localDay } from "./printing";
 import { keyOf, type ShortcutId } from "./shortcuts";
 import { modelLink } from "./urlState";
 
@@ -47,6 +52,8 @@ export interface ModelActionHandlers {
   clearWarnings: (ids: number[]) => void;
   /** Mark checked (`needsCheck` false) or to be checked again. */
   setChecked: (ids: number[], needsCheck: boolean) => void;
+  /** The print queue, a print made, a rating. */
+  print: (ids: number[], change: PrintChange) => void;
   queueJob: (body: JobRequest, what: string) => void;
   sortFiles: () => void;
   renameFiles: () => void;
@@ -84,6 +91,14 @@ export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; wh
           <Menu.Item leftSection={<IconAlertTriangleOff size={14} />} onClick={() => on.clearWarnings(ids)}>Clear warnings</Menu.Item>
           <Menu.Item leftSection={<IconListCheck size={14} />} onClick={() => on.setChecked(ids, false)} data-testid="mark-checked">Mark checked</Menu.Item>
           <Menu.Item leftSection={<IconListDetails size={14} />} onClick={() => on.setChecked(ids, true)}>Mark to check</Menu.Item>
+          <Menu.Label>Printing</Menu.Label>
+          <Menu.Item leftSection={<IconPrinter size={14} />} rightSection={key("printQueue")} onClick={() => on.print(ids, { queue: "add" })} data-testid="add-to-print-queue">
+            Add to print queue
+          </Menu.Item>
+          <Menu.Item leftSection={<IconPrinterOff size={14} />} onClick={() => on.print(ids, { queue: "remove" })}>Remove from print queue</Menu.Item>
+          <Menu.Item leftSection={<IconCheck size={14} />} rightSection={key("printed")} onClick={() => on.print(ids, { printed_on: localDay() })}>
+            Mark printed
+          </Menu.Item>
           <Menu.Label>Archive files</Menu.Label>
           <Menu.Item leftSection={<IconRefresh size={14} />} rightSection={key("rescan")} onClick={() => on.queueJob({ kind: "rescan", ids }, "Rescan")}>
             {ids.length > 1 ? `Rescan ${ids.length} archives` : "Rescan"}

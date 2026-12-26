@@ -1100,6 +1100,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/models/print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The print queue, the prints made and the rating of models. They describe how the library is
+         *     used, not the archives: no sidecar carries them, and `updated_at` stays.
+         */
+        post: operations["post_models_print"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/models/rows": {
         parameters: {
             query?: never;
@@ -2993,7 +3013,7 @@ export interface components {
              * @description `title`, `creator`, `source`, `sculptor_name`, `collection_name`,
              *     `subcollection_name`, `category_name`, `release_name`, `release_year`,
              *     `release_month`, `archive_path`, `archive_size`, `is_missing`, `warning`,
-             *     `presupports`, `compression_rate`, `sequence`, `created_at`, `to_print`, `needs_check`, `url`,
+             *     `presupports`, `compression_rate`, `sequence`, `created_at`, `to_print`, `needs_check`, `printed_count`, `last_printed`, `rating`, `url`,
              *     `description`, `tags` and `scales` (comma-separated), `image_count`, `file_count`
              *     (the stored file list) and `stl_count`.
              */
@@ -3203,6 +3223,26 @@ export interface components {
             target?: string | null;
             uuid: string;
         };
+        PrintChanged: {
+            /** @description The models that changed. */
+            models: number;
+            /** @description Whether the queue change put them in the queue (a toggle's answer). */
+            to_print?: boolean | null;
+        };
+        PrintRequest: {
+            ids: number[];
+            /**
+             * @description A print made that day (`YYYY-MM-DD`, the client's date): one more print, the last
+             *     print's day, and out of the queue.
+             */
+            printed_on?: string | null;
+            queue?: null | components["schemas"]["QueueChange"];
+            /**
+             * Format: int64
+             * @description 1 to 5; 0 clears the rating.
+             */
+            rating?: number | null;
+        };
         /** @description A creator's profile links; each may be null. */
         Profile: {
             /** @default null */
@@ -3216,6 +3256,11 @@ export interface components {
             /** @default null */
             patreon_url: string | null;
         };
+        /**
+         * @description A change to the print queue.
+         * @enum {string}
+         */
+        QueueChange: "add" | "remove" | "toggle";
         RankEntry: {
             /** Format: int64 */
             count: number;
@@ -3327,12 +3372,24 @@ export interface components {
             images: number;
             /** @description The archive was not on disk when last checked. */
             is_missing: boolean;
+            /** @description The last print's day (`YYYY-MM-DD`). */
+            last_printed?: string | null;
             library: string;
             /** Format: int64 */
             library_id: number;
             /** @description Added by a crawl and not marked checked yet (`POST /api/models/check`). */
             needs_check: boolean;
             presupports?: string | null;
+            /**
+             * Format: int64
+             * @description Prints made (`POST /api/models/print`).
+             */
+            printed_count: number;
+            /**
+             * Format: int64
+             * @description 1 to 5.
+             */
+            rating?: number | null;
             /** @description The archive's path relative to its library (`/` form). */
             rel_path: string;
             release?: string | null;
@@ -3570,7 +3627,8 @@ export interface components {
              * @description One of `title`, `creator`, `source`, `sculptor_name`, `collection_name`,
              *     `subcollection_name`, `sequence`, `release_name`, `archive_path`,
              *     `presupports`, `created_at`, `archive_size`, `compression_rate`, `category_name`,
-             *     `library_name`, `release_date` (the release year, then its month).
+             *     `library_name`, `release_date` (the release year, then its month), `rating`,
+             *     `printed_count`, `last_printed`.
              */
             column: string;
             descending?: boolean;
@@ -5914,6 +5972,45 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_models_print: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrintRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintChanged"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -15,7 +15,8 @@ import { StickyActions } from "../shell/StickyActions";
 import { CLEAR_PRESUPPORTS, emptyForm, FIND_FIELDS, MANUAL, type ManualField, type MassForm, parsedEffect, startPattern, toRequest } from "./massEdit";
 import { clampWidth, loadWidth, MASS_EDIT, saveWidth } from "./paneWidth";
 import { AiPatternButton } from "./AiPatternButton";
-import { markChecked } from "./check";
+import { markChecked, setPrintMarks } from "./marks";
+import { LEAVE, massPrintChange, stars } from "./printing";
 import { PatternChips } from "./PatternChips";
 import { PatternTools } from "./PatternTools";
 import { SuggestInput } from "./SuggestInput";
@@ -39,6 +40,9 @@ export function MassEditDrawer({ ids, opened, onClose, pattern: given }: {
   const [saving, setSaving] = useState(false);
   // Mark the models checked with the edit (the "To check" mark).
   const [checked, setChecked] = useState(false);
+  // The print queue and the rating ("": leave them).
+  const [queue, setQueue] = useState(LEAVE);
+  const [rating, setRating] = useState(LEAVE);
   const [all, setAll] = useState(false);
   // The path pattern and AI fill, folded away until wanted.
   const [fromPath, setFromPath] = useState(true);
@@ -120,6 +124,8 @@ export function MassEditDrawer({ ids, opened, onClose, pattern: given }: {
         message: `Updated ${count(r.models, "model")}${form.pattern.trim() ? `; the pattern matched ${r.pattern_matches}` : ""}.`,
       });
       if (checked) await markChecked(queryClient, ids);
+      const printing = massPrintChange(queue, rating);
+      if (printing) await setPrintMarks(queryClient, ids, printing);
       for (const key of ["rows", "tree", "model", "editor", "lookups"]) await queryClient.invalidateQueries({ queryKey: [key] });
       onClose();
     } catch (err) {
@@ -194,6 +200,25 @@ export function MassEditDrawer({ ids, opened, onClose, pattern: given }: {
             />
             <Checkbox label="Clear" mb={8} checked={form.clearTags} onChange={(e) => set("clearTags", e.currentTarget.checked)} data-testid="mass-clear-tags" />
           </Group>
+        </SimpleGrid>
+        <Divider label="Printing" labelPosition="left" />
+        <SimpleGrid cols={2} spacing="xs">
+          <Select
+            label="Print queue"
+            data={[{ value: LEAVE, label: "Leave as it is" }, { value: "add", label: "Add" }, { value: "remove", label: "Remove" }]}
+            value={queue}
+            onChange={(v) => setQueue(v ?? LEAVE)}
+            allowDeselect={false}
+            data-testid="mass-print-queue"
+          />
+          <Select
+            label="Rating"
+            data={[{ value: LEAVE, label: "Leave as it is" }, ...[5, 4, 3, 2, 1].map((n) => ({ value: String(n), label: stars(n) })), { value: "0", label: "Clear" }]}
+            value={rating}
+            onChange={(v) => setRating(v ?? LEAVE)}
+            allowDeselect={false}
+            data-testid="mass-rating"
+          />
         </SimpleGrid>
         <Divider label="Find & replace" labelPosition="left" />
         <SimpleGrid cols={2} spacing="xs">

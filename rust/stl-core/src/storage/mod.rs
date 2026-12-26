@@ -38,6 +38,7 @@ pub mod stats;
 pub mod vectors;
 pub mod model_views;
 pub mod names;
+pub mod printing;
 
 use std::collections::HashSet;
 use std::path::Path;

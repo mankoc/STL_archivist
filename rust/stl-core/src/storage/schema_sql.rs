@@ -237,6 +237,9 @@ CREATE TABLE models (
 	category_id INTEGER, 
 	release_id INTEGER, 
 	needs_check BOOLEAN DEFAULT '0' NOT NULL, 
+	printed_count INTEGER DEFAULT '0' NOT NULL, 
+	last_printed VARCHAR(10), 
+	rating INTEGER, 
 	PRIMARY KEY (id), 
 	UNIQUE (library_id, rel_path), 
 	FOREIGN KEY(library_id) REFERENCES libraries (id), 
@@ -370,6 +373,10 @@ pub const ADD_COLUMNS: &[(&str, &str, &str)] = &[
     ("models", "to_print", r#"ALTER TABLE "models" ADD COLUMN "to_print" BOOLEAN NOT NULL DEFAULT 0"#),
     // A crawl's new models wait to be checked (0: every model there before counts as checked).
     ("models", "needs_check", r#"ALTER TABLE "models" ADD COLUMN "needs_check" BOOLEAN NOT NULL DEFAULT 0"#),
+    // How the library is used (`storage::printing`): prints made, the last one's day, a rating 1 to 5.
+    ("models", "printed_count", r#"ALTER TABLE "models" ADD COLUMN "printed_count" INTEGER NOT NULL DEFAULT 0"#),
+    ("models", "last_printed", r#"ALTER TABLE "models" ADD COLUMN "last_printed" VARCHAR(10)"#),
+    ("models", "rating", r#"ALTER TABLE "models" ADD COLUMN "rating" INTEGER"#),
     ("models", "created_at", r#"ALTER TABLE "models" ADD COLUMN "created_at" DATETIME"#),
     ("models", "updated_at", r#"ALTER TABLE "models" ADD COLUMN "updated_at" DATETIME"#),
     ("models", "sculptor_id", r#"ALTER TABLE "models" ADD COLUMN "sculptor_id" INTEGER"#),
@@ -425,6 +432,7 @@ SELECT
     m.sculptor_id, m.collection_id, m.subcollection_id,
     m.category_id, m.release_id,
     m.is_missing, m.archive_hash, m.to_print, m.needs_check,
+    m.printed_count, m.last_printed, m.rating,
     scu.name AS sculptor_name,
     col.name AS collection_name,
     sub.name AS subcollection_name,

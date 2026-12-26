@@ -15,12 +15,16 @@ import {
   sumCounts,
   type FilterTree,
   VALUE_GROUPS,
+  markOfGroup,
 } from "./filters";
 
 describe("value groups", () => {
   it("are the server's, without the library", () => {
     expect(VALUE_GROUPS.has("warning")).toBe(true);
     expect(VALUE_GROUPS.has("library")).toBe(false);
+    expect(markOfGroup({ ...EMPTY, has_value: ["print"] }, "print")).toBe("include");
+    expect(markOfGroup({ ...EMPTY, no_value: ["print"] }, "print")).toBe("exclude");
+    expect(markOfGroup(EMPTY, "print")).toBeUndefined();
   });
 });
 

@@ -14,7 +14,7 @@ export const EMPTY: FilterSpec = { include: {}, exclude: {}, has_value: [], no_v
 /** The groups the server filters by "has a value" / "none" (`queries::GROUPS` in stl-core); others, such as
  * the library every model has, get no such choice. */
 export const VALUE_GROUPS: ReadonlySet<string> = new Set([
-  "creator", "tag", "source", "date", "sculptor", "collection", "subcollection", "category", "release", "scale", "presupports", "warning", "path",
+  "creator", "tag", "source", "date", "sculptor", "collection", "subcollection", "category", "release", "scale", "presupports", "rating", "warning", "path",
 ]);
 
 const key = (v: FilterValue) => JSON.stringify(v);
@@ -66,6 +66,12 @@ export function groupMarkOf(spec: FilterSpec, group: string): GroupMark {
   if (spec.has_value?.includes(group)) return "has";
   if (spec.no_value?.includes(group)) return "no";
   return undefined;
+}
+
+/** A mark filtered as yes or no (`has_value` / `no_value`) shown as a value's include / exclude. */
+export function markOfGroup(spec: FilterSpec, group: string): Mark {
+  const mark = groupMarkOf(spec, group);
+  return mark === "has" ? "include" : mark === "no" ? "exclude" : undefined;
 }
 
 /** The spec after clicking a section header: off → has a value → no value → off. */
