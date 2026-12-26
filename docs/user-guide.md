@@ -490,7 +490,9 @@ with a line saying what it does; **Sidecars**, **Backups** (administrators) and 
 - **Warnings** — **Check images warning** and **Check presupport warning** re-read every
   archive's file list and fix just that warning, much faster than a rescan.
 - **Images and storage** — compute missing (or all) image hashes and AI embeddings; **Prune
-  images** keeps at most N images per model; **Remove PDF images** deletes the thumbnails crawls
+  images** keeps at most N images per model; **Render missing previews** draws a picture of each
+  model without images from its largest model file (on the server, also for models crawled
+  before); **Remove PDF images** deletes the thumbnails crawls
   made of PDFs (then checks the images warning again: a model whose only pictures were PDFs is
   *without images*); **Compact database** (administrators) reclaims
   space after large deletions: it rewrites the database without its free pages, drops the
@@ -589,7 +591,10 @@ at the bottom of the page.
     pdfium; off, crawls do not read PDFs, and *Maintenance → Remove PDF images* removes those
     already made), **pictures of slicer files** (on by default: an archive without images takes
     the largest picture its first 3MF, G-code or binary G-code file carries, up to 64 MB, in crawls
-    and *Generate thumbnails*; it counts as an image for *Archive without images*), **detect changed
+    and *Generate thumbnails*; it counts as an image for *Archive without images*), **pictures
+    drawn of models** (on by default: an archive still without images gets a picture of its
+    largest model file, STL, OBJ, 3MF and the other files the viewer shows, up to 256 MB, drawn on
+    the server from the front right; named `<file> (rendered)`, it counts as an image too), **detect changed
     archives by size only** (a crawl skips an archive whose size and modification time match
     its record; with this on, the size alone is enough: for drives or sync tools that change
     times without changing files; an archive changed in place to the very same size then

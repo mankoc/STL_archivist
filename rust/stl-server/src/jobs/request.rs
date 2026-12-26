@@ -60,6 +60,8 @@ pub enum JobRequest {
     PruneImages { keep: usize },
     /// Delete the images made from PDFs in archives, then check the images warning again.
     RemovePdfImages,
+    /// Draw a picture of each model without images from its largest model file.
+    RenderPreviews,
     /// `VACUUM` the database and truncate its write-ahead log; drop unused
     /// thumbnails and rewrite the thumbnail store without its free pages.
     CompactDatabase,
@@ -331,6 +333,7 @@ impl JobRequest {
             JobRequest::RecomputeDhashes { .. } => "recompute_dhashes",
             JobRequest::PruneImages { .. } => "prune_images",
             JobRequest::RemovePdfImages => "remove_pdf_images",
+            JobRequest::RenderPreviews => "render_previews",
             JobRequest::CompactDatabase => "compact_database",
             JobRequest::ComputeEmbeddings { .. } => "compute_embeddings",
             JobRequest::InstallComponents { .. } => "install_components",
@@ -399,6 +402,7 @@ impl JobRequest {
             | J::GenerateThumbnails { .. }
             | J::PruneImages { .. }
             | J::RemovePdfImages
+            | J::RenderPreviews
             | J::ReadFileLists
             | J::RecheckWarnings { .. }
             | J::RecomputeDhashes { .. }

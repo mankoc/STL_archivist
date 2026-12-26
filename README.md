@@ -44,7 +44,9 @@ Version: 2026.51.2
 - **Thumbnails** — up to N images per archive (JPEG; animated GIFs stay animated), stored
   once even when many archives share them; PDF previews with pdfium (can be turned off, and those
   made removed with *Maintenance → Remove PDF images*); archives without images take the picture
-  their 3MF, G-code or binary G-code carries
+  their 3MF, G-code or binary G-code carries, or else a picture drawn on the server of their
+  largest model file (STL, OBJ, 3MF…; also for older records with *Maintenance → Render missing
+  previews*)
 - **Scale, presupport and warning detection** — scales such as `28mm`, `32mm`, `1/35` (a model
   can have several); Lychee / Chitubox / presupported STL detection; warnings for archives
   with presupported STLs, no images, no printable files (STL, OBJ, 3MF, Lychee, CHITUBOX; sliced

@@ -285,6 +285,12 @@ pub fn models_with_outside_images(conn: &Connection) -> Result<std::collections:
     st.query_map([], |r| r.get(0))?.collect()
 }
 
+/// The catalogued models (not missing) without any image.
+pub fn models_without_images(conn: &Connection) -> Result<Vec<i64>> {
+    let mut st = conn.prepare("SELECT m.id FROM models m WHERE NOT m.is_missing AND NOT EXISTS (SELECT 1 FROM images i WHERE i.model_id = m.id) ORDER BY m.id")?;
+    st.query_map([], |r| r.get(0))?.collect()
+}
+
 /// Whether model `id` has an image from outside its archive.
 pub fn has_outside_images(conn: &Connection, id: i64) -> Result<bool> {
     let sql = format!("SELECT EXISTS (SELECT 1 FROM images i WHERE i.model_id = ?1 AND {})", outside_image_sql("i"));

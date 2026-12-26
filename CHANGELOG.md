@@ -156,6 +156,12 @@
   - Reviewed exceptions go in `.github/audit-allowlist.txt`, with the reason.
   - Unmaintained crates and lower severities are only reported.
 - **Security updates:** serde_json 1.0.157 (RUSTSEC-2026-0649, -0650, -0659), url 2.5.9 (RUSTSEC-2026-0592) and cookie 0.18.4 (RUSTSEC-2026-0594); yanked serde, pin-project-lite and async-executor versions replaced.
+- **Rendered previews:**
+  - An archive with no image and no slicer picture now gets a picture of its largest model file (STL, OBJ, 3MF and the other files the viewer shows, up to 256 MB).
+  - It is drawn on the server's CPU (no GPU needed, so it works in Docker), from the front right, with the colours the file brings.
+  - Crawls, rescans and *Generate thumbnails* make it while the library setting *Draw a picture of the largest model file* is on (default).
+  - *Maintenance → Render missing previews* draws one for every model still without images.
+  - Named `<file> (rendered)`, the picture counts as an image for *Archive without images*.
 
 ## 2026.50.3 — 2026-12-13
 

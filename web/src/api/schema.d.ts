@@ -2628,6 +2628,9 @@ export interface components {
             kind: "remove_pdf_images";
         } | {
             /** @enum {string} */
+            kind: "render_previews";
+        } | {
+            /** @enum {string} */
             kind: "compact_database";
         } | {
             all?: boolean;
@@ -3614,6 +3617,11 @@ export interface components {
             presupport_patterns: string[];
             recurse_subdirs: boolean;
             /**
+             * @description An archive still without images gets a picture of its largest model file (STL, OBJ, 3MF…),
+             *     drawn on the server.
+             */
+            render_previews: boolean;
+            /**
              * @description An archive without images gets the picture its first 3MF or sliced file (G-code, binary
              *     G-code) carries.
              */
@@ -3669,6 +3677,7 @@ export interface components {
             pdf_thumbnails?: boolean | null;
             presupport_patterns?: string[] | null;
             recurse_subdirs?: boolean | null;
+            render_previews?: boolean | null;
             slicer_previews?: boolean | null;
             trash_folder_path?: string | null;
             use_trash_folder?: boolean | null;

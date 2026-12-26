@@ -231,3 +231,30 @@ async fn reread_links_and_info_json() {
     let v = run(&lib, &ed, json!({"kind": "reread_links", "overwrite": true})).await;
     assert_eq!(v["job"]["message"], "0 updated, 2 unchanged, 0 unreadable");
 }
+
+/// Render missing previews draws a picture of each model without images from its model file;
+/// crawls do it by themselves while `render_previews` is on.
+#[tokio::test(flavor = "multi_thread")]
+async fn models_without_images_get_a_rendered_picture() {
+    let lib = empty_library();
+    let ed = lib.user("ed", Role::Editor);
+    std::fs::write(lib.dir.path().join("settings.json"), r#"{"render_previews": false}"#).unwrap();
+    let stl = b"solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 0 10\nendloop\nendfacet\nendsolid t\n";
+    let root = lib.dir.path().join("archives");
+    write_zip(&root.join("Bare.zip"), &[("part.stl", stl)]);
+    write_zip(&root.join("Shown.zip"), &[("part.stl", stl), ("render.png", &png([1, 2, 3]))]);
+    let v = run(&lib, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy(), "pattern": "{title}"})).await;
+    assert_eq!(v["job"]["state"], "done", "{v}");
+    assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM images"), 1, "the setting is off: only the archive's own image");
+
+    let v = run(&lib, &ed, json!({"kind": "render_previews"})).await;
+    assert_eq!(v["job"]["state"], "done", "{v}");
+    assert_eq!(v["job"]["message"], "1 of 1 model(s) now have a picture", "{v}");
+    let name: String = scalar(&lib, "SELECT i.filename FROM images i JOIN models m ON m.id = i.model_id WHERE m.title = 'Bare'");
+    assert_eq!(name, "part.stl (rendered)");
+    let warning: Option<String> = scalar(&lib, "SELECT warning FROM models WHERE title = 'Bare'");
+    assert!(!warning.unwrap_or_default().contains("Archive without images"));
+
+    let v = run(&lib, &ed, json!({"kind": "render_previews"})).await;
+    assert_eq!(v["job"]["message"], "every model has an image", "{v}");
+}

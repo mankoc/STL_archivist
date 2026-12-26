@@ -72,6 +72,12 @@ impl LibrarySettings {
         self.get_bool("slicer_previews", true)
     }
 
+    /// An archive still without images gets a picture of its largest model file, drawn on the
+    /// server (`stl_core::render`).
+    pub fn render_previews(&self) -> bool {
+        self.get_bool("render_previews", true)
+    }
+
     pub fn max_thumbnails(&self) -> usize {
         self.0.get("max_thumbnails").and_then(Value::as_u64).map_or(MAX_THUMBS_DEFAULT, |n| n as usize)
     }
