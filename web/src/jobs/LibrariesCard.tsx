@@ -11,6 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useState } from "react";
 
 import { api, unwrap } from "../api/client";
+import { dialogOf, useDialog } from "../dialog";
 import { HelpLink } from "../help/HelpPage";
 import { FolderPatterns } from "./FolderPatterns";
 import { FolderPicker } from "./FolderPicker";
@@ -42,6 +43,20 @@ const fail = (title: string) => (err: unknown) => notifications.show({ color: "r
 
 /** What is being removed: a whole library, or one of its folders. */
 type Removal = { lib: LibraryInfo; folder?: LibraryFolder };
+type Renaming = { lib: LibraryInfo; name: string };
+type Transfer = { lib: LibraryInfo; folder: LibraryFolder; to: string | null; name: string };
+
+/** The card's dialogs, one at a time (`useDialog`). */
+type Dialog =
+  /** The folder picker: for a new library (`into` null) or to add a folder to one. */
+  | { kind: "add"; into: LibraryInfo | null }
+  | ({ kind: "rename" } & Renaming)
+  | ({ kind: "remove" } & Removal)
+  | { kind: "move"; folder: LibraryFolder }
+  /** The picker of a folder to exclude, then the confirmation. */
+  | { kind: "exclude"; folder: LibraryFolder }
+  | { kind: "exclusion"; folder: LibraryFolder; rel: string }
+  | ({ kind: "transfer" } & Transfer);
 
 /** The move-to-library dialog's choice of a new library. */
 const NEW = "new";
@@ -56,27 +71,35 @@ export function LibrariesCard({ editor, onCrawl, start }: {
   const libs = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
   const all = libs.data ?? [];
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["libraries"] });
+  const { dialog, open, close } = useDialog<Dialog>();
   /** The folder picker is open: for a new library (`null`) or to add a folder to one. */
-  const [adding, setAdding] = useState<LibraryInfo | null | undefined>(undefined);
+  const adding = dialog?.kind === "add" ? dialog.into : undefined;
+  const setAdding = (into: LibraryInfo | null | undefined) => (into === undefined ? close("add") : open({ kind: "add", into }));
   // `#/libraries/add` (the Library page's welcome panel) opens the picker for a new library.
   useEffect(() => {
-    const open = () => {
+    const fromHash = () => {
       if (location.hash !== ADD_HASH) return;
       history.replaceState(null, "", "#/libraries");
-      setAdding(null);
+      open({ kind: "add", into: null });
     };
-    open();
-    window.addEventListener("hashchange", open);
-    return () => window.removeEventListener("hashchange", open);
-  }, []);
-  const [renaming, setRenaming] = useState<{ lib: LibraryInfo; name: string } | null>(null);
-  const [removing, setRemoving] = useState<Removal | null>(null);
-  const [moving, setMoving] = useState<LibraryFolder | null>(null);
-  const [excluding, setExcluding] = useState<LibraryFolder | null>(null);
-  const [exclusion, setExclusion] = useState<{ folder: LibraryFolder; rel: string } | null>(null);
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
+  }, [open]);
+  const renaming = dialogOf(dialog, "rename");
+  const setRenaming = (r: Renaming | null) => (r ? open({ kind: "rename", ...r }) : close("rename"));
+  const removing = dialogOf(dialog, "remove");
+  const setRemoving = (r: Removal | null) => (r ? open({ kind: "remove", ...r }) : close("remove"));
+  const moving = dialogOf(dialog, "move")?.folder ?? null;
+  const setMoving = (folder: LibraryFolder | null) => (folder ? open({ kind: "move", folder }) : close("move"));
+  const excluding = dialogOf(dialog, "exclude")?.folder ?? null;
+  const setExcluding = (folder: LibraryFolder | null) => (folder ? open({ kind: "exclude", folder }) : close("exclude"));
+  const exclusion = dialogOf(dialog, "exclusion");
+  const setExclusion = (e: { folder: LibraryFolder; rel: string } | null) => (e ? open({ kind: "exclusion", ...e }) : close("exclusion"));
   /** The library folder whose folders' patterns are open. */
   const [patterns, setPatterns] = useState<number | null>(null);
-  const [transfer, setTransfer] = useState<{ lib: LibraryInfo; folder: LibraryFolder; to: string | null; name: string } | null>(null);
+  const transfer = dialogOf(dialog, "transfer");
+  const setTransfer = (t: Transfer | null) => (t ? open({ kind: "transfer", ...t }) : close("transfer"));
 
   const rename = async (id: number, name: string) => {
     try {

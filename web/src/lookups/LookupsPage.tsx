@@ -11,6 +11,7 @@ import { useState } from "react";
 
 import { api, type Schemas, unwrap } from "../api/client";
 import { hasRole, useUser } from "../auth/user";
+import { dialogOf, useDialog } from "../dialog";
 import { SimilarModal } from "./SimilarModal";
 import { count } from "../plural";
 
@@ -61,6 +62,15 @@ function useInvalidate() {
   };
 }
 
+/** The lookup editor's dialogs, one at a time (`useDialog`). */
+type Dialog =
+  | { kind: "rename"; row: Row; to: string }
+  | { kind: "delete"; row: Row; info: Schemas["DeleteInfo"] }
+  | { kind: "deleteSelected" }
+  /** Merging the two checked values; `keep` is the id kept. */
+  | { kind: "merge"; keep: string }
+  | { kind: "similar" };
+
 function LookupEditor({ kind }: { kind: Kind }) {
   const editor = hasRole(useUser(), "editor");
   const refresh = useInvalidate();
@@ -77,14 +87,11 @@ function LookupEditor({ kind }: { kind: Kind }) {
   const [checked, setChecked] = useState<number[]>([]);
   const [newName, setNewName] = useState("");
   const [newParent, setNewParent] = useState<string | null>(null);
-  const [renaming, setRenaming] = useState<Row | null>(null);
-  const [renameTo, setRenameTo] = useState("");
-  const [deleting, setDeleting] = useState<{ row: Row; info: Schemas["DeleteInfo"] } | null>(null);
-  const [merging, setMerging] = useState(false);
-  const [deletingSelected, setDeletingSelected] = useState(false);
-  const [keep, setKeep] = useState<string>("");
+  const { dialog, open, close } = useDialog<Dialog>();
+  const renaming = dialogOf(dialog, "rename");
+  const deleting = dialogOf(dialog, "delete");
+  const merging = dialogOf(dialog, "merge");
   const [tagTarget, setTagTarget] = useState("");
-  const [similar, setSimilar] = useState(false);
   const unused = (rows.data ?? []).filter((r) => r.models === 0).length;
 
   const list = (rows.data ?? []).filter((r) => r.name.toLowerCase().includes(search.toLowerCase()));
@@ -106,17 +113,14 @@ function LookupEditor({ kind }: { kind: Kind }) {
       <Group>
         <TextInput placeholder="Search" value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={260} />
         {editor && (
-          <Button variant="default" onClick={() => setSimilar(true)}>
+          <Button variant="default" onClick={() => open({ kind: "similar" })}>
             Merge similar…
           </Button>
         )}
         {editor && checked.length === 2 && (
           <Button
             variant="light"
-            onClick={() => {
-              setKeep(String(checked[0]));
-              setMerging(true);
-            }}
+            onClick={() => open({ kind: "merge", keep: String(checked[0]) })}
           >
             Merge the two selected
           </Button>
@@ -141,7 +145,7 @@ function LookupEditor({ kind }: { kind: Kind }) {
           </Group>
         )}
         {editor && checked.length > 0 && (
-          <Button variant="light" color="red" onClick={() => setDeletingSelected(true)} data-testid="delete-selected">
+          <Button variant="light" color="red" onClick={() => open({ kind: "deleteSelected" })} data-testid="delete-selected">
             Delete {checked.length} selected
           </Button>
         )}
@@ -189,10 +193,7 @@ function LookupEditor({ kind }: { kind: Kind }) {
                         <ActionIcon
                           variant="subtle"
                           aria-label={`Rename ${r.name}`}
-                          onClick={() => {
-                            setRenaming(r);
-                            setRenameTo(r.name);
-                          }}
+                          onClick={() => open({ kind: "rename", row: r, to: r.name })}
                         >
                           <IconEdit size={16} />
                         </ActionIcon>
@@ -203,7 +204,7 @@ function LookupEditor({ kind }: { kind: Kind }) {
                           onClick={async () => {
                             try {
                               const info = unwrap(await api.GET("/api/lookups/{kind}/{id}", { params: { path: { kind, id: r.id } } }));
-                              setDeleting({ row: r, info });
+                              open({ kind: "delete", row: r, info });
                             } catch (err) {
                               fail(err);
                             }
@@ -240,21 +241,21 @@ function LookupEditor({ kind }: { kind: Kind }) {
         </Group>
       )}
 
-      <Modal opened={renaming != null} onClose={() => setRenaming(null)} title={`Rename ${renaming?.name ?? ""}`}>
+      <Modal opened={renaming != null} onClose={() => close("rename")} title={`Rename ${renaming?.row.name ?? ""}`}>
         <Stack>
-          <TextInput value={renameTo} onChange={(e) => setRenameTo(e.currentTarget.value)} data-autofocus />
+          <TextInput value={renaming?.to ?? ""} onChange={(e) => renaming && open({ ...renaming, to: e.currentTarget.value })} data-autofocus />
           <Button
             onClick={() => {
-              const r = renaming!;
-              setRenaming(null);
-              return act(async () => unwrap(await api.PATCH("/api/lookups/{kind}/{id}", { params: { path: { kind, id: r.id } }, body: { name: renameTo } })));
+              const { row: r, to } = renaming!;
+              close("rename");
+              return act(async () => unwrap(await api.PATCH("/api/lookups/{kind}/{id}", { params: { path: { kind, id: r.id } }, body: { name: to } })));
             }}
           >
             Rename
           </Button>
         </Stack>
       </Modal>
-      <Modal opened={deleting != null} onClose={() => setDeleting(null)} title={`Delete ${deleting?.row.name ?? ""}`}>
+      <Modal opened={deleting != null} onClose={() => close("delete")} title={`Delete ${deleting?.row.name ?? ""}`}>
         {deleting && (
           <Stack>
             <Text size="sm">
@@ -262,7 +263,7 @@ function LookupEditor({ kind }: { kind: Kind }) {
               {deleting.info.subcollections > 0 && ` Its ${count(deleting.info.subcollections, "subcollection")} ${deleting.info.subcollections === 1 ? "is" : "are"} deleted too.`}
             </Text>
             <Group justify="flex-end">
-              <Button variant="default" onClick={() => setDeleting(null)}>
+              <Button variant="default" onClick={() => close("delete")}>
                 Cancel
               </Button>
               <Button
@@ -270,7 +271,7 @@ function LookupEditor({ kind }: { kind: Kind }) {
                 data-testid="confirm-delete"
                 onClick={() => {
                   const r = deleting.row;
-                  setDeleting(null);
+                  close("delete");
                   return act(async () => unwrap(await api.DELETE("/api/lookups/{kind}/{id}", { params: { path: { kind, id: r.id } } })));
                 }}
               >
@@ -280,14 +281,14 @@ function LookupEditor({ kind }: { kind: Kind }) {
           </Stack>
         )}
       </Modal>
-      <Modal opened={deletingSelected} onClose={() => setDeletingSelected(false)} title={`Delete ${checked.length} selected`}>
+      <Modal opened={dialog?.kind === "deleteSelected"} onClose={() => close("deleteSelected")} title={`Delete ${checked.length} selected`}>
         <Stack>
           <Text size="sm">
             {((n) => `${count(n, "model")} ${n === 1 ? "loses" : "lose"} these values.`)(checked.reduce((n, id) => n + (byId.get(id)?.models ?? 0), 0))}
             {kind === "collection" && " Their subcollections are deleted too."}
           </Text>
           <Group justify="flex-end">
-            <Button variant="default" onClick={() => setDeletingSelected(false)}>
+            <Button variant="default" onClick={() => close("deleteSelected")}>
               Cancel
             </Button>
             <Button
@@ -295,7 +296,7 @@ function LookupEditor({ kind }: { kind: Kind }) {
               data-testid="confirm-delete-selected"
               onClick={() => {
                 const ids = checked;
-                setDeletingSelected(false);
+                close("deleteSelected");
                 return act(async () => {
                   for (const id of ids) unwrap(await api.DELETE("/api/lookups/{kind}/{id}", { params: { path: { kind, id } } }));
                 });
@@ -306,10 +307,10 @@ function LookupEditor({ kind }: { kind: Kind }) {
           </Group>
         </Stack>
       </Modal>
-      <SimilarModal kind={kind} label={KINDS.find((k) => k.kind === kind)!.label.toLowerCase()} opened={similar} onClose={() => setSimilar(false)} onMerged={refresh} />
-      <Modal opened={merging} onClose={() => setMerging(false)} title="Merge">
+      <SimilarModal kind={kind} label={KINDS.find((k) => k.kind === kind)!.label.toLowerCase()} opened={dialog?.kind === "similar"} onClose={() => close("similar")} onMerged={refresh} />
+      <Modal opened={merging != null} onClose={() => close("merge")} title="Merge">
         <Stack>
-          <Radio.Group label="Keep" value={keep} onChange={setKeep}>
+          <Radio.Group label="Keep" value={merging?.keep ?? ""} onChange={(keep) => open({ kind: "merge", keep })}>
             <Stack gap="xs" mt="xs">
               {checked.map((id) => {
                 const r = byId.get(id);
@@ -322,9 +323,9 @@ function LookupEditor({ kind }: { kind: Kind }) {
           </Text>
           <Button
             onClick={() => {
-              const k = Number(keep);
+              const k = Number(merging!.keep);
               const remove = checked.find((id) => id !== k)!;
-              setMerging(false);
+              close("merge");
               return act(async () => unwrap(await api.POST("/api/lookups/{kind}/merge", { params: { path: { kind } }, body: { keep: k, remove } })));
             }}
           >
