@@ -305,7 +305,7 @@ mod tests {
         assert_eq!(tx.last_insert_rowid(), 7, "SQLite reuses the freed id");
         store.put_many(&[(7, b"new".as_slice())]).unwrap();
         std::thread::scope(|s| {
-            let cleanup = s.spawn(|| crawl::drop_unused_thumbs(&open(&path).unwrap(), &store, &[7]).unwrap());
+            let cleanup = s.spawn(|| assert!(crawl::drop_unused_thumbs(&open(&path).unwrap(), &store, &[7]).unwrap().is_none()));
             std::thread::sleep(std::time::Duration::from_millis(300));
             tx.commit().unwrap();
             cleanup.join().unwrap();
@@ -337,7 +337,7 @@ mod tests {
         model_files::order_images(&tx, 1, &[first[2]]).unwrap(); // c.jpg is the cover
         let (_, drops) = replace_thumbnails(&tx, Some(&store), 1, &thumbs, None).unwrap().unwrap();
         tx.commit().unwrap();
-        crawl::drop_unused_thumbs(&conn, &store, &drops).unwrap();
+        assert!(crawl::drop_unused_thumbs(&conn, &store, &drops).unwrap().is_none());
 
         let sql = format!("SELECT filename FROM images WHERE model_id = 1 ORDER BY {}", schema_sql::IMAGE_ORDER);
         let names: Vec<String> = conn.prepare(&sql).unwrap().query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();

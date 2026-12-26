@@ -822,8 +822,10 @@ impl Run<'_> {
         let (results, drops) = db::upsert_batch(&t, self.store, &self.cfg.upsert, inputs, self.failures, MAX_CONSECUTIVE_FAILURES)?;
         db::store_stl_lists(&t, stl_lists)?;
         t.commit()?;
-        if let Some(s) = self.store {
-            db::drop_unused_thumbs(&self.conn, s, &drops)?;
+        if let Some(s) = self.store
+            && let Some(e) = db::drop_unused_thumbs(&self.conn, s, &drops)?
+        {
+            self.log(format!("Could not delete the thumbnails no image uses any more: {e}"));
         }
         Ok(results)
     }
@@ -1261,12 +1263,15 @@ pub fn crawl(db_path: &Path, store: Option<&ThumbStore>, cfg: &CrawlConfig, host
     Ok(run.finish())
 }
 
-fn delete_refs(store: Option<&ThumbStore>, refs: &[String]) {
-    let ids = db::ref_ids(refs);
-    if let Some(s) = store
-        && !ids.is_empty()
-    {
-        let _ = s.delete_many(&ids);
+/// After a commit: delete the thumbnails of the removed images `refs` that no image
+/// uses ([`db::drop_unused_thumbs`]: image ids are reused, so a new image of another
+/// writer may already have one). What went wrong, for the crawl's log.
+fn delete_refs(conn: &rusqlite::Connection, store: Option<&ThumbStore>, refs: &[String]) -> Option<String> {
+    let store = store?;
+    match db::drop_unused_thumbs(conn, store, &db::ref_ids(refs)) {
+        Ok(None) => None,
+        Ok(Some(e)) => Some(format!("Could not delete the thumbnails no image uses any more: {e}")),
+        Err(e) => Some(format!("Could not delete the thumbnails no image uses any more: database: {e}")),
     }
 }
 
@@ -1294,7 +1299,9 @@ fn reconcile(run: &mut Run<'_>, missing: Vec<db::Missing>) -> Result<(), CrawlEr
             let name = run.names.get(&id).cloned().unwrap_or_default();
             run.log(format!("Moved: {name} → {new_path}"));
         }
-        delete_refs(run.store, &refs);
+        if let Some(msg) = delete_refs(&run.conn, run.store, &refs) {
+            run.log(msg);
+        }
         if !matched.is_empty() {
             run.log(format!("Matched {} moved file(s).", matched.len()));
         }
@@ -1319,7 +1326,9 @@ fn reconcile(run: &mut Run<'_>, missing: Vec<db::Missing>) -> Result<(), CrawlEr
         run.log(format!("Not found on disk (record kept, marked missing): {p}"));
     }
     (run.summary.deleted, run.summary.marked) = (deleted.len(), marked.len() + deferred);
-    delete_refs(run.store, &refs);
+    if let Some(msg) = delete_refs(&run.conn, run.store, &refs) {
+        run.log(msg);
+    }
     if !deleted.is_empty() {
         run.log(format!("Deleted {} record(s) removed from the crawled folder.", deleted.len()));
     }
@@ -1335,6 +1344,29 @@ fn reconcile(run: &mut Run<'_>, missing: Vec<db::Missing>) -> Result<(), CrawlEr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The thumbnails of removed records go only when no image uses their id: image
+    /// ids are reused, and another writer may have given one to a new image already.
+    #[test]
+    fn removed_records_leave_thumbnails_that_images_use() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lib.db");
+        storage::migrate(&path, &storage::Vectors::default()).unwrap();
+        let conn = storage::open(&path).unwrap();
+        let store = ThumbStore::open(&dir.path().join("thumbs")).unwrap();
+        conn.execute_batch(
+            "INSERT INTO libraries (uuid, name, root) VALUES ('u1', 'F', 'F:');
+             INSERT INTO models (title, library_id, rel_path, archive_hash, is_missing, to_print) VALUES ('New', 1, 'new.7z', 'h1', 0, 0);
+             INSERT INTO images (id, model_id, filename) VALUES (7, 1, 'new.jpg');",
+        )
+        .unwrap();
+        store.put_many(&[(6, b"old".as_slice()), (7, b"new".as_slice())]).unwrap();
+        let refs = ["6".to_string(), "7".to_string()];
+        assert_eq!(delete_refs(&conn, None, &refs), None, "no store, nothing to do");
+        assert_eq!(delete_refs(&conn, Some(&store), &refs), None);
+        assert!(store.get_many(&[6]).unwrap().is_empty(), "nothing uses 6");
+        assert_eq!(store.get_many(&[7]).unwrap().len(), 1, "the new image keeps its thumbnail");
+    }
 
     #[test]
     fn only_the_images_used_are_read() {

@@ -17,6 +17,9 @@
   events with your session or connect as a compute worker. Compute workers send their token in the `Authorization`
   header only, never the session cookie. A reverse proxy must pass the original `Host` (or `X-Forwarded-Host`), as
   the Caddy and nginx examples do.
+- **Crawls no longer delete a new image's thumbnail:** after removing records (archives gone from disk, or found moved),
+  a crawl deleted the thumbnails of their images without checking that no new image had taken one of the freed ids
+  meanwhile. It now checks first, as every other removal does. A thumbnail store that fails to delete is logged.
 
 ## 2026.50.3 — 2026-12-13
 

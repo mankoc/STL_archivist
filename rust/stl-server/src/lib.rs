@@ -100,9 +100,13 @@ fn backup_before_libraries(config: &Config, thumbs: &ThumbStore) -> Result<(), S
 impl Library {
     /// After a write committed: delete the thumbnails of the store keys `ids` that no
     /// image uses any more ([`stl_core::storage::crawl::drop_unused_thumbs`]: never
-    /// `thumbs.delete_many`, which could take a new image's thumbnail).
+    /// `thumbs.delete_many`, which could take a new image's thumbnail). A store that
+    /// fails to delete leaves them unused, and is logged.
     pub fn drop_thumbs(&self, ids: &[u64]) -> rusqlite::Result<()> {
-        self.db.with(|c| stl_core::storage::crawl::drop_unused_thumbs(c, &self.thumbs, ids))
+        if let Some(e) = self.db.with(|c| stl_core::storage::crawl::drop_unused_thumbs(c, &self.thumbs, ids))? {
+            tracing::warn!("could not delete the thumbnails no image uses any more: {e}");
+        }
+        Ok(())
     }
 
     /// Lock the data directory, migrate the database and open the thumbnail store.
