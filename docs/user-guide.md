@@ -153,6 +153,12 @@ so, and they are back to normal at the first crawl that finds the archives again
 The **Library** page has the filter pane on the left, the models in the middle and the
 selected model's details on the right.
 
+The address keeps the search, the filters, the sort and the open model
+(`#/library?q=dragon&tag=elves&sort=-added&model=123`): a reload keeps them, and the address
+can be bookmarked or sent to someone with access to the library. Opening a model adds a step to
+the browser's history, so **Back** closes it again. **Copy link** (right-click a model) copies a
+link to that model alone.
+
 ### Search and filters
 
 Drag the filter pane's right edge to resize it (a double-click resets it).

@@ -100,6 +100,10 @@
   one after another, and end with a summary to paste into the pull request. On Windows they find Node.js, Python and
   the Windows SDK's `rc.exe` when those are not on `PATH`. `git config core.hooksPath tools/hooks` runs them before
   every push.
+- **The Library in the address:** the search, the filters, the sort and the open model are kept in the address
+  (`#/library?q=dragon&tag=elves&sort=-added&model=123`), so a reload keeps them and a view can be bookmarked or
+  sent. Opening a model adds a history step, so Back closes it; leaving the Library and coming back keeps
+  everything. *Copy link* in a model's right-click menu copies a link to that model.
 
 ## 2026.50.3 — 2026-12-13
 

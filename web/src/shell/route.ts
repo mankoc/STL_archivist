@@ -2,6 +2,8 @@
 // can be bookmarked; no router library needed for a handful of pages.
 import { useEffect, useState } from "react";
 
+import { lastLibraryHash } from "../browser/urlState";
+
 export const PAGES = ["library", "folders", "find", "duplicates", "libraries", "jobs", "stats", "settings", "help"] as const;
 export type Page = (typeof PAGES)[number];
 
@@ -39,5 +41,6 @@ export function usePage(): [Page, (p: Page) => void] {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  return [page, (p) => (location.hash = p === "library" ? "" : `#/${p}`)];
+  // The Library comes back with its search, filters and open model.
+  return [page, (p) => (location.hash = p === "library" ? lastLibraryHash() : `#/${p}`)];
 }

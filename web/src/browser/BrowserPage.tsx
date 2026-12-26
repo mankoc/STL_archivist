@@ -8,7 +8,7 @@ import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useStat
 
 import { api, unwrap } from "../api/client";
 import { hasRole, useUser } from "../auth/user";
-import { OPEN_LIBRARY } from "../shell/openLibrary";
+import { currentHash, pageFromHash } from "../shell/route";
 import { SMALL_SCREEN } from "../shell/screen";
 import type { JobRequest } from "../jobs/jobs";
 import { DetailPane } from "./DetailPane";
@@ -43,6 +43,13 @@ import { RELATIVE_PATHS } from "./cells";
 import { type ModelActionHandlers, ModelActionItems } from "./ModelActions";
 import classes from "./BrowserPage.module.css";
 import { count } from "../plural";
+import { decodeLibrary, EMPTY_STATE, encodeLibrary, type LibraryState, pushes, rememberLibraryHash } from "./urlState";
+
+/** `sel` with `model` open: unchanged when it already is, else that model alone (none: nothing). */
+function opened(sel: Selection, model: number | null): Selection {
+  if (model == null) return sel.current == null ? sel : NONE;
+  return sel.current === model ? sel : { ids: new Set([model]), anchor: model, current: model };
+}
 
 /** The order while the ids load (one array, so that effects and memos keep still). */
 const NO_IDS: number[] = [];
@@ -54,18 +61,22 @@ const SHOW = ["library", "author", "tags", "source", "date", "sculptor", "collec
 
 /** `active`: shown. The page stays mounted while another one shows (Shell). */
 export function BrowserPage({ active = true }: { active?: boolean }) {
-  const [filter, setFilter] = useState<FilterSpec>(EMPTY);
+  // The search, filters, sort and open model start from the address (urlState.ts).
+  const [initial] = useState<LibraryState>(() => {
+    const hash = currentHash(location.hash);
+    return pageFromHash(hash) === "library" ? decodeLibrary(hash) : EMPTY_STATE;
+  });
+  const [filter, setFilter] = useState<FilterSpec>(initial.filter);
   // The search text once typing pauses (the box keeps what is being typed).
-  const [search, setSearch] = useState("");
-  // Bumped to empty the search box (it keeps its own text).
+  const [search, setSearch] = useState(initial.search);
+  // Bumped to give the search box new text (it keeps its own): `searchText`.
   const [searchBox, setSearchBox] = useState(0);
+  const [searchText, setSearchText] = useState(initial.search);
+  const setSearchBoxText = (text: string) => {
+    setSearchText(text);
+    setSearchBox((k) => k + 1);
+  };
   const searchRef = useRef<HTMLInputElement>(null);
-  // Other pages open the library with filters of theirs (Statistics' tiles).
-  useEffect(() => {
-    const open = (e: Event) => setFilter((e as CustomEvent<FilterSpec>).detail);
-    window.addEventListener(OPEN_LIBRARY, open);
-    return () => window.removeEventListener(OPEN_LIBRARY, open);
-  }, []);
   // A filter chip asks the filter pane to open its section.
   const [openRequest, setOpenRequest] = useState<OpenRequest | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -78,8 +89,44 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     setSearchOptionsState(o);
     saveOptions(o);
   };
-  const [sort, setSort] = useState<Sort | null>(null);
-  const [selection, setSelection] = useState<Selection>(NONE);
+  const [sort, setSort] = useState<Sort | null>(initial.sort);
+  const [selection, setSelection] = useState<Selection>(() => opened(NONE, initial.model));
+  // The address follows the state: replaced while typing or filtering, a new entry when a model
+  // opens (Back closes it). Another address for the Library (Back, a link, another page's
+  // link into it) sets the state.
+  const address = encodeLibrary({ filter, search, sort, model: selection.current });
+  const written = useRef<string | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    rememberLibraryHash(address);
+    const now = currentHash(location.hash);
+    if (now !== address && pageFromHash(now) === "library") {
+      const before = written.current != null ? decodeLibrary(written.current) : null;
+      if (pushes(before, decodeLibrary(address))) history.pushState(null, "", address);
+      else history.replaceState(null, "", address);
+    }
+    written.current = address;
+  }, [active, address]);
+  useEffect(() => {
+    const follow = () => {
+      const hash = currentHash(location.hash);
+      if (pageFromHash(hash) !== "library" || hash === written.current) return;
+      const s = decodeLibrary(hash);
+      written.current = encodeLibrary(s);
+      setFilter(s.filter);
+      setSearch(s.search);
+      setSearchText(s.search);
+      setSearchBox((k) => k + 1);
+      setSort(s.sort);
+      setSelection((sel) => opened(sel, s.model));
+    };
+    window.addEventListener("hashchange", follow);
+    window.addEventListener("popstate", follow);
+    return () => {
+      window.removeEventListener("hashchange", follow);
+      window.removeEventListener("popstate", follow);
+    };
+  }, []);
   const [editing, setEditing] = useState<number | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [massEdit, setMassEdit] = useState(false);
@@ -318,7 +365,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
               Filters
             </Button>
           )}
-          <SearchBox key={searchBox} inputRef={searchRef} options={searchOptions} onOptions={setSearchOptions} onSearch={setSearch} />
+          <SearchBox key={searchBox} initial={searchText} inputRef={searchRef} options={searchOptions} onOptions={setSearchOptions} onSearch={setSearch} />
           <Group gap={4} wrap="nowrap">
             <Text size="xs" c="dimmed">
               {ids.data ? count(ids.data.length, "model") : ""}
@@ -365,7 +412,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
         </Group>
         <FilterChips
           chips={chipsOf(filter, tree.data, search)}
-          onRemove={(c) => (c.key === "search" ? setSearchBox((k) => k + 1) : setFilter(c.remove(filter)))}
+          onRemove={(c) => (c.key === "search" ? setSearchBoxText("") : setFilter(c.remove(filter)))}
           onOpen={(c) => {
             if (!c.section) return searchRef.current?.focus();
             if (small) setFiltersOpen(true);
@@ -373,7 +420,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
           }}
           onClearAll={() => {
             setFilter(EMPTY);
-            setSearchBox((k) => k + 1);
+            setSearchBoxText("");
           }}
         />
         <Box className={classes.tableBody}>
@@ -383,7 +430,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
               editor={editor}
               onClear={() => {
                 setFilter(EMPTY);
-                setSearchBox((k) => k + 1);
+                setSearchBoxText("");
               }}
             />
           ) : view === "grid" ? (

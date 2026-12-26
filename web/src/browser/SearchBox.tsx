@@ -11,7 +11,9 @@ import { customised, DEFAULT_OPTIONS, placeholder, SEARCH_FIELDS, type SearchOpt
 /** How long typing pauses before the search runs. */
 export const SEARCH_DELAY = 250;
 
-export function SearchBox({ options, onOptions, onSearch, inputRef }: {
+export function SearchBox({ initial = "", options, onOptions, onSearch, inputRef }: {
+  /** The text it starts with. */
+  initial?: string;
   options: SearchOptions;
   onOptions: (o: SearchOptions) => void;
   /** The text, once typing pauses. */
@@ -19,7 +21,7 @@ export function SearchBox({ options, onOptions, onSearch, inputRef }: {
   /** The input, to focus it (`/`, Ctrl+K, the search chip). */
   inputRef?: Ref<HTMLInputElement>;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initial);
   const [settled] = useDebouncedValue(text, SEARCH_DELAY);
   useEffect(() => onSearch(settled), [settled, onSearch]);
   return (

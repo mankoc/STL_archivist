@@ -1,11 +1,9 @@
-// Other pages open the Library page with filters set (Statistics' tiles): an event
-// the browser, which stays mounted, listens to.
+// Other pages open the Library page with filters set (Statistics' tiles): through its
+// address, which the browser (it stays mounted) follows.
 import type { FilterSpec } from "../browser/filters";
+import { decodeLibrary, encodeLibrary, lastLibraryHash } from "../browser/urlState";
 
-export const OPEN_LIBRARY = "stl-open-library";
-
-/** Go to the Library page with `spec` as its filters (the search is left alone). */
+/** Go to the Library page with `spec` as its filters (the search and sort are left alone). */
 export function openLibrary(spec: FilterSpec) {
-  window.dispatchEvent(new CustomEvent<FilterSpec>(OPEN_LIBRARY, { detail: spec }));
-  location.hash = "";
+  location.hash = encodeLibrary({ ...decodeLibrary(lastLibraryHash()), filter: spec, model: null });
 }
