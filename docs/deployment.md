@@ -283,8 +283,10 @@ server {
 ```
 
 **First-run setup is refused through a proxy** and from other machines: create the first
-administrator on the server itself (in a browser on that machine, or with
-`stl-server create-admin`).
+administrator on the server itself (in a browser on that machine, at `http://localhost:8770` or
+`http://127.0.0.1:8770`, or with `stl-server create-admin`). Another name for the machine is
+refused too, so that a web page whose name its owner points at this machine (DNS rebinding)
+cannot create it.
 
 After five failed sign-ins, an account name is locked out for 15 minutes.
 
@@ -587,7 +589,7 @@ first.
 | Symptom | Cause and fix |
 |---|---|
 | "the library is open in another process: …" | Another server, the desktop app, or `restore` has the library open. Stop it. The message names the process. |
-| Setup screen says it must run on the server | First-run setup is accepted only from the server's own machine and not through a proxy. Use a browser on that machine or `stl-server create-admin`. |
+| Setup screen says it must run on the server | First-run setup is accepted only from the server's own machine, at `localhost` or `127.0.0.1`, and not through a proxy. Use a browser on that machine at `http://localhost:<port>`, or `stl-server create-admin`. |
 | The page loads but jobs never show progress | The proxy drops WebSocket upgrades on `/api/events`, or replaces the `Host` header without sending `X-Forwarded-Host` (the server then refuses the socket with 403); see the nginx example. |
 | "outside the library's folders" when adding a folder | Editors can only browse `roots` and libraries. Add the folder to `roots` in `server.json` (and restart), or let an administrator add it. |
 | `.rar` archives have no thumbnails (*images not read* in the crawl's log) | UnRAR is missing; download it in *Settings → Components*, install it, or set `unrar`, then *Generate thumbnails*. Their file lists are read without it. |

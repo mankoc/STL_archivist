@@ -69,7 +69,8 @@ export function SetupScreen() {
       title="Welcome to StlArchivist"
       intro={
         <>
-          Create the administrator account. This works only on the server's own machine; elsewhere, run{" "}
+          Create the administrator account. This works only on the server's own machine, at localhost or 127.0.0.1;
+          elsewhere, run{" "}
           <Code>stl-server create-admin</Code> there.
         </>
       }
@@ -80,7 +81,7 @@ export function SetupScreen() {
           unwrap(await api.POST("/api/auth/setup", { body: { name, password } }));
         } catch (e) {
           if (e instanceof ApiError && e.status === 403) {
-            throw new Error("Setup is only possible on the server's own machine (or with stl-server create-admin).");
+            throw new Error("Setup is only possible on the server's own machine, at http://localhost or http://127.0.0.1 (or with stl-server create-admin).");
           }
           throw e;
         }

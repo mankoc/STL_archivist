@@ -337,7 +337,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "Create the first administrator and sign in. Only while no user exists, and\nonly from the server's own machine (not through a proxy).",
+        "summary": "Create the first administrator and sign in. Only while no user exists, and\nonly from the server's own machine (not through a proxy), at a loopback\naddress (`localhost`, `127.0.0.1`, `[::1]`): a page of another site whose name\nresolves to this machine (DNS rebinding) is refused.",
         "operationId": "post_auth_setup",
         "requestBody": {
           "content": {

@@ -55,6 +55,24 @@ fn forwarded_https(headers: &HeaderMap) -> bool {
     headers.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).is_some_and(|v| v.eq_ignore_ascii_case("https"))
 }
 
+/// Whether the request names this machine's loopback interface as its host
+/// (`localhost`, a `127.x.y.z` address or `[::1]`, any port), or names none (a
+/// browser always does). A page whose DNS name its owner points at 127.0.0.1 (DNS
+/// rebinding) reaches a server on this machine with its own name in `Host`.
+pub fn loopback_host(headers: &HeaderMap, uri: &Uri) -> bool {
+    let host = match headers.get(header::HOST) {
+        Some(v) => v.to_str().unwrap_or(""),
+        None => match uri.authority() {
+            Some(a) => a.as_str(),
+            None => return true,
+        },
+    };
+    let Ok(authority) = host.trim().parse::<axum::http::uri::Authority>() else { return false };
+    let name = authority.host();
+    name.eq_ignore_ascii_case("localhost")
+        || name.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
 /// Whether a reverse proxy forwarded the request (its peer address is then
 /// the proxy's, not the client's).
 pub fn proxied(headers: &HeaderMap) -> bool {
@@ -335,5 +353,23 @@ mod tests {
         h.insert("x-forwarded-proto", HeaderValue::from_static("https"));
         assert!(session_cookie("ab", &h).to_str().unwrap().ends_with("; Secure"));
         assert!(!proxied(&HeaderMap::new()));
+    }
+
+    #[test]
+    fn loopback_hosts() {
+        let with = |host: &'static str| {
+            let mut h = HeaderMap::new();
+            h.insert(header::HOST, HeaderValue::from_static(host));
+            loopback_host(&h, &Uri::from_static("/api/auth/setup"))
+        };
+        for host in ["localhost", "LocalHost:8770", "127.0.0.1", "127.0.0.1:8770", "127.1.2.3:80", "[::1]", "[::1]:8770"] {
+            assert!(with(host), "{host}");
+        }
+        for host in ["rebind.example", "rebind.example:8770", "localhost.rebind.example", "192.168.1.5:8770", "0.0.0.0:8770", "[::]:8770", ""] {
+            assert!(!with(host), "{host}");
+        }
+        let root = Uri::from_static("/api/auth/setup");
+        assert!(loopback_host(&HeaderMap::new(), &root), "no Host: no browser");
+        assert!(!loopback_host(&HeaderMap::new(), &Uri::from_static("http://rebind.example/api/auth/setup")), "the URI's authority (HTTP/2)");
     }
 }
