@@ -5175,6 +5175,7 @@ name = "stl-core"
 version = "2026.51.2"
 dependencies = [
  "avif-parse",
+ "base64 0.22.1",
  "crc32fast",
  "fancy-regex",
  "fast_image_resize",

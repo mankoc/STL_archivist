@@ -29,6 +29,9 @@ pub struct Settings {
     pub max_thumb_size: u32,
     /// Crawls make a thumbnail of each PDF's first page (among the `max_thumbnails`); off, PDFs are not read.
     pub pdf_thumbnails: bool,
+    /// An archive without images gets the picture its first 3MF or sliced file (G-code, binary
+    /// G-code) carries.
+    pub slicer_previews: bool,
     /// Longest edge of a thumbnail made from a model viewer capture (default: `max_thumb_size`).
     pub view_thumb_size: u32,
     /// Parallel crawl workers.
@@ -86,6 +89,8 @@ pub struct SettingsPatch {
     pub max_thumb_size: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pdf_thumbnails: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slicer_previews: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view_thumb_size: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -145,6 +150,7 @@ impl Settings {
             max_thumbnails: s.max_thumbnails(),
             max_thumb_size: s.max_thumb_size(),
             pdf_thumbnails: s.pdf_thumbnails(),
+            slicer_previews: s.slicer_previews(),
             view_thumb_size: s.view_thumb_size(),
             max_workers: s.max_workers(),
             recurse_subdirs: s.recurse_subdirs(),

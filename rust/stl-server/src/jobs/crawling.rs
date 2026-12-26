@@ -224,6 +224,7 @@ pub(super) fn crawl_folder(
         max_thumbnails: settings.max_thumbnails(),
         max_thumb_size: settings.max_thumb_size(),
         skip_pdfs: !settings.pdf_thumbnails(),
+        slicer_previews: settings.slicer_previews(),
         max_workers: settings.max_workers(),
         unrar,
         sidecars: settings.sidecars_enabled(),

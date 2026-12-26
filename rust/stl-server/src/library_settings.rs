@@ -67,6 +67,11 @@ impl LibrarySettings {
         self.get_bool("pdf_thumbnails", true)
     }
 
+    /// An archive without images gets the picture of its first 3MF or sliced file (`stl_core::previews`).
+    pub fn slicer_previews(&self) -> bool {
+        self.get_bool("slicer_previews", true)
+    }
+
     pub fn max_thumbnails(&self) -> usize {
         self.0.get("max_thumbnails").and_then(Value::as_u64).map_or(MAX_THUMBS_DEFAULT, |n| n as usize)
     }

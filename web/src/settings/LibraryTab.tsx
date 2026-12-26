@@ -97,6 +97,7 @@ export function LibrarySettingsForm({ editable }: { editable: boolean }) {
           {check("recurse_subdirs", "Crawl subfolders")}
           {check("detect_changes_by_size", "Detect changed archives by size only (ignore modification times)")}
           {check("pdf_thumbnails", "Make thumbnails of PDFs (their first page, among the thumbnails per archive)")}
+          {check("slicer_previews", "Take the picture of a 3MF or sliced file (G-code) for an archive without images")}
           {check("ai_embeddings_enabled", "AI image embeddings")}
           {check("ai_embeddings_during_crawl", "Compute embeddings during crawls")}
         </Stack>

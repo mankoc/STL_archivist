@@ -25,6 +25,7 @@ pub mod path_pattern;
 pub mod pyunicode;
 pub mod relpath;
 pub mod pairs;
+pub mod previews;
 pub mod rescan;
 pub mod rules;
 pub mod sort_files;

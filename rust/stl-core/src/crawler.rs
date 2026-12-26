@@ -48,6 +48,8 @@ pub struct CrawlConfig {
     pub max_thumb_size: u32,
     /// Make no thumbnails of PDFs: they are not read, and take no thumbnail's place.
     pub skip_pdfs: bool,
+    /// An archive without images gets the picture of its first 3MF or sliced file (`previews`).
+    pub slicer_previews: bool,
     pub max_workers: usize,
     /// The UnRAR executable, resolved (`""`: none).
     pub unrar: String,
@@ -421,7 +423,7 @@ fn prepare(path: &str, members: Option<&Vec<archive::ArchiveMember>>, cfg: &Craw
     }
     let candidates: Vec<&(String, Vec<u8>)> =
         extracted.contents.iter().filter(|(n, _)| is_thumbnail_source(n, !cfg.skip_pdfs)).take(cfg.max_thumbnails).collect();
-    let precomp = candidates
+    let mut precomp: Vec<(String, Option<Vec<u8>>, Option<String>)> = candidates
         .into_iter()
         .map(|(name, raw)| {
             if raw.is_empty() {
@@ -433,9 +435,35 @@ fn prepare(path: &str, members: Option<&Vec<archive::ArchiveMember>>, cfg: &Craw
             (name.clone(), jpeg, dh)
         })
         .collect();
+    // No picture of its own: the one a slicer file carries.
+    if cfg.slicer_previews
+        && cfg.max_thumbnails > 0
+        && precomp.iter().all(|(_, jpeg, _)| jpeg.is_none())
+        && let Some((name, jpeg)) = slicer_preview(path, members, cfg)
+    {
+        let dh = dhash_text(&jpeg);
+        precomp.push((name, Some(jpeg), dh));
+    }
     // A batch waits for its last archive: only the small files are needed from here on.
     extracted.contents.retain(|(name, _)| !is_image_or_pdf(name));
     Prepared { extracted, precomp }
+}
+
+/// The thumbnail of the picture in the archive's first 3MF or sliced file: `(member, jpeg)`.
+fn slicer_preview(path: &str, members: Option<&Vec<archive::ArchiveMember>>, cfg: &CrawlConfig) -> Option<(String, Vec<u8>)> {
+    let listed;
+    let members = match members {
+        Some(m) => m,
+        None => {
+            listed = archive::list_members(Path::new(path)).ok()?;
+            &listed
+        }
+    };
+    if !members.iter().any(|m| crate::previews::is_source(&m.name)) {
+        return None;
+    }
+    let (name, picture) = crate::previews::from_archive(Path::new(path), members, &cfg.unrar)?;
+    crate::thumbnail::make_thumbnail(&picture, cfg.max_thumb_size, false).ok().map(|jpeg| (name, jpeg))
 }
 
 // ── phase 4 inputs ───────────────────────────────────────────────────────────
@@ -1660,6 +1688,50 @@ endsolid
         assert!(!warning_with(Some(page.clone()), false).contains(rules::WARNING_NO_IMAGES));
         assert!(warning_with(None, false).contains(rules::WARNING_NO_IMAGES), "no PDF library, no thumbnail: still without images");
         assert!(warning_with(Some(page), true).contains(rules::WARNING_NO_IMAGES), "PDFs skipped: no thumbnail of them");
+    }
+
+    /// An archive without images gets the picture of its slicer file, which counts as an image.
+    #[test]
+    fn a_slicer_files_picture_is_the_image_of_an_archive_without_images() {
+        use std::io::Write;
+        let crawled = |slicer_previews: bool| {
+            let dir = tempfile::tempdir().unwrap();
+            let folder = dir.path().join("archives");
+            std::fs::create_dir(&folder).unwrap();
+            let mut picture = std::io::Cursor::new(Vec::new());
+            image::RgbImage::from_pixel(12, 8, image::Rgb([9, 90, 9])).write_to(&mut picture, image::ImageFormat::Png).unwrap();
+            let mut package = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            package.start_file("Metadata/plate_1.png", zip::write::SimpleFileOptions::default()).unwrap();
+            package.write_all(&picture.into_inner()).unwrap();
+            let package = package.finish().unwrap().into_inner();
+            let mut z = zip::ZipWriter::new(std::fs::File::create(folder.join("m.zip")).unwrap());
+            let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+            for (name, data) in [("model.stl", &b"solid\nendsolid\n"[..]), ("model.3mf", &package)] {
+                z.start_file(name, o).unwrap();
+                z.write_all(data).unwrap();
+            }
+            z.finish().unwrap();
+            let db = dir.path().join("lib.db");
+            storage::migrate(&db, &storage::Vectors::default()).unwrap();
+            let store = ThumbStore::open(&dir.path().join("thumbs")).unwrap();
+            let cfg = CrawlConfig {
+                source_dir: crate::winpath::native(&folder.to_string_lossy()),
+                recurse: true,
+                max_thumbnails: 5,
+                max_thumb_size: 64,
+                max_workers: 1,
+                slicer_previews,
+                warn: rules::Checks { no_images: true, ..rules::Checks::default() },
+                ..Default::default()
+            };
+            crawl(&db, Some(&store), &cfg, &Recorder::default()).unwrap();
+            let conn = storage::open(&db).unwrap();
+            let images: Vec<String> = conn.prepare("SELECT filename FROM images").unwrap().query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+            let warning: String = conn.query_row("SELECT warning FROM models", [], |r| r.get::<_, Option<String>>(0)).unwrap().unwrap_or_default();
+            (images, warning.contains(rules::WARNING_NO_IMAGES))
+        };
+        assert_eq!(crawled(true), (vec!["model.3mf".to_string()], false));
+        assert_eq!(crawled(false), (Vec::<String>::new(), true));
     }
 
     #[test]
