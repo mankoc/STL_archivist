@@ -2,7 +2,7 @@
 import { ActionIcon, Badge, Box, Button, Center, Checkbox, CloseButton, Drawer, Group, Loader, Menu, Modal, SegmentedControl, Text, Tooltip, VisuallyHidden } from "@mantine/core";
 import { useHotkeys, useMediaQuery } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
-import { IconChevronDown, IconEdit, IconFilter, IconFilterOff, IconKeyboard, IconLayoutSidebarRight, IconPhoto, IconTable } from "@tabler/icons-react";
+import { IconChevronDown, IconEdit, IconFileExport, IconFilter, IconFilterOff, IconKeyboard, IconLayoutSidebarRight, IconPhoto, IconTable } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
@@ -41,7 +41,9 @@ import { MassEditDrawer } from "./MassEditDrawer";
 import { EMPTY, type FilterSpec, groupCount, isEmpty } from "./filters";
 import { EmptyState } from "./EmptyState";
 import { emptyKind } from "./empty";
-import { choiceFrom, COLUMN_ORDER_KEY, moveColumn } from "./columns";
+import { choiceFrom, COLUMN_ORDER_KEY, moveColumn, visible } from "./columns";
+import { ExportModal } from "./ExportModal";
+import { exportFields } from "./exporting";
 import { COLUMNS, ModelTable, type Sort, useModelIds } from "./ModelTable";
 import { loadOptions, saveOptions, type SearchOptions } from "./search";
 import { SearchBox } from "./SearchBox";
@@ -299,6 +301,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     renameFiles: () => open({ kind: "rename" }),
     deleteFiles: () => open({ kind: "confirmDelete" }),
     remove: () => open({ kind: "confirmRemove" }),
+    export: (ids) => open({ kind: "export", ids }),
   };
 
   const tree = useQuery({
@@ -430,6 +433,10 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
                 </Menu>
               </>
             )}
+            <Button size="compact-xs" variant="subtle" leftSection={<IconFileExport size={14} />} data-testid="export"
+              onClick={() => open({ kind: "export", ids: selected.length ? selected : null })}>
+              Export
+            </Button>
             <SegmentedControl
               size="xs"
               value={view}
@@ -579,6 +586,15 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
       )}
       {overlay?.kind === "sort" && <SortModal ids={selected} opened onClose={close("sort")} />}
       {overlay?.kind === "rename" && <RenameModal ids={selected} onClose={close("rename")} />}
+      {overlay?.kind === "export" && (
+        <ExportModal
+          selected={overlay.ids}
+          total={ids.data?.length ?? 0}
+          query={{ filter: query.filter, search: query.search, search_fields: query.searchFields, fuzzy: query.fuzzy, sort: query.sort }}
+          fields={exportFields(visible(COLUMNS, choice).map((c) => c.id))}
+          onClose={close("export")}
+        />
+      )}
       <ConfirmModal
         opened={overlay?.kind === "confirmDelete"}
         title="Delete archive files"

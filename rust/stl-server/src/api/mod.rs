@@ -2,6 +2,7 @@
 
 pub mod auth;
 pub mod edit;
+pub mod export;
 pub mod files;
 pub mod filter;
 pub mod jobs;
@@ -60,6 +61,7 @@ pub const DOWNLOAD_CHUNK: usize = 256 * 1024;
         system::info,
         models::ids,
         models::rows,
+        export::export,
         models::detail,
         filter::tree,
         thumbs::image_thumbnail,
@@ -213,6 +215,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/system/info", get(system::info))
         .route("/api/models/ids", post(models::ids))
         .route("/api/models/rows", post(models::rows))
+        .route("/api/models/export", post(export::export))
         .route("/api/models/{id}", get(models::detail))
         .route("/api/models/cells", patch(edit::cells))
         .route("/api/models/{id}/editor", get(edit::get_editor).put(edit::save_editor))
@@ -305,7 +308,7 @@ fn changes(method: &Method, path: &str) -> Option<&'static str> {
     }
     match path {
         // POSTs that only read.
-        "/api/models/ids" | "/api/models/rows" | "/api/models/parse-paths" | "/api/models/pattern" | "/api/filter-tree" => None,
+        "/api/models/ids" | "/api/models/rows" | "/api/models/export" | "/api/models/parse-paths" | "/api/models/pattern" | "/api/filter-tree" => None,
         p if p.starts_with("/api/libraries/folders/") && p.ends_with("/models") => None,
         p if p.starts_with("/api/models/") && p.ends_with("/view") => None,
         p if p.starts_with("/api/models") || p.starts_with("/api/images") => Some("models"),

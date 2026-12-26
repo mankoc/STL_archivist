@@ -10,6 +10,7 @@ import {
   IconCursorText,
   IconDownload,
   IconEdit,
+  IconFileExport,
   IconExternalLink,
   IconFileX,
   IconFileZip,
@@ -59,6 +60,8 @@ export interface ModelActionHandlers {
   renameFiles: () => void;
   deleteFiles: () => void;
   remove: () => void;
+  /** Export `ids` as CSV or JSON. */
+  export: (ids: number[]) => void;
 }
 
 const notify = (err: unknown) => notifications.show({ color: "red", message: (err as Error).message });
@@ -83,6 +86,11 @@ export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; wh
         </Menu.Item>
       )}
       {menu && one != null && <ArchiveItems id={one} />}
+      {menu && (
+        <Menu.Item leftSection={<IconFileExport size={14} />} onClick={() => on.export(ids)}>
+          Export {ids.length === 1 ? "" : `${ids.length} models `}…
+        </Menu.Item>
+      )}
       {editor && (
         <>
           <Menu.Label>Metadata</Menu.Label>

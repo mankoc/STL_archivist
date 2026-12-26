@@ -21,7 +21,9 @@ export type Overlay =
   | { kind: "menu"; x: number; y: number; ids: number[] }
   /** The Path section's right-click menu. */
   | { kind: "folderMenu"; at: FolderMenuAt }
-  | { kind: "shortcuts" };
+  | { kind: "shortcuts" }
+  /** Export the models `ids` (a selection), or let the dialog offer every model listed. */
+  | { kind: "export"; ids: number[] | null };
 
 export type OverlayKind = Overlay["kind"];
 

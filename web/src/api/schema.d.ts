@@ -1029,6 +1029,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/models/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The models, as a file to download. */
+        post: operations["post_models_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/models/ids": {
         parameters: {
             query?: never;
@@ -2219,6 +2236,27 @@ export interface components {
         /** @description The body of every error response. */
         ErrorBody: {
             error: string;
+        };
+        ExportRequest: {
+            /**
+             * @description The fields, in this order: `id`, `title`, `creator`, `source`, `sculptor`,
+             *     `collection`, `subcollection`, `category`, `release`, `release_year`,
+             *     `release_month`, `sequence`, `tags`, `scales`, `presupports`, `warning`,
+             *     `archive_path`, `archive_folder`, `library`, `library_id`, `rel_path`,
+             *     `archive_size`, `compression_rate`, `archive_hash`, `images`, `is_missing`,
+             *     `created_at`, `updated_at`, `to_print`, `needs_check`, `printed_count`,
+             *     `last_printed`, `rating`, `url`, `description`. Empty: title, creator, sculptor,
+             *     collection, category, release, tags, archive path and size.
+             */
+            columns?: string[];
+            /**
+             * @description `csv` (UTF-8 with a byte order mark, so spreadsheets read it as such) or `json`
+             *     (an array of objects).
+             */
+            format: string;
+            /** @description The models, in this order (a selection). Without it, those `query` finds. */
+            ids?: number[] | null;
+            query?: null | components["schemas"]["ModelQuery"];
         };
         /**
          * @description Include/exclude values per facet (`creator`, `tag`, `path`, `date`,
@@ -5893,6 +5931,38 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_models_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"];
+            };
+        };
+        responses: {
+            /** @description The file: `text/csv` or `application/json` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -510,7 +510,7 @@ pub fn table_ids(conn: &Connection, spec: &FilterSpec, search: &Search, sort: Op
 }
 
 /// A display row; see `page_rows`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct PageRow {
     pub id: i64,
     pub title: Option<String>,
