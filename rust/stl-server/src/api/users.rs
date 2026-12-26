@@ -82,7 +82,7 @@ pub async fn delete(State(lib): State<AppState>, me: CurrentUser, Path(id): Path
 
 /// Your own settings: key → any JSON value.
 #[utoipa::path(get, path = "/api/me/settings", tag = "users",
-    responses((status = 200, body = Object)))]
+    responses((status = 200, body = std::collections::HashMap<String, serde_json::Value>)))]
 pub async fn settings(State(lib): State<AppState>, me: CurrentUser) -> Result<Json<serde_json::Value>, ApiError> {
     let s = lib.run(move |lib| Ok(lib.accounts.with(|c| accounts::settings(c, me.user.id))?)).await?;
     Ok(Json(serde_json::Value::Object(s)))
@@ -90,7 +90,7 @@ pub async fn settings(State(lib): State<AppState>, me: CurrentUser) -> Result<Js
 
 /// Store one of your settings (the body is its JSON value, at most 64 KB). Each
 /// user keeps at most 200 settings, of 2 MB in all.
-#[utoipa::path(put, path = "/api/me/settings/{key}", tag = "users", request_body = Object,
+#[utoipa::path(put, path = "/api/me/settings/{key}", tag = "users", request_body = serde_json::Value,
     params(("key" = String, Path, description = "Setting key: a-z, A-Z, 0-9, '.', '_', '-'")),
     responses((status = 204), (status = 400, body = crate::error::ErrorBody)))]
 pub async fn put_setting(

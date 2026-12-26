@@ -3,10 +3,10 @@
 // it (Settings → Account).
 import { Anchor, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import { api, unwrap } from "../api/client";
+import { api } from "../api/client";
+import { usePrefs } from "../settings/useUserSetting";
 import type { ServerEvent } from "../api/events";
 import type { Job } from "../jobs/jobs";
 import { endNotice, jobHash, JobWatch, watchSubmissions } from "../jobs/notices";
@@ -68,8 +68,8 @@ export function onJobEvent(e: ServerEvent): void {
 /** Keep the notices' path spelling and the user's choice current (once, in the shell). */
 export function useJobNotices(): void {
   const short = useShortPath();
-  const prefs = useQuery({ queryKey: ["me-settings"], queryFn: async () => unwrap(await api.GET("/api/me/settings")) as Record<string, unknown> });
-  const system = prefs.data?.[JOB_NOTIFICATIONS] === true;
+  const prefs = usePrefs();
+  const system = prefs?.[JOB_NOTIFICATIONS] === true;
   useEffect(() => {
     current = { short, system };
   }, [short, system]);

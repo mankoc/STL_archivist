@@ -56,8 +56,8 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 
 | Endpoint | Description | Request | Response | Errors |
 |---|---|---|---|---|
-| `GET /api/me/settings` | Your own settings: key → any JSON value. |  | 200 object |  |
-| `PUT /api/me/settings/{key}` | Store one of your settings (the body is its JSON value, at most 64 KB). Each user keeps at most 200 settings, of 2 MB in all. | path `key`: string<br>body: object | 204 | 400 |
+| `GET /api/me/settings` | Your own settings: key → any JSON value. |  | 200 map of  |  |
+| `PUT /api/me/settings/{key}` | Store one of your settings (the body is its JSON value, at most 64 KB). Each user keeps at most 200 settings, of 2 MB in all. | path `key`: string<br>body:  | 204 | 400 |
 | `DELETE /api/me/settings/{key}` | Remove one of your settings. | path `key`: string | 204 |  |
 | `GET /api/users` | Every user, by name. |  | 200 [User](#user)[] | 403 |
 | `POST /api/users` | Create a user. | body: [NewUser](#newuser) | 201 [User](#user) | 409 |

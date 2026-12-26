@@ -2,33 +2,19 @@
 // per-user settings (so they follow the account).
 import { ActionIcon, Checkbox, Menu, Text, Tooltip } from "@mantine/core";
 import { IconColumns } from "@tabler/icons-react";
-import { useQueryClient } from "@tanstack/react-query";
 
-import { api } from "../api/client";
+import { useWriteSetting } from "../settings/useUserSetting";
 import { RELATIVE_PATHS } from "./cells";
 import { ALWAYS_SHOWN, type ColumnChoice, COLUMN_ORDER_KEY, HIDDEN_COLUMNS_KEY, isShown, SHOWN_COLUMNS_KEY, toggle } from "./columns";
 import { COLUMNS } from "./ModelTable";
 
-type Prefs = Record<string, unknown>;
-
 export function ColumnsMenu({ choice, relativePaths }: { choice: ColumnChoice; relativePaths: boolean }) {
-  const queryClient = useQueryClient();
-  const put = async (key: string, value: unknown) => {
-    queryClient.setQueryData<Prefs>(["me-settings"], (old) => ({ ...old, [key]: value }));
-    await api.PUT("/api/me/settings/{key}", { params: { path: { key } }, body: value as never });
-  };
+  const put = useWriteSetting();
   const toggleColumn = (c: (typeof COLUMNS)[number]) => {
     const next = toggle(choice, c);
     return c.optional ? put(SHOWN_COLUMNS_KEY, next.shown) : put(HIDDEN_COLUMNS_KEY, next.hidden);
   };
-  const resetOrder = async () => {
-    queryClient.setQueryData<Prefs>(["me-settings"], (old) => {
-      const next = { ...old };
-      delete next[COLUMN_ORDER_KEY];
-      return next;
-    });
-    await api.DELETE("/api/me/settings/{key}", { params: { path: { key: COLUMN_ORDER_KEY } } });
-  };
+  const resetOrder = () => put(COLUMN_ORDER_KEY, undefined);
   const columnItem = (c: (typeof COLUMNS)[number]) => (
     <Menu.Item key={c.id} disabled={c.id === ALWAYS_SHOWN} onClick={() => toggleColumn(c)}
       leftSection={<Checkbox size="xs" readOnly checked={isShown(c, choice)} tabIndex={-1} />}>

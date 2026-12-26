@@ -16,6 +16,9 @@ function fail(err: unknown) {
   notifications.show({ color: "red", message: (err as Error).message });
 }
 
+/** The settings that are on or off: the tab's checkboxes. */
+type Switch = { [K in keyof LibrarySettings]-?: LibrarySettings[K] extends boolean ? K : never }[keyof LibrarySettings];
+
 export function LibrarySettingsForm({ editable }: { editable: boolean }) {
   const queryClient = useQueryClient();
   const settings = useQuery(SETTINGS_QUERY);
@@ -39,8 +42,8 @@ export function LibrarySettingsForm({ editable }: { editable: boolean }) {
     setPatterns(settings.data.presupport_patterns.join("\n"));
   };
   const set = <K extends keyof LibrarySettings>(k: K, v: LibrarySettings[K]) => setForm({ ...form, [k]: v });
-  const check = (k: keyof LibrarySettings, label: string) => (
-    <Checkbox label={label} checked={Boolean(form[k])} disabled={!editable} onChange={(e) => set(k, e.currentTarget.checked as never)} />
+  const check = (k: Switch, label: string) => (
+    <Checkbox label={label} checked={Boolean(form[k])} disabled={!editable} onChange={(e) => set(k, e.currentTarget.checked)} />
   );
   const save = async () => {
     if (!settings.data) return;

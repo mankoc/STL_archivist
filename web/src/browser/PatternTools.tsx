@@ -2,12 +2,10 @@
 // patterns this user saved (`patterns.ts`). Sort files builds paths from a
 // pattern; mass edit parses values out of paths with one.
 import { ActionIcon, Button, Code, Menu, Popover, Table, Text, Tooltip } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { IconBookmark, IconDeviceFloppy, IconHelp, IconX } from "@tabler/icons-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment } from "react";
 
-import { api, unwrap } from "../api/client";
+import { useUserSetting } from "../settings/useUserSetting";
 import { PARSE_PATTERNS, SAVED_PATTERNS, savedPatterns, TOKENS, withoutPattern, withPattern } from "./patterns";
 
 export function PatternTools({ pattern, onChange, mode, more = [] }: {
@@ -17,18 +15,8 @@ export function PatternTools({ pattern, onChange, mode, more = [] }: {
   /** Other patterns to pick from, below the saved ones. */
   more?: { label: string; patterns: string[] }[];
 }) {
-  const queryClient = useQueryClient();
   const key = mode === "sort" ? SAVED_PATTERNS : PARSE_PATTERNS;
-  const prefs = useQuery({ queryKey: ["me-settings"], queryFn: async () => unwrap(await api.GET("/api/me/settings")) as Record<string, unknown> });
-  const saved = savedPatterns(prefs.data?.[key]);
-  const store = async (list: string[]) => {
-    try {
-      unwrap(await api.PUT("/api/me/settings/{key}", { params: { path: { key } }, body: list as never }));
-      await queryClient.invalidateQueries({ queryKey: ["me-settings"] });
-    } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
-    }
-  };
+  const [saved, store] = useUserSetting(key, savedPatterns);
   return (
     <>
       <Popover position="bottom-end" shadow="md" withArrow>
