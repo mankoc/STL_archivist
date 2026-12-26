@@ -194,7 +194,33 @@ pub fn app(state: AppState) -> axum::Router {
         }
         None => router,
     };
-    router.layer(compression())
+    router.layer(compression()).layer(axum::middleware::map_response(security_headers))
+}
+
+/// The web client's Content-Security-Policy. Its exceptions: WebAssembly for the model viewer,
+/// inline styles for Mantine's style attributes, the OpenRouter model list (read by the
+/// browser in the AI settings), and Tauri's IPC for the desktop window (`ipc:` on Linux and
+/// macOS, `http://ipc.localhost` on Windows). The desktop navigates its window to the server
+/// and never frames it, so no page may be framed.
+pub const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; \
+    style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
+    connect-src 'self' https://openrouter.ai ipc: http://ipc.localhost; \
+    frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'";
+
+/// Headers that limit the harm of an injection bug and keep other sites from framing the app,
+/// on every response (a handler's own value stays).
+async fn security_headers(mut resp: axum::response::Response) -> axum::response::Response {
+    use axum::http::{HeaderValue, header};
+    let h = resp.headers_mut();
+    for (name, value) in [
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::REFERRER_POLICY, "same-origin"),
+        (header::X_FRAME_OPTIONS, "DENY"),
+        (header::CONTENT_SECURITY_POLICY, CONTENT_SECURITY_POLICY),
+    ] {
+        h.entry(name).or_insert(HeaderValue::from_static(value));
+    }
+    resp
 }
 
 /// JSON, the client's files and the like. Not images and archives, which are
