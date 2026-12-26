@@ -99,7 +99,8 @@ Version: 2026.51.2
 - **Sync** — pull another server's library into this one, or push this one to it, with
   folder rules for both sides; after the first sync only the changed rows and new
   thumbnails travel
-- **Users** — viewer, editor and administrator roles; per-user preferences
+- **Users** — viewer, editor and administrator roles; per-user preferences (up to 200 settings of
+  2 MB in all per user)
 - **Statistics** — totals, rankings and the distribution of any column
 - **Model viewer** — the 3D models inside an archive (STL, OBJ, PLY, 3MF, Lychee, CHITUBOX, `.ags`)
   in the browser, with the renderer of [MeshPeek](https://github.com/mankoc/meshpeek)

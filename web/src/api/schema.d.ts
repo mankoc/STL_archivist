@@ -895,7 +895,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Store one of your settings (the body is its JSON value, at most 64 KB). */
+        /**
+         * Store one of your settings (the body is its JSON value, at most 64 KB). Each
+         *     user keeps at most 200 settings, of 2 MB in all.
+         */
         put: operations["put_me_settings_by_key"];
         post?: never;
         /** Remove one of your settings. */
