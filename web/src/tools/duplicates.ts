@@ -80,3 +80,87 @@ export function deletion(job: Job | undefined): Deletion {
 export function deletionLabel(d: Deletion): string {
   return d.state === "deleting" ? "Deleting…" : d.state === "deleted" ? "Deleted" : `Not deleted: ${d.message}`;
 }
+
+/** The archives that pairs link, directly or through others: one group each, its members
+ *  in the order the pairs name them, groups in the order of their first pair. */
+export function groupsOfPairs(pairs: { id_a: number; id_b: number }[]): number[][] {
+  const parent = new Map<number, number>();
+  const root = (id: number): number => {
+    let r = id;
+    while (parent.get(r) !== r) r = parent.get(r)!;
+    // Shorten the path for the next lookups.
+    for (let n = id; n !== r; ) {
+      const next = parent.get(n)!;
+      parent.set(n, r);
+      n = next;
+    }
+    return r;
+  };
+  const seen: number[] = [];
+  for (const { id_a, id_b } of pairs) {
+    for (const id of [id_a, id_b]) {
+      if (!parent.has(id)) {
+        parent.set(id, id);
+        seen.push(id);
+      }
+    }
+    const [a, b] = [root(id_a), root(id_b)];
+    if (a !== b) parent.set(b, a);
+  }
+  const groups = new Map<number, number[]>();
+  for (const id of seen) {
+    const r = root(id);
+    groups.set(r, [...(groups.get(r) ?? []), id]);
+  }
+  return [...groups.values()];
+}
+
+/** What a group member is judged by (a table row's fields). */
+export type Member = Pick<Schemas["Row"], "id" | "archive_size" | "created_at" | "images" | "library_id" | "is_missing">;
+
+/** Which one to keep of a group: the largest archive, the newest record, the one with the
+ *  most images, or the one in a preferred library. */
+export type KeepRule = "largest" | "newest" | "images" | "library";
+
+export const KEEP_RULES: { value: KeepRule; label: string }[] = [
+  { value: "largest", label: "the largest archive" },
+  { value: "newest", label: "the newest" },
+  { value: "images", label: "the one with the most images" },
+  { value: "library", label: "the one in a library" },
+];
+
+/** The member `rule` keeps (`library`: the one to prefer). An archive on disk beats a missing
+ *  one; then the rule; then more images, a larger archive, the lower id. */
+export function keeper(members: Member[], rule: KeepRule, library?: number | null): number | undefined {
+  const score = (m: Member): number[] => {
+    const first =
+      rule === "largest" ? (m.archive_size ?? 0)
+      : rule === "newest" ? Date.parse(m.created_at ?? "") || 0
+      : rule === "images" ? m.images
+      : m.library_id === library ? 1 : 0;
+    return [m.is_missing ? 0 : 1, first, m.images, m.archive_size ?? 0, -m.id];
+  };
+  const better = (a: number[], b: number[]) => {
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i];
+    return false;
+  };
+  let best: Member | undefined;
+  for (const m of members) if (!best || better(score(m), score(best))) best = m;
+  return best?.id;
+}
+
+/** A group's decision: the member kept and those to delete. */
+export type Resolution = { keep: number; remove: number[] };
+
+/** Each group resolved: the member chosen by hand (`chosen`, by the group's first id) or by
+ *  `rule`. Groups whose members are not all known yet are left out. */
+export function resolve(groups: number[][], members: ReadonlyMap<number, Member>, rule: KeepRule, library: number | null, chosen: ReadonlyMap<number, number>): Resolution[] {
+  const out: Resolution[] = [];
+  for (const g of groups) {
+    const known = g.map((id) => members.get(id)).filter((m): m is Member => m != null);
+    if (known.length !== g.length || g.length < 2) continue;
+    const keep = chosen.get(g[0]) ?? keeper(known, rule, library)!;
+    out.push({ keep, remove: g.filter((id) => id !== keep) });
+  }
+  return out;
+}

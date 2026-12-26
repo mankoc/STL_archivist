@@ -422,6 +422,14 @@ when you come back:
 
 **Compare** opens the models side by side. Filter the results with the box above them.
 
+**Resolve** (beside the filter box) shows the results as groups: archives linked by any pair
+are one group. In each, one archive is marked to keep, by the rule chosen in **Keep** (the
+largest archive, the newest, the one with the most images, or the one in a library you pick;
+an archive on disk always wins over a missing one). Mark another one to change it.
+**Keep the chosen one, delete N others** deletes the rest of that group in one job; **Apply to
+all groups** first lists what every group keeps and deletes. Files go to the trash folder when
+one is set, and deleting needs *Allow Delete files* in the library settings.
+
 ## AI tagger
 
 Select models, then **AI tagger** (when the server has the AI model installed; otherwise the

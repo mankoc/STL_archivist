@@ -1,4 +1,4 @@
-import { deletion, deletionLabel, latestJob, matches, pageCount, pageOf, percentLabel, scoreLabel, sortPairs, type Job } from "./duplicates";
+import { deletion, deletionLabel, groupsOfPairs, keeper, latestJob, matches, type Member, pageCount, pageOf, percentLabel, resolve, scoreLabel, sortPairs, type Job } from "./duplicates";
 
 const job = (id: number, kind: string): Job =>
   ({ id, kind, request: { kind }, state: "done", user: "ed", done: 0, total: 0, created_at: id }) as Job;
@@ -63,5 +63,30 @@ describe("duplicates", () => {
     expect(deletionLabel({ state: "deleting" })).toBe("Deleting…");
     expect(deletionLabel({ state: "deleted" })).toBe("Deleted");
     expect(deletionLabel({ state: "failed", message: "denied" })).toBe("Not deleted: denied");
+  });
+});
+
+describe("resolving groups", () => {
+  const m = (id: number, over: Partial<Member> = {}): Member => ({ id, archive_size: 100, created_at: "2026-01-01 00:00:00", images: 1, library_id: 1, is_missing: false, ...over });
+
+  it("joins pairs that share an archive into one group", () => {
+    expect(groupsOfPairs([{ id_a: 1, id_b: 2 }, { id_a: 3, id_b: 4 }, { id_a: 2, id_b: 3 }, { id_a: 7, id_b: 8 }])).toEqual([[1, 2, 3, 4], [7, 8]]);
+    expect(groupsOfPairs([])).toEqual([]);
+  });
+
+  it("keeps by the rule, an archive on disk first, then more images, a larger one, the lower id", () => {
+    const g = [m(1, { archive_size: 50 }), m(2, { archive_size: 300, created_at: "2025-01-01 00:00:00" }), m(3, { images: 4, library_id: 2 })];
+    expect(keeper(g, "largest")).toBe(2);
+    expect(keeper(g, "newest")).toBe(3);
+    expect(keeper(g, "images")).toBe(3);
+    expect(keeper(g, "library", 2)).toBe(3);
+    expect(keeper([m(5, { archive_size: 900, is_missing: true }), m(6)], "largest")).toBe(6);
+    expect(keeper([m(9), m(8)], "largest")).toBe(8);
+  });
+
+  it("resolves the groups it knows, a choice by hand over the rule", () => {
+    const members = new Map([1, 2, 3, 4].map((id) => [id, m(id, { archive_size: id * 10 })]));
+    const groups = [[1, 2], [3, 4], [5, 6]];
+    expect(resolve(groups, members, "largest", null, new Map([[3, 3]]))).toEqual([{ keep: 2, remove: [1] }, { keep: 3, remove: [4] }]);
   });
 });

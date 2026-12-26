@@ -1,7 +1,8 @@
 // Find Duplicates: STL file lists, images (perceptual hash or AI embedding)
 // and metadata. Each search is a server job; its result stays with the job,
 // so the newest one is shown again when the page is reopened. The bin before
-// an archive deletes its file (a delete_files job of its own).
+// an archive deletes its file (a delete_files job of its own); *Resolve* shows the
+// results as groups, each resolved by keeping one archive (ResolveGroups.tsx).
 import {
   ActionIcon, Alert, Anchor, Badge, Box, Button, Card, Checkbox, Group, Modal, NumberInput, Pagination, Progress, SegmentedControl,
   SimpleGrid, Stack, Table, Tabs, Text, TextInput, Tooltip,
@@ -18,8 +19,9 @@ import { PathText } from "../PathText";
 import { formatSize } from "../format";
 import { addJob, type Job, type JobRequest, isActive, percent, progressText } from "../jobs/jobs";
 import { SETTINGS_QUERY } from "../settings/librarySettings";
+import { type GroupRemover, ResolveGroups } from "./ResolveGroups";
 import {
-  type Deletion, deletion, deletionLabel, type Finder, latestJob, matches, METADATA_COLUMNS, pageCount, pageOf, type PairSort, percentLabel,
+  type Deletion, deletion, deletionLabel, type Finder, groupsOfPairs, latestJob, matches, METADATA_COLUMNS, pageCount, pageOf, type PairSort, percentLabel,
   scoreLabel, sortPairs,
 } from "./duplicates";
 import { count } from "../plural";
@@ -31,16 +33,22 @@ const JOBS_QUERY = { queryKey: ["jobs"], queryFn: async () => unwrap(await api.G
 /** An archive as a result list shows it. */
 type Target = { id: number; title: string | null | undefined; path?: string | null };
 
-/** Deleting archives from the result lists, for every finder. */
-type Remover = {
-  /** Editors get the delete buttons. */
-  shown: boolean;
-  /** Why the buttons do nothing (file deleting is off), or null. */
-  blocked: string | null;
-  /** The deletion of a model asked for on this page, or null. */
+/** Deleting archives from the result lists, for every finder: editors get the delete
+ *  buttons (`shown`); `blocked` says why they do nothing (file deleting is off). */
+type Remover = GroupRemover & {
   state: (id: number) => Deletion | null;
   ask: (target: Target) => void;
 };
+
+/** A finder's results as a list (pairs or groups) or as groups to resolve. */
+type View = "list" | "resolve";
+
+function ViewSwitch({ view, setView }: { view: View; setView: (v: View) => void }) {
+  return (
+    <SegmentedControl size="xs" value={view} onChange={(v) => setView(v as View)} data-testid="dupes-view"
+      data={[{ value: "list", label: "List" }, { value: "resolve", label: "Resolve" }]} />
+  );
+}
 
 export function DuplicatesPage() {
   const [tab, setTab] = useState<Finder>("content");
@@ -90,24 +98,29 @@ function useRemover(): { remover: Remover; confirm: ReactNode } {
   const [asking, setAsking] = useState<Target | null>(null);
   const s = settings.data;
   const trash = s?.use_trash_folder && s.trash_folder_path ? s.trash_folder_path : null;
+  const removeMany = async (ids: number[]) => {
+    try {
+      const created = unwrap(await api.POST("/api/jobs", { body: { kind: "delete_files", ids } }));
+      queryClient.setQueryData<Job[]>(["jobs"], (old) => addJob(old, created));
+      setQueued((q) => new Map([...q, ...ids.map((id) => [id, created.id] as const)]));
+    } catch (err) {
+      notifications.show({ color: "red", message: (err as Error).message });
+    }
+  };
   const remover: Remover = {
     shown: editor,
     blocked: s && !s.allow_file_delete ? "Deleting files is off: turn on “Allow Delete files” in the library settings" : null,
+    trash,
     state: (id) => {
       const job = queued.get(id);
       return job == null ? null : deletion(jobs.data?.find((j) => j.id === job));
     },
     ask: setAsking,
+    removeMany,
   };
   const remove = async (target: Target) => {
     setAsking(null);
-    try {
-      const created = unwrap(await api.POST("/api/jobs", { body: { kind: "delete_files", ids: [target.id] } }));
-      queryClient.setQueryData<Job[]>(["jobs"], (old) => addJob(old, created));
-      setQueued((q) => new Map(q).set(target.id, created.id));
-    } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
-    }
+    await removeMany([target.id]);
   };
   const confirm = (
     <Modal opened={asking != null} onClose={() => setAsking(null)} title="Delete archive file">
@@ -262,6 +275,7 @@ function ContentFinder({ onCompare, remover }: FinderProps) {
   const [text, setText] = useState("");
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<PairSort>("found");
+  const [view, setView] = useState<View>("list");
   const result = finder.result?.type === "content" ? finder.result : null;
   const rows = useMemo(
     () => sortPairs((result?.pairs ?? []).filter((p) => matches(text, p.title_a, p.path_a, p.title_b, p.path_b)), sort),
@@ -280,9 +294,15 @@ function ContentFinder({ onCompare, remover }: FinderProps) {
           <SearchAndPages text={text} setText={setText} page={page} setPage={setPage} total={rows.length}
             summary={`${count(result.pairs.length, "archive pair")} share STL files (same name and size)`}
             extra={
-              <SegmentedControl size="xs" value={sort} onChange={(v) => { setSort(v as PairSort); setPage(1); }} data-testid="dupes-sort"
-                data={[{ value: "found", label: "Most shared" }, { value: "largest", label: "Largest" }, { value: "smallest", label: "Smallest" }]} />
+              <>
+                <ViewSwitch view={view} setView={setView} />
+                {view === "list" && (
+                  <SegmentedControl size="xs" value={sort} onChange={(v) => { setSort(v as PairSort); setPage(1); }} data-testid="dupes-sort"
+                    data={[{ value: "found", label: "Most shared" }, { value: "largest", label: "Largest" }, { value: "smallest", label: "Smallest" }]} />
+                )}
+              </>
             } />
+          {view === "resolve" ? <ResolveGroups groups={groupsOfPairs(rows)} remover={remover} onCompare={onCompare} /> : (
           <Table striped highlightOnHover fz="sm">
             <Table.Thead>
               <Table.Tr>
@@ -312,6 +332,7 @@ function ContentFinder({ onCompare, remover }: FinderProps) {
               ))}
             </Table.Tbody>
           </Table>
+          )}
         </>
       )}
     </FinderFrame>
@@ -326,6 +347,7 @@ function ImageFinder({ onCompare, remover }: FinderProps) {
   const [maxModels, setMaxModels] = useState<number>(10);
   const [text, setText] = useState("");
   const [page, setPage] = useState(1);
+  const [view, setView] = useState<View>("list");
   const result = finder.result?.type === "images" ? finder.result : null;
   const rows = useMemo(() => (result?.pairs ?? []).filter((p) => matches(text, p.title_a, p.path_a, p.title_b, p.path_b)), [result, text]);
   return (
@@ -351,7 +373,9 @@ function ImageFinder({ onCompare, remover }: FinderProps) {
               `${count(result.pairs.length, "archive pair")} from ${result.images.toLocaleString()} images` +
               (result.shared_skipped ? `; ${count(result.shared_skipped, "shared image")} skipped` : "") +
               (result.truncated ? "; only the best pairs are kept, so tighten the threshold" : "")
-            } />
+            }
+            extra={<ViewSwitch view={view} setView={setView} />} />
+          {view === "resolve" ? <ResolveGroups groups={groupsOfPairs(rows)} remover={remover} onCompare={onCompare} /> : (
           <Table striped highlightOnHover fz="sm">
             <Table.Thead>
               <Table.Tr>
@@ -381,6 +405,7 @@ function ImageFinder({ onCompare, remover }: FinderProps) {
               ))}
             </Table.Tbody>
           </Table>
+          )}
         </>
       )}
     </FinderFrame>
@@ -394,6 +419,7 @@ function MetadataFinder({ onCompare, remover }: FinderProps) {
   const [distance, setDistance] = useState<number>(3);
   const [text, setText] = useState("");
   const [page, setPage] = useState(1);
+  const [view, setView] = useState<View>("list");
   const result = finder.result?.type === "metadata" ? finder.result : null;
   const groups = useMemo(
     () => (result?.groups ?? []).filter((g) => matches(text, ...g.models.flatMap((m) => [m.title, m.value]))),
@@ -421,7 +447,9 @@ function MetadataFinder({ onCompare, remover }: FinderProps) {
       {result && (
         <>
           <SearchAndPages text={text} setText={setText} page={page} setPage={setPage} total={groups.length}
-            summary={`${count(result.groups.length, "group")}`} />
+            summary={`${count(result.groups.length, "group")}`}
+            extra={<ViewSwitch view={view} setView={setView} />} />
+          {view === "resolve" ? <ResolveGroups groups={groups.map((g) => g.models.map((m) => m.id))} remover={remover} onCompare={onCompare} /> : (
           <Stack gap="xs">
             {pageOf(groups, page).map((g, i) => (
               <Card key={i} withBorder p="xs" data-testid="dupe-group">
@@ -449,6 +477,7 @@ function MetadataFinder({ onCompare, remover }: FinderProps) {
               </Card>
             ))}
           </Stack>
+          )}
         </>
       )}
     </FinderFrame>
