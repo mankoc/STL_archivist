@@ -10294,7 +10294,7 @@
               "string",
               "null"
             ],
-            "description": "Why the archive's files could not be listed."
+            "description": "Why the archive's files could not be listed, or which presupport pattern\ngave up on some of them (they were checked without it)."
           },
           "sections": {
             "type": "array",

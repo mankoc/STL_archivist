@@ -38,6 +38,13 @@
   only files the catalog records, and an import or a sync refuses a package with any other. Before, a crafted package
   could give one of its folders an existing folder of the server as its root (the data directory, say) and name a file
   there, such as `server.db`, for *Download* to serve.
+- **A presupport pattern that gives up no longer costs every warning:** when a custom presupport pattern was too
+  complex for a file name (the regular expression's backtracking limit), a crawl stored that archive with no warning at
+  all, the built-in checks included, and said nothing, while *Rescan*, *Generate thumbnails* and *Check presupport
+  warning* failed or skipped the whole archive. Now only that pattern is skipped for that name: the other patterns and
+  every other warning still count, and the crawl or job log says which pattern gave up and on how many names. *Rescan*
+  and *Generate thumbnails* also stop at once on a custom pattern that is not a valid regular expression, instead of
+  failing every archive with it.
 
 ## 2026.50.3 — 2026-12-13
 

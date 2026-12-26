@@ -9,12 +9,13 @@ use crate::storage::crawl::{WARNING_LOW_COMPRESSION, append_warning, round4, sta
 use crate::storage::jobs::Rescan;
 use crate::winpath::WinPath;
 
-/// The library settings a rescan uses.
-#[derive(Debug, Clone)]
+/// The library settings a rescan uses. One set for a whole job: its
+/// `patterns` report afterwards which gave up on names ([`PresupportPatterns::gave_up`]).
+#[derive(Debug)]
 pub struct Options {
     pub unrar: String,
     pub warn: Checks,
-    pub presupport_patterns: Vec<String>,
+    pub patterns: PresupportPatterns,
     /// Warn about a compression rate at or above this (`None`: off).
     pub low_compression: Option<f64>,
 }
@@ -22,10 +23,6 @@ pub struct Options {
 /// The printable suffixes the rescan stores in the STL file list (the
 /// desktop's `_stl_exts`, narrower than the crawler's).
 const RESCAN_STL_EXTS: [&str; 5] = [".stl", ".obj", ".lys", ".chitubox", ".ags"];
-
-fn patterns(list: &[String]) -> Result<PresupportPatterns, String> {
-    PresupportPatterns::new(Some(list)).map_err(|e| e.to_string())
-}
 
 /// Rescan values for the archive at `path`, whose record has `old_size`,
 /// `old_mtime` and `old_hash`. The hash is recomputed only when the size or
@@ -46,7 +43,6 @@ pub fn rescan(path: &str, old_size: Option<i64>, old_mtime: Option<i64>, old_has
         Some(members) => crate::archive::fingerprint_of(members),
         None => fallback_fingerprint(path),
     };
-    let pats = patterns(&opts.presupport_patterns)?;
     // The catalog listed above, not listed again.
     let listed = members.as_deref().ok_or("the server cannot read this archive; left unchanged")?;
     let extracted = crate::crawler::extract_listed(path, listed, &opts.unrar, Some(0), false);
@@ -58,7 +54,7 @@ pub fn rescan(path: &str, old_size: Option<i64>, old_mtime: Option<i64>, old_has
     let meta = metadata::extract(path, &files, Some(&parent));
     let release = meta.release_date.as_deref().map(path_pattern::parse_release_date).and_then(|(y, m)| y.map(|y| (y, m)));
     let names = &extracted.names;
-    let warnings = rules::detect_warnings(names, opts.warn, &pats).map_err(|e| e.to_string())?;
+    let warnings = rules::detect_warnings(names, opts.warn, &opts.patterns);
     let name = WinPath::new(path).name().to_string();
     let mut scale_names = vec![name];
     scale_names.extend(names.iter().cloned());
@@ -113,7 +109,6 @@ pub fn thumbnails(path: &str, max_thumbnails: usize, max_size: u32, opts: &Optio
     if !std::path::Path::new(path).exists() {
         return Err("archive not found".into());
     }
-    let pats = patterns(&opts.presupport_patterns)?;
     let members = crate::archive::list_members(std::path::Path::new(path)).map_err(|_| "the server cannot read this archive")?;
     let mut images: Vec<String> = members
         .iter()
@@ -154,7 +149,7 @@ pub fn thumbnails(path: &str, max_thumbnails: usize, max_size: u32, opts: &Optio
     }
     let warn = Checks { no_printable: true, ..opts.warn };
     let names: Vec<String> = members.into_iter().map(|m| m.name).collect();
-    let w = rules::detect_warnings(&names, warn, &pats).map_err(|e| e.to_string())?;
+    let w = rules::detect_warnings(&names, warn, &opts.patterns);
     out.warning = Some(w).filter(|w| !w.is_empty());
     Ok(out)
 }
@@ -186,7 +181,7 @@ mod tests {
         Options {
             unrar: String::new(),
             warn: Checks::default(),
-            presupport_patterns: rules::DEFAULT_PRESUPPORT_PATTERNS.iter().map(|s| s.to_string()).collect(),
+            patterns: PresupportPatterns::new(Some(rules::DEFAULT_PRESUPPORT_PATTERNS)).unwrap(),
             low_compression: None,
         }
     }

@@ -273,7 +273,7 @@ pub fn recheck_warnings(lib: &Library, ctl: &Control, log: &dyn Fn(String), whic
         if names.is_empty() {
             return None;
         }
-        let found = rules::explain_warnings(&names, only, &patterns).ok()?;
+        let found = rules::explain_warnings(&names, only, &patterns);
         Some(found.iter().any(|(w, _)| *w == which.line()))
     };
     // Images beside the archive count as its images.
@@ -331,6 +331,7 @@ pub fn recheck_warnings(lib: &Library, ctl: &Control, log: &dyn Fn(String), whic
         "Done: {} stale warning(s) cleared, {} added, {} skipped (archive missing or unreadable).",
         out.cleared, out.added, out.skipped
     ));
+    patterns.gave_up().into_iter().for_each(log);
     Ok(out)
 }
 

@@ -3516,7 +3516,10 @@ export interface components {
             size?: number | null;
         };
         WarningDetails: {
-            /** @description Why the archive's files could not be listed. */
+            /**
+             * @description Why the archive's files could not be listed, or which presupport pattern
+             *     gave up on some of them (they were checked without it).
+             */
             error?: string | null;
             sections: components["schemas"]["WarningSection"][];
         };

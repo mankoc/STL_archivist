@@ -515,7 +515,8 @@ at the bottom of the page.
     AI image embeddings, compute embeddings during crawls (the list of STL files is always stored);
   - *Warnings* — which warnings crawls raise, the [file name check](#file-name-check) (with how
     many archives it would mark), the low-compression threshold, and the file name patterns that
-    mark presupported STLs;
+    mark presupported STLs (regular expressions: one too complex for a file name skips that name,
+    and the crawl or job log says which pattern gave up and how often);
   - *Archive files* — allow *Sort files* and *Rename to match pattern*, allow *Delete files*, and the trash folder deleted
     archives go to;
   - *AI tagger* — the temperature (lower keeps suggestions literal).
