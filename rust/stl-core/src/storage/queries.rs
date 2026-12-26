@@ -23,7 +23,7 @@ use crate::winpath::WinPath;
 /// Filter-pane sections, in display order (`FACETS`).
 pub const FACETS: &[&str] = &[
     "library", "creator", "source", "tag", "path", "date", "sculptor", "collection", "subcollection", "category",
-    "release", "scale", "presupports", "warning", "filetype",
+    "release", "scale", "presupports", "rating", "warning", "filetype",
 ];
 
 /// Facets that are no filter-pane section, for the Library's Folders tab: `folder` is the
@@ -32,10 +32,11 @@ pub const FACETS: &[&str] = &[
 pub const OTHER_FACETS: &[&str] = &["folder", "subtree"];
 
 /// Keys accepted by the has-value / no-value group filters (`GROUPS`).
-/// `check` is no section: the models a crawl added that nobody marked checked yet.
+/// `check` (the models a crawl added that nobody marked checked yet), `print` (in the print
+/// queue) and `printed` (printed at least once) are marks, no section with values.
 pub const GROUPS: &[&str] = &[
     "creator", "tag", "source", "date", "sculptor", "collection", "subcollection", "category",
-    "release", "scale", "presupports", "warning", "path", "check",
+    "release", "scale", "presupports", "warning", "path", "check", "rating", "print", "printed",
 ];
 
 /// Sections the filter tree can be asked to show (`Show`).
@@ -60,7 +61,7 @@ const ID_FACETS: &[(&str, &str)] = &[
 pub const SORT_COLUMNS: &[&str] = &[
     "title", "creator", "source", "sculptor_name", "collection_name", "subcollection_name", "sequence",
     "release_name", "archive_path", "presupports", "created_at", "archive_size", "compression_rate",
-    "category_name", "library_name", "release_date",
+    "category_name", "library_name", "release_date", "rating", "printed_count", "last_printed",
 ];
 
 /// One selected value: text, a lookup id, or a `(year, month)` date.
@@ -227,6 +228,9 @@ fn conditions(spec: &FilterSpec, t: &str, skip: Option<&str>, path_table: Option
     if want("presupports") {
         out.extend(sides(spec, "presupports").map(|(vs, exclude)| one_of(&format!("{t}.presupports"), texts(vs), exclude)));
     }
+    if want("rating") {
+        out.extend(sides(spec, "rating").map(|(vs, exclude)| one_of(&format!("{t}.rating"), int_values(vs), exclude)));
+    }
     if want("warning") {
         out.extend(sides(spec, "warning").map(|(vs, exclude)| warning_condition(t, vs, exclude)));
     }
@@ -379,6 +383,9 @@ fn group_has_value(key: &str, t: &str) -> String {
         "date" => format!("{t}.release_year IS NOT NULL"),
         "path" => non_empty("rel_path"),
         "check" => format!("{t}.needs_check"),
+        "rating" => format!("{t}.rating IS NOT NULL"),
+        "print" => format!("{t}.to_print"),
+        "printed" => format!("{t}.printed_count > 0"),
         k => match ID_FACETS.iter().find(|(f, _)| *f == k) {
             Some((_, col)) => format!("{} IS NOT NULL", column_of(t, col)),
             None if matches!(k, "creator" | "source" | "presupports" | "warning") => non_empty(k),
@@ -528,6 +535,11 @@ pub struct PageRow {
     pub to_print: Option<bool>,
     /// Added by a crawl and not marked checked yet.
     pub needs_check: bool,
+    pub printed_count: i64,
+    /// The last print's day (`YYYY-MM-DD`).
+    pub last_printed: Option<String>,
+    /// 1 to 5.
+    pub rating: Option<i64>,
     pub url: Option<String>,
     pub description: Option<String>,
     pub updated_at: Option<String>,
@@ -551,7 +563,8 @@ pub fn page_rows(conn: &Connection, ids: &[i64]) -> Result<Vec<PageRow>> {
          v.subcollection_name, v.category_name, v.release_name, v.to_print, \
          m.url, m.description, m.updated_at, \
          posix_join((SELECT root FROM libraries WHERE libraries.id = v.library_id), v.rel_folder), m.archive_hash, m.is_missing, \
-         (SELECT count(*) FROM images i WHERE i.model_id = v.id), v.library_id, v.library_name, v.rel_path, m.needs_check \
+         (SELECT count(*) FROM images i WHERE i.model_id = v.id), v.library_id, v.library_name, v.rel_path, m.needs_check, \
+         m.printed_count, m.last_printed, m.rating \
          FROM models_view v JOIN models m ON m.id = v.id WHERE v.id IN (SELECT value FROM json_each(?1))",
     )?;
     let mut by_id: HashMap<i64, PageRow> = st
@@ -579,6 +592,9 @@ pub fn page_rows(conn: &Connection, ids: &[i64]) -> Result<Vec<PageRow>> {
                 tags: String::new(),
                 to_print: r.get(18)?,
                 needs_check: r.get::<_, Option<bool>>(29)?.unwrap_or(false),
+                printed_count: r.get::<_, Option<i64>>(30)?.unwrap_or(0),
+                last_printed: r.get(31)?,
+                rating: r.get(32)?,
                 url: r.get(19)?,
                 description: r.get(20)?,
                 updated_at: r.get(21)?,
@@ -646,7 +662,8 @@ pub fn model_summary(conn: &Connection, model_id: i64) -> Result<Option<Vec<(Str
         "SELECT v.id, v.title, v.creator, v.source, v.sculptor_name, v.collection_name, \
          v.subcollection_name, v.category_name, v.release_name, v.release_year, \
          v.release_month, v.archive_path, v.archive_size, v.is_missing, v.warning, \
-         v.presupports, v.compression_rate, v.sequence, v.created_at, v.to_print, m.needs_check, m.url, m.description, \
+         v.presupports, v.compression_rate, v.sequence, v.created_at, v.to_print, m.needs_check, m.printed_count, m.last_printed, m.rating, \
+         m.url, m.description, \
          (SELECT group_concat(t.name, ', ') FROM model_tags mt \
             JOIN tags t ON t.id = mt.tag_id WHERE mt.model_id = v.id) AS tags, \
          (SELECT group_concat(s.name, ', ') FROM model_scales ms \
@@ -892,7 +909,7 @@ const SECTIONS: &[Section] = &[
     presupports_section,
     date_section,
     warning_section,
-    check_section,
+    marks_section,
     filetype_section,
     path_section,
     tag_section,
@@ -1101,10 +1118,14 @@ fn date_section(conn: &Connection, scopes: &Scopes, show: &Show, counts: bool, f
     Ok(())
 }
 
-/// The models to check (`check`), in all (no section scopes them).
-fn check_section(conn: &Connection, _: &Scopes, _: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
+/// The marks' totals (`check`, `print`, `printed`: no section scopes them) and the
+/// models per rating.
+fn marks_section(conn: &Connection, _: &Scopes, _: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
     if counts {
-        ft.counts.insert(Key::Group("check".into()), scalar(conn, "SELECT count(*) FROM models WHERE models.needs_check", &[])?);
+        for (group, cond) in [("check", "models.needs_check"), ("print", "models.to_print"), ("printed", "models.printed_count > 0")] {
+            ft.counts.insert(Key::Group(group.into()), scalar(conn, &format!("SELECT count(*) FROM models WHERE {cond}"), &[])?);
+        }
+        column_counts(conn, "rating", "rating", ft)?;
     }
     Ok(())
 }
@@ -1309,6 +1330,7 @@ fn scoped_column_counts(conn: &Connection, scopes: &Scopes, ft: &mut FilterTree)
         ("category", "category_id", "category_id"),
         ("release", "release_id", "release_id"),
         ("presupports", "presupports", "presupports"),
+        ("rating", "rating", "rating"),
     ] {
         if let Some(sc) = scopes.get(section) {
             let cond = in_scope("models.id", sc);

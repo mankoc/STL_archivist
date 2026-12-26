@@ -18,7 +18,8 @@ import { FolderBar } from "./FolderBar";
 import { inFolder } from "./folders";
 import { FilterChips } from "./FilterChips";
 import { activeSections, chipsOf, setGroup } from "./chips";
-import { markChecked } from "./check";
+import { markChecked, setPrintMarks } from "./marks";
+import { localDay } from "./printing";
 import { SelectionSummary } from "./SelectionSummary";
 import { ShortcutsModal } from "./ShortcutsModal";
 import { SHORTCUTS, type ShortcutId, step } from "./shortcuts";
@@ -268,6 +269,14 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     aiCheck: () => editor && some && setAiCheck(selected),
     remove: () => editor && some && setConfirmRemove(true),
     deleteFiles: () => editor && deletes && some && setConfirmDelete(true),
+    printQueue: () => editor && some && void setPrintMarks(queryClient, selected, { queue: "toggle" }),
+    printed: () => editor && some && void setPrintMarks(queryClient, selected, { printed_on: localDay() }),
+    rate1: () => editor && some && void setPrintMarks(queryClient, selected, { rating: 1 }),
+    rate2: () => editor && some && void setPrintMarks(queryClient, selected, { rating: 2 }),
+    rate3: () => editor && some && void setPrintMarks(queryClient, selected, { rating: 3 }),
+    rate4: () => editor && some && void setPrintMarks(queryClient, selected, { rating: 4 }),
+    rate5: () => editor && some && void setPrintMarks(queryClient, selected, { rating: 5 }),
+    rate0: () => editor && some && void setPrintMarks(queryClient, selected, { rating: 0 }),
     help: () => setShortcutsOpen(true),
   };
   const overlay = editing != null || massEdit || applying != null || aiTagger || aiCheck != null || confirmRemove || confirmDelete || sorting || renaming
@@ -315,6 +324,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     aiCheck: (ids) => setAiCheck(ids),
     clearWarnings: (ids) => void clearWarnings(ids),
     setChecked: (ids, needsCheck) => void markChecked(queryClient, ids, needsCheck),
+    print: (ids, change) => void setPrintMarks(queryClient, ids, change),
     queueJob: (body, what) => void queueJob(body, what),
     sortFiles: () => setSorting(true),
     renameFiles: () => setRenaming(true),

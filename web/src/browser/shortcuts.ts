@@ -5,7 +5,7 @@
 export type ShortcutId =
   | "up" | "down" | "extendUp" | "extendDown" | "toggle" | "selectAll" | "clear" | "search" | "searchAlt"
   | "edit" | "massEdit" | "view" | "rename" | "sort" | "rescan" | "aiTagger" | "aiCheck"
-  | "remove" | "deleteFiles" | "help";
+  | "remove" | "deleteFiles" | "printQueue" | "printed" | "rate1" | "rate2" | "rate3" | "rate4" | "rate5" | "rate0" | "help";
 
 export interface Shortcut {
   id: ShortcutId;
@@ -34,6 +34,14 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "aiCheck", hotkey: "mod+shift+I", label: "AI metadata check" },
   { id: "remove", hotkey: "Delete", label: "Remove from library" },
   { id: "deleteFiles", hotkey: "shift+Delete", label: "Delete files" },
+  { id: "printQueue", hotkey: "P", label: "Add to or remove from the print queue" },
+  { id: "printed", hotkey: "shift+P", label: "Mark printed" },
+  { id: "rate1", hotkey: "1", label: "Rate ★" },
+  { id: "rate2", hotkey: "2", label: "Rate ★★" },
+  { id: "rate3", hotkey: "3", label: "Rate ★★★" },
+  { id: "rate4", hotkey: "4", label: "Rate ★★★★" },
+  { id: "rate5", hotkey: "5", label: "Rate ★★★★★" },
+  { id: "rate0", hotkey: "0", label: "Clear the rating" },
   { id: "help", hotkey: "shift+?", label: "This list" },
 ];
 

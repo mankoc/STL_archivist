@@ -26,7 +26,8 @@ pub struct Sort {
     /// One of `title`, `creator`, `source`, `sculptor_name`, `collection_name`,
     /// `subcollection_name`, `sequence`, `release_name`, `archive_path`,
     /// `presupports`, `created_at`, `archive_size`, `compression_rate`, `category_name`,
-    /// `library_name`, `release_date` (the release year, then its month).
+    /// `library_name`, `release_date` (the release year, then its month), `rating`,
+    /// `printed_count`, `last_printed`.
     pub column: String,
     #[serde(default)]
     pub descending: bool,
@@ -114,6 +115,12 @@ pub struct Row {
     pub to_print: bool,
     /// Added by a crawl and not marked checked yet (`POST /api/models/check`).
     pub needs_check: bool,
+    /// Prints made (`POST /api/models/print`).
+    pub printed_count: i64,
+    /// The last print's day (`YYYY-MM-DD`).
+    pub last_printed: Option<String>,
+    /// 1 to 5.
+    pub rating: Option<i64>,
     pub url: Option<String>,
     pub description: Option<String>,
     pub updated_at: Option<String>,
@@ -155,6 +162,9 @@ impl From<queries::PageRow> for Row {
             tags: r.tags,
             to_print: r.to_print.unwrap_or(false),
             needs_check: r.needs_check,
+            printed_count: r.printed_count,
+            last_printed: r.last_printed,
+            rating: r.rating,
             url: r.url,
             description: r.description,
             updated_at: r.updated_at,
@@ -198,7 +208,7 @@ pub struct ModelDetail {
     /// `title`, `creator`, `source`, `sculptor_name`, `collection_name`,
     /// `subcollection_name`, `category_name`, `release_name`, `release_year`,
     /// `release_month`, `archive_path`, `archive_size`, `is_missing`, `warning`,
-    /// `presupports`, `compression_rate`, `sequence`, `created_at`, `to_print`, `needs_check`, `url`,
+    /// `presupports`, `compression_rate`, `sequence`, `created_at`, `to_print`, `needs_check`, `printed_count`, `last_printed`, `rating`, `url`,
     /// `description`, `tags` and `scales` (comma-separated), `image_count`, `file_count`
     /// (the stored file list) and `stl_count`.
     #[schema(value_type = Object)]

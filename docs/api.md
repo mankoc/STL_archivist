@@ -18,13 +18,13 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
   or `GET /api/jobs/{id}`.
 - Writes that change the library are announced on `/api/events` as `library_changed`.
 
-## Endpoints (115)
+## Endpoints (116)
 
 - [Sign-in and sessions](#sign-in-and-sessions) (6)
 - [Users and preferences](#users-and-preferences) (7)
 - [System](#system) (1)
 - [Browsing the library](#browsing-the-library) (12)
-- [Editing models](#editing-models) (16)
+- [Editing models](#editing-models) (17)
 - [Lookups (sculptors, collections, tags…)](#lookups-sculptors-collections-tags) (13)
 - [Thumbnails and images](#thumbnails-and-images) (3)
 - [Files and folders](#files-and-folders) (3)
@@ -101,6 +101,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 | `POST /api/models/mass-edit` | Apply the mass editor's changes to the listed models in one transaction. | body: [MassEdit](#massedit) | 200 [MassResult](#massresult) | 400 |
 | `POST /api/models/parse-paths` | What a path pattern extracts from each model's archive path (the mass editor's "Show parsed values"); nothing is saved. | body: [ParseRequest](#parserequest) | 200 [Parsed](#parsed)[] |  |
 | `POST /api/models/pattern` | The path pattern the models' archives share, for Mass edit to start from. | body: [IdsRequest](#idsrequest) | 200 [SharedPattern](#sharedpattern) | 400 |
+| `POST /api/models/print` | The print queue, the prints made and the rating of models. They describe how the library is used, not the archives: no sidecar carries them, and `updated_at` stays. | body: [PrintRequest](#printrequest) | 200 [PrintChanged](#printchanged) | 400, 403 |
 | `GET /api/models/{id}/editor` | A model as the editor shows it. | path `id`: integer | 200 [EditorModel](#editormodel) | 404 |
 | `PUT /api/models/{id}/editor` | Save the editor's form for one model. | path `id`: integer<br>body: [EditorSave](#editorsave) | 204 | 400, 404 |
 | `POST /api/models/{id}/images` | Add images to a model (multipart form, one file per part). Each becomes a thumbnail (resized to the library's thumbnail size, or its view capture size with `view`); the original is not kept. | path `id`: integer<br>query `view`?: boolean<br>body: `multipart/form-data` | 200 [AddedImages](#addedimages) | 404, 413 |
@@ -1090,7 +1091,7 @@ Models with equal or similar values in one column.
 | Field | Type | Description |
 |---|---|---|
 | `client_path` (optional) | string \| null | The archive's path as this client sees it, when it can open it there (a client on the server's machine, or a `path_map` entry); otherwise offer `/api/models/{id}/archive`. |
-| `fields` | object | `title`, `creator`, `source`, `sculptor_name`, `collection_name`, `subcollection_name`, `category_name`, `release_name`, `release_year`, `release_month`, `archive_path`, `archive_size`, `is_missing`, `warning`, `presupports`, `compression_rate`, `sequence`, `created_at`, `to_print`, `needs_check`, `url`, `description`, `tags` and `scales` (comma-separated), `image_count`, `file_count` (the stored file list) and `stl_count`. |
+| `fields` | object | `title`, `creator`, `source`, `sculptor_name`, `collection_name`, `subcollection_name`, `category_name`, `release_name`, `release_year`, `release_month`, `archive_path`, `archive_size`, `is_missing`, `warning`, `presupports`, `compression_rate`, `sequence`, `created_at`, `to_print`, `needs_check`, `printed_count`, `last_printed`, `rating`, `url`, `description`, `tags` and `scales` (comma-separated), `image_count`, `file_count` (the stored file list) and `stl_count`. |
 | `id` | integer |  |
 | `images` | [ImageRef](#imageref)[] |  |
 
@@ -1288,6 +1289,22 @@ One outermost folder of the sending side, and where a sync puts it.
 | `target` (optional) | string \| null | Its root on the receiving side (a rule's, else the same when that exists there); `None`: no rule maps it, and its records would show as missing. |
 | `uuid` | string |  |
 
+### PrintChanged
+
+| Field | Type | Description |
+|---|---|---|
+| `models` | integer | The models that changed. |
+| `to_print` (optional) | boolean \| null | Whether the queue change put them in the queue (a toggle's answer). |
+
+### PrintRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `ids` | integer[] |  |
+| `printed_on` (optional) | string \| null | A print made that day (`YYYY-MM-DD`, the client's date): one more print, the last print's day, and out of the queue. |
+| `queue` (optional) | null \| [QueueChange](#queuechange) |  |
+| `rating` (optional) | integer \| null | 1 to 5; 0 clears the rating. |
+
 ### Profile
 
 A creator's profile links; each may be null.
@@ -1299,6 +1316,12 @@ A creator's profile links; each may be null.
 | `gumroad_url` (optional) | string \| null |  |
 | `myminifactory_url` (optional) | string \| null |  |
 | `patreon_url` (optional) | string \| null |  |
+
+### QueueChange
+
+A change to the print queue.
+
+Type: `"add"` \| `"remove"` \| `"toggle"`
 
 ### RankEntry
 
@@ -1420,10 +1443,13 @@ One table row.
 | `id` | integer |  |
 | `images` | integer | Images catalogued for the model. |
 | `is_missing` | boolean | The archive was not on disk when last checked. |
+| `last_printed` (optional) | string \| null | The last print's day (`YYYY-MM-DD`). |
 | `library` | string |  |
 | `library_id` | integer |  |
 | `needs_check` | boolean | Added by a crawl and not marked checked yet (`POST /api/models/check`). |
 | `presupports` (optional) | string \| null |  |
+| `printed_count` | integer | Prints made (`POST /api/models/print`). |
+| `rating` (optional) | integer \| null | 1 to 5. |
 | `rel_path` | string | The archive's path relative to its library (`/` form). |
 | `release` (optional) | string \| null |  |
 | `release_month` (optional) | integer \| null |  |
@@ -1613,7 +1639,7 @@ Some of the settings (`PATCH`): the fields given change, the others stay. Each t
 
 | Field | Type | Description |
 |---|---|---|
-| `column` | string | One of `title`, `creator`, `source`, `sculptor_name`, `collection_name`, `subcollection_name`, `sequence`, `release_name`, `archive_path`, `presupports`, `created_at`, `archive_size`, `compression_rate`, `category_name`, `library_name`, `release_date` (the release year, then its month). |
+| `column` | string | One of `title`, `creator`, `source`, `sculptor_name`, `collection_name`, `subcollection_name`, `sequence`, `release_name`, `archive_path`, `presupports`, `created_at`, `archive_size`, `compression_rate`, `category_name`, `library_name`, `release_date` (the release year, then its month), `rating`, `printed_count`, `last_printed`. |
 | `descending` (optional) | boolean |  |
 
 ### SortRequest

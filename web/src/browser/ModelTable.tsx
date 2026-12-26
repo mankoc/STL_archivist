@@ -18,6 +18,7 @@ import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useStat
 import { api, type Schemas, unwrap } from "../api/client";
 import { baseName, formatDate, formatSize } from "../format";
 import type { FilterSpec } from "./filters";
+import { stars } from "./printing";
 import { type ColumnChoice, visible } from "./columns";
 import { rowTone, warningLines } from "./warnings";
 import { shownPath, webHref } from "./cells";
@@ -97,6 +98,9 @@ export const COLUMNS: Column[] = [
   { id: "images", header: "Images", size: 80, optional: true, render: (r) => r.images },
   { id: "compression", header: "Compression", size: 110, sortKey: "compression_rate", optional: true, render: (r) => (r.compression_rate == null ? null : `${Math.round(r.compression_rate * 100)} %`) },
   { id: "to_print", header: "To print", size: 80, optional: true, render: (r) => (r.to_print ? "✓" : null) },
+  { id: "rating", header: "Rating", size: 90, sortKey: "rating", optional: true, render: (r) => stars(r.rating) || null },
+  { id: "prints", header: "Prints", size: 70, sortKey: "printed_count", optional: true, render: (r) => r.printed_count || null },
+  { id: "last_printed", header: "Last printed", size: 110, sortKey: "last_printed", optional: true, render: (r) => r.last_printed },
   { id: "needs_check", header: "To check", size: 80, optional: true, render: (r) => (r.needs_check ? "●" : null) },
   { id: "missing", header: "Missing", size: 80, optional: true, render: (r) => (r.is_missing ? "missing" : null) },
   { id: "added", header: "Added", size: 140, sortKey: "created_at", optional: true, render: (r) => stamp(r.created_at) },

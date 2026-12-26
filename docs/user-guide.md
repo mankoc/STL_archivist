@@ -333,6 +333,16 @@ Editing needs the editor role.
   collection, subcollection, category, presupports, scales, tags, URL, description).
 - **Images** — drop image files on the details pane (or click the drop area) to add them; the
   × on an image removes it.
+- **Printing** — the details pane rates a model (1 to 5 stars; × clears it), puts it in the
+  **print queue** or takes it out, and records a print (**Printed**: one more print, today's
+  date, and out of the queue), and says how often it was printed. The Actions and right-click
+  menus do the same for the selected models (*Add to print queue*, *Remove from print queue*,
+  *Mark printed*), Mass edit sets the queue and the rating, and the keys are **P** (into the
+  queue, or out when all are in it), **Shift+P** (printed), **1**–**5** (rating) and **0**
+  (rating cleared). The filter pane's **Printing** section filters the queue and what was
+  printed (include or exclude), **Rating** by stars; the table has optional *Rating*, *Prints*
+  and *Last printed* columns, sortable. These describe how you use the library, not the
+  archives: they are kept in the database (backups and sync carry them), not in sidecars.
 - **Mass edit** — select several models, then **Mass edit** (**Apply** and **Cancel** stay at
   the bottom, as **Save** does in *Edit*):
   - *Fields* sets values for all of them; **Clear** empties a field. With the *replace*

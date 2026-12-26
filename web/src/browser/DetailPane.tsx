@@ -12,6 +12,7 @@ import {
   CopyButton,
   Group,
   Image,
+  Rating,
   Loader,
   Menu,
   SimpleGrid,
@@ -38,6 +39,8 @@ import {
   IconFileZip,
   IconFolderOpen,
   IconListCheck,
+  IconPrinter,
+  IconX,
   IconPhotoPlus,
   IconPhotoStar,
   IconTrash,
@@ -48,7 +51,8 @@ import { api, postForm, type Schemas, unwrap } from "../api/client";
 import { hasRole, useUser } from "../auth/user";
 import { inDesktopShell, meshpeekState, openFolder, openInMeshPeek, openInPacker, packerState } from "../desktop";
 import { FileList } from "./ArchiveInfo";
-import { markChecked } from "./check";
+import { markChecked, type PrintChange, setPrintMarks } from "./marks";
+import { localDay, printedText } from "./printing";
 import { webHref } from "./cells";
 import { detailFacts, type Fields, loadTab, middlePath, moveImage, orderedImages, saveTab, type Tab } from "./detail";
 import { ImageViewer, type ViewerImage } from "./ImageViewer";
@@ -130,6 +134,8 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
   const title = (f.title as string) || baseName(path);
   const missing = f.is_missing === 1;
   const notify = (err: unknown) => notifications.show({ color: "red", message: String(err) });
+  // The print queue, a print and the rating: shown at once by the refreshed details, no notification.
+  const mark = (change: PrintChange) => void setPrintMarks(queryClient, [id], change, true);
   const tags = String(f.tags ?? "")
     .split(",")
     .map((t) => t.trim())
@@ -225,6 +231,46 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
             </Tooltip>
           )}
         </CopyButton>
+      </Group>
+      <Group gap="xs" wrap="wrap" data-testid="detail-printing">
+        <Rating
+          size="sm"
+          value={typeof f.rating === "number" ? f.rating : 0}
+          readOnly={!editor}
+          onChange={(v) => mark({ rating: v })}
+          aria-label="Rating"
+        />
+        {editor && typeof f.rating === "number" && (
+          <Tooltip label="Clear the rating">
+            <ActionIcon size="xs" variant="subtle" color="gray" onClick={() => mark({ rating: 0 })} aria-label="Clear the rating">
+              <IconX size={12} />
+            </ActionIcon>
+          </Tooltip>
+        )}
+        {editor && (
+          <>
+            <Button
+              size="compact-xs"
+              variant={f.to_print === 1 ? "filled" : "light"}
+              leftSection={<IconPrinter size={12} />}
+              onClick={() => mark({ queue: f.to_print === 1 ? "remove" : "add" })}
+              data-testid="detail-print-queue"
+            >
+              {f.to_print === 1 ? "In the print queue" : "Add to print queue"}
+            </Button>
+            <Button size="compact-xs" variant="light" leftSection={<IconCheck size={12} />} onClick={() => mark({ printed_on: localDay() })} data-testid="detail-printed">
+              Printed
+            </Button>
+          </>
+        )}
+        {!editor && f.to_print === 1 && (
+          <Badge variant="light" tt="none" leftSection={<IconPrinter size={12} />}>
+            In the print queue
+          </Badge>
+        )}
+        <Text size="xs" c="dimmed">
+          {printedText(typeof f.printed_count === "number" ? f.printed_count : 0, typeof f.last_printed === "string" ? f.last_printed : null)}
+        </Text>
       </Group>
       {warnings.length > 0 && (
         <Alert color="orange" variant="light" p="xs" icon={<IconAlertTriangle size={16} />} data-testid="detail-warnings">

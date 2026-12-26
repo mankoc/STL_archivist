@@ -487,6 +487,70 @@ pub async fn set_check(State(lib): State<AppState>, me: CurrentUser, Json(req): 
     Ok(Json(Changed { models }))
 }
 
+/// A change to the print queue.
+#[derive(Deserialize, ToSchema, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum QueueChange {
+    Add,
+    Remove,
+    /// Add them all, unless all are in the queue: then remove them.
+    Toggle,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PrintRequest {
+    pub ids: Vec<i64>,
+    #[serde(default)]
+    pub queue: Option<QueueChange>,
+    /// A print made that day (`YYYY-MM-DD`, the client's date): one more print, the last
+    /// print's day, and out of the queue.
+    #[serde(default)]
+    pub printed_on: Option<String>,
+    /// 1 to 5; 0 clears the rating.
+    #[serde(default)]
+    pub rating: Option<i64>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PrintChanged {
+    /// The models that changed.
+    pub models: usize,
+    /// Whether the queue change put them in the queue (a toggle's answer).
+    pub to_print: Option<bool>,
+}
+
+/// The print queue, the prints made and the rating of models. They describe how the library is
+/// used, not the archives: no sidecar carries them, and `updated_at` stays.
+#[utoipa::path(post, path = "/api/models/print", tag = "editing", request_body = PrintRequest,
+    responses((status = 200, body = PrintChanged), (status = 400, body = crate::error::ErrorBody), (status = 403, body = crate::error::ErrorBody)))]
+pub async fn print_marks(State(lib): State<AppState>, me: CurrentUser, Json(req): Json<PrintRequest>) -> Result<Json<PrintChanged>, ApiError> {
+    use stl_core::storage::printing;
+    editor(&me)?;
+    if req.ids.len() > 100_000 {
+        return Err(ApiError::bad_request("at most 100000 models"));
+    }
+    if let Some(day) = &req.printed_on
+        && !printing::is_day(day)
+    {
+        return Err(ApiError::bad_request("printed_on: a date as YYYY-MM-DD"));
+    }
+    if req.rating.is_some_and(|r| !(0..=5).contains(&r)) {
+        return Err(ApiError::bad_request("rating: 1 to 5, or 0 to clear it"));
+    }
+    let change = printing::Change {
+        queue: req.queue.map(|q| match q {
+            QueueChange::Add => printing::Queue::Add,
+            QueueChange::Remove => printing::Queue::Remove,
+            QueueChange::Toggle => printing::Queue::Toggle,
+        }),
+        printed_on: req.printed_on,
+        rating: req.rating.map(|r| (r > 0).then_some(r)),
+    };
+    let out = lib.run(move |lib| Ok::<_, ApiError>(lib.db.with_tx(|tx| printing::apply(tx, &req.ids, &change))?)).await?;
+    Ok(Json(PrintChanged { models: out.changed.len(), to_print: out.to_print }))
+}
+
 /// Drop thumbnail references (`images.thumbnail_path`: the image id) from the
 /// store, after the database change committed.
 fn delete_thumbnails(lib: &Library, refs: &[String]) -> Result<(), ApiError> {

@@ -72,6 +72,7 @@ async fn viewers_cannot_edit() {
         ("POST", "/api/models/delete".into(), json!({"ids": [id]})),
         ("POST", "/api/models/clear-warnings".into(), json!({"ids": [id]})),
         ("POST", "/api/models/check".into(), json!({"ids": [id]})),
+        ("POST", "/api/models/print".into(), json!({"ids": [id], "queue": "add"})),
         ("POST", "/api/lookups/tag".into(), json!({"name": "x"})),
         ("POST", "/api/authors".into(), json!({"action": "delete", "name": "x"})),
     ] {
@@ -562,6 +563,39 @@ async fn marking_models_checked() {
     assert_eq!((r.json()["models"].as_i64(), to_check(&l)), (Some(1), 2), "marked again");
     let tree = l.call("POST", "/api/filter-tree", Some(json!({}))).await.json();
     assert_eq!(tree["counts"]["group"]["check"], 2, "the count: {tree}");
+}
+
+#[tokio::test]
+async fn print_queue_prints_and_ratings() {
+    let l = library();
+    let (a, b) = (l.ids[0], l.ids[1]);
+    let l = &l;
+    let print = |body: Value| async move { l.call("POST", "/api/models/print", Some(body)).await };
+    let r = print(json!({"ids": [a, b], "queue": "toggle"})).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
+    assert_eq!((r.json()["models"].as_i64(), r.json()["to_print"].as_bool()), (Some(2), Some(true)));
+    let ids = |filter: Value| async move { l.call("POST", "/api/models/ids", Some(json!({"filter": filter}))).await.json()["ids"].clone() };
+    assert_eq!(ids(json!({"has_value": ["print"]})).await, json!([a, b]), "the queue");
+    // A print leaves the queue, counts and dates; a rating is kept beside it.
+    print(json!({"ids": [a], "printed_on": "2026-12-26", "rating": 5})).await;
+    print(json!({"ids": [b], "rating": 3})).await;
+    let rows = l.call("POST", "/api/models/rows", Some(json!({"ids": [a]}))).await.json();
+    let row = &rows["rows"][0];
+    assert_eq!((&row["to_print"], &row["printed_count"], &row["last_printed"], &row["rating"]), (&json!(false), &json!(1), &json!("2026-12-26"), &json!(5)));
+    assert_eq!(ids(json!({"has_value": ["print"]})).await, json!([b]));
+    assert_eq!(ids(json!({"has_value": ["printed"]})).await, json!([a]));
+    assert_eq!(ids(json!({"include": {"rating": [5, 4]}})).await, json!([a]));
+    assert_eq!(ids(json!({"exclude": {"rating": [5]}})).await, json!([b]));
+    let sorted = l.call("POST", "/api/models/ids", Some(json!({"sort": {"column": "rating", "descending": true}}))).await.json();
+    assert_eq!(sorted["ids"], json!([a, b]), "{sorted}");
+    let tree = l.call("POST", "/api/filter-tree", Some(json!({}))).await.json();
+    assert_eq!((&tree["counts"]["group"]["print"], &tree["counts"]["group"]["printed"], &tree["counts"]["rating"]["5"]), (&json!(1), &json!(1), &json!(1)), "{tree}");
+    // Clearing a rating, and what is refused.
+    print(json!({"ids": [b], "rating": 0})).await;
+    assert_eq!(ids(json!({"has_value": ["rating"]})).await, json!([a]));
+    for bad in [json!({"ids": [a], "rating": 6}), json!({"ids": [a], "printed_on": "26/12/2026"}), json!({"ids": [a], "queue": "maybe"})] {
+        assert!(print(bad.clone()).await.status.is_client_error(), "{bad}");
+    }
 }
 
 #[tokio::test]
