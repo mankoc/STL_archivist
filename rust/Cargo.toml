@@ -2,6 +2,8 @@
 # StlArchivist Rust core. See docs/rust-migration-plan.md.
 resolver = "2"
 members = ["stl-core", "stl-server", "stl-desktop", "stl-proc", "stl-viewer"]
+# cargo-fuzz targets (nightly, run by hand): a workspace of their own.
+exclude = ["fuzz"]
 
 [workspace.package]
 version = "2026.51.2"

@@ -390,6 +390,10 @@ PDF is rendered by a helper process (`stl-server pdf-thumb`, at most four at onc
 its own memory to 1 GB and is stopped after 30 seconds; a PDF that crashes or hangs it just
 gets no thumbnail.
 
+**AVIF pictures** are decoded the same way, by a helper process (`stl-server avif-decode`,
+1 GB, 30 seconds): the AV1 decoder ends its whole process on some damaged pictures, so a bad
+picture in an archive costs only its thumbnail. Nothing to install.
+
 **AI image embeddings** (*Find by Image* and *Duplicates* by AI similarity): ONNX Runtime
 1.17 or newer (`onnxruntime.dll` / `libonnxruntime.so`, set `"onnxruntime"` if it is not
 beside the server) and the CLIP image encoder at `<data dir>/models/clip_image_encoder.onnx`

@@ -43,6 +43,10 @@ const RUNTIME_GRACE: Duration = Duration::from_secs(1);
 fn main() {
     // The PDF helper's standard output is its answer: before logging and the runtime start.
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("avif-decode") {
+        std::process::exit(stl_server::tools::avif_decode_cli());
+    }
+    stl_server::tools::isolate_avif();
     if args.first().map(String::as_str) == Some("pdf-thumb") {
         std::process::exit(match stl_server::tools::pdf_thumb_cli(&args[1..]) {
             Ok(()) => 0,

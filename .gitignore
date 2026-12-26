@@ -12,6 +12,10 @@ dist/
 build/
 # Rust build output (rust/ workspace)
 rust/target/
+rust/fuzz/target/
+rust/fuzz/corpus/
+rust/fuzz/artifacts/
+rust/fuzz/Cargo.lock
 *.pdb
 .env
 todo.md

@@ -203,3 +203,15 @@ fn a_broken_pdfium_turns_pdf_previews_off() {
     assert!(out.stdout.is_empty(), "{:?}", String::from_utf8_lossy(&out.stdout));
     assert!(String::from_utf8_lossy(&out.stderr).contains("cannot load pdfium"));
 }
+
+/// rav1d aborts its process on some damaged AVIF pictures (found by the core's mutation
+/// tests): the server decodes them in a helper, so such a picture is only an error.
+#[test]
+fn a_picture_that_crashes_the_avif_decoder_is_only_an_error() {
+    stl_server::tools::isolate_avif();
+    let data = |name: &str| std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../stl-core/tests/data").join(name)).unwrap();
+    assert!(stl_core::thumbnail::make_thumbnail(&data("rav1d_abort.avif"), 64, false).is_err());
+    assert!(stl_core::thumbnail::make_thumbnail(&data("damaged_meta.avif"), 64, false).is_err());
+    let (w, h, rgb) = stl_core::avif::decode(&data("quads_420.avif")).expect("a good picture still decodes, in the helper");
+    assert_eq!((w, h, rgb.len()), (64, 48, 64 * 48 * 3));
+}

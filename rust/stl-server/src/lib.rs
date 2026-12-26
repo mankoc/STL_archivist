@@ -117,6 +117,8 @@ impl Library {
 
     /// Lock the data directory, migrate the database and open the thumbnail store.
     pub fn open(config: Config) -> Result<Library, String> {
+        // Crawls and uploads decode AVIF pictures in a helper (once per process).
+        tools::isolate_avif();
         let owner = format!("stl-server {}, pid {}", stl_core::VERSION, std::process::id());
         let lock = LibraryLock::acquire(&config.data_dir, &owner).map_err(|e| e.to_string())?;
         let thumbs = ThumbStore::open(&config.thumb_dir())
