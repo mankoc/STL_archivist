@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { changeWorkerComponents, inDesktopShell, clearMeshPeek, clearPacker, meshpeekState, openFolder, openInMeshPeek, openInPacker, packerState, pickMeshPeek, pickPacker, pickWorkerFolder, startWorker, stopWorker, workerState } from "./desktop";
 
 describe("desktop shell bridge", () => {

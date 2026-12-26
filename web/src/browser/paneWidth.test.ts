@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { clampWidth, DEFAULT_WIDTH, FILTER_PANE, loadWidth, MASS_EDIT, MIN_WIDTH, saveWidth, startWidth } from "./paneWidth";
 
 describe("detail pane width", () => {

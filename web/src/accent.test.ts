@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { DEFAULT_ACCENT, isAccent, rememberAccent, savedAccent } from "./accent";
 
 describe("accent colour", () => {

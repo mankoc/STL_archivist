@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { ago, folderAt, folderBadges, folderStatus, groupKey, loadOpenGroups, saveOpenGroups, withGroup, patternGroups, relativeTo, folderMoveText, folderRemovalText, libraryRemovalText, moveTargets, outerFolder, relocationText, type LibraryFolder, type LibraryInfo } from "./libraries";
 
 const folder = (id: number, root: string, over: Partial<LibraryFolder> = {}): LibraryFolder => ({
