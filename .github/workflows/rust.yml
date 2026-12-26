@@ -77,3 +77,7 @@ jobs:
         if: always()
         working-directory: web
         run: npm audit --audit-level=high
+
+      - name: Release gate (what the Release workflow stops on)
+        if: always()
+        run: python3 tools/audit.py

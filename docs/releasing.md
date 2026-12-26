@@ -1,4 +1,21 @@
-# Releasing: the update signing key
+# Releasing: the audit gate and the update signing key
+
+## The audit gate
+
+The Release workflow's first job runs `python tools/audit.py`:
+
+- Any RustSec vulnerability in `rust/Cargo.lock` stops the release.
+- So does any high or critical npm advisory in the web client's shipped packages (`npm audit --omit=dev`).
+- Unmaintained or yanked crates and lower npm severities are only reported.
+
+`rust.yml`'s audit job runs the same check, among its reports.
+
+When an advisory cannot be fixed by updating, and does not affect StlArchivist (for example the
+affected function is never called), add its id to `.github/audit-allowlist.txt` with the reason
+and the date, in a pull request like any change. The script names allowlisted ids that are no
+longer found: take them off.
+
+## The update signing key
 
 The desktop app installs an update only if the installer carries a valid
 [minisign](https://jedisct1.github.io/minisign/) signature from one of the public keys built
@@ -10,7 +27,7 @@ The checksum GitHub reports for a release asset comes from the same place as the
 catches a damaged download, but not an installer replaced by someone who can write to the
 repository. The signature catches that too, as long as the secret key stays out of their reach.
 
-## Setting up the keys (once)
+### Setting up the keys (once)
 
 1. Install minisign (`winget install minisign` / `scoop install minisign`, or a release from
    GitHub) and make two Ed25519 key pairs, each with a strong password: the **current** key and
@@ -39,7 +56,7 @@ repository. The signature catches that too, as long as the secret key stays out 
 A release whose `sign` job fails (no key, wrong password) is not published: the draft stays
 until the job is run again. Each release waits at the `sign` job for your approval.
 
-## Replacing the key
+### Replacing the key
 
 When the current key may be exposed, or as routine:
 
@@ -51,7 +68,7 @@ When the current key may be exposed, or as routine:
 If both keys are lost or exposed at once, the apps already installed cannot trust a new key:
 users then install the next version from the release page by hand.
 
-## Before the first signed release
+### Before the first signed release
 
 Builds with an empty `UPDATE_KEYS` refuse to install updates and point to the release page.
 Apps older than this change (checksum only) still update from any release, signed or not.

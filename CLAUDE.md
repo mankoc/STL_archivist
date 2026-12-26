@@ -233,7 +233,9 @@ server reports), `rust/stl-desktop/tauri.bundle.json` (the installer), `web/pack
 version, turns `## Unreleased` into `## <version> — <date>`, commits that to development, merges
 development into main, tags `v<version>`, builds the installer (`installer.yml`) and the Docker
 image (`docker.yml`), and publishes the GitHub release (the version's changelog section as notes)
-and `<image>:<version>` / `<image>:latest`. Its `sign` job (the protected `release` environment, approved
+and `<image>:<version>` / `<image>:latest`. It first runs `tools/audit.py` (`audit` job): a RustSec vulnerability or a high or critical
+npm advisory in the shipped web packages stops the release, unless its id is in
+`.github/audit-allowlist.txt` with the reason. Its `sign` job (the protected `release` environment, approved
 by hand) signs the installer with minisign; the app installs only updates signed by a key in
 `stl-desktop/src/update_sig.rs` (`UPDATE_KEYS`; setup and rotation in `docs/releasing.md`). **Nightly** (`nightly.yml`, by hand: its schedule
 is disabled on GitHub, as is `meshpeek.yml`'s): the installer on the rolling `nightly` pre-release and

@@ -16,7 +16,24 @@ permissions:
   contents: read
 
 jobs:
+  # A known vulnerability in the dependencies stops the release before anything is tagged
+  # (tools/audit.py; reviewed exceptions in .github/audit-allowlist.txt).
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: development
+
+      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
+        with:
+          tool: cargo-audit
+
+      - name: Rust and web dependencies
+        run: python3 tools/audit.py
+
   prepare:
+    needs: audit
     runs-on: ubuntu-latest
     permissions:
       contents: write # commits the version, merges into main, tags and drafts the release

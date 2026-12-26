@@ -471,8 +471,10 @@ Developer notes are in [CLAUDE.md](CLAUDE.md) and
 
 Work happens on the `development` branch: each feature on its own branch, merged into
 `development` through a pull request. `main` only receives releases. A release (*Actions →
-Release*) raises the version, merges `development` into `main`, tags it and publishes the
-Windows installer on GitHub and the Docker image (`<version>` and `latest`). **Nightly builds**
+Release*) first stops on a known vulnerability in the dependencies (`tools/audit.py`, see
+[docs/releasing.md](docs/releasing.md)), then raises the version, merges `development` into
+`main`, tags it and publishes the Windows installer on GitHub (signed) and the Docker image
+(`<version>` and `latest`). **Nightly builds**
 of `development` (*Actions → Nightly*) are on the rolling
 [`nightly` pre-release](https://github.com/mankoc/STL_archivist/releases/tag/nightly) and on
 Docker Hub as `:nightly`; they show "nightly <commit>" beside the version and are never
