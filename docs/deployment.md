@@ -250,7 +250,9 @@ folders.
 The server speaks plain HTTP. On a trusted home network you can bind it to `0.0.0.0` and
 open `http://<host>:8770/`. Anywhere else, keep it on `127.0.0.1` and put an HTTPS reverse
 proxy in front. The proxy must pass WebSocket upgrades (live job progress uses
-`/api/events`).
+`/api/events`) and the original `Host` header, or the public name in `X-Forwarded-Host`: the
+server refuses a WebSocket opened from a page of another origin, and compares the page's
+origin with that name.
 
 **Caddy** (automatic certificates):
 
@@ -586,7 +588,7 @@ first.
 |---|---|
 | "the library is open in another process: …" | Another server, the desktop app, or `restore` has the library open. Stop it. The message names the process. |
 | Setup screen says it must run on the server | First-run setup is accepted only from the server's own machine and not through a proxy. Use a browser on that machine or `stl-server create-admin`. |
-| The page loads but jobs never show progress | The proxy drops WebSocket upgrades on `/api/events`; see the nginx example. |
+| The page loads but jobs never show progress | The proxy drops WebSocket upgrades on `/api/events`, or replaces the `Host` header without sending `X-Forwarded-Host` (the server then refuses the socket with 403); see the nginx example. |
 | "outside the library's folders" when adding a folder | Editors can only browse `roots` and libraries. Add the folder to `roots` in `server.json` (and restart), or let an administrator add it. |
 | `.rar` archives have no thumbnails (*images not read* in the crawl's log) | UnRAR is missing; download it in *Settings → Components*, install it, or set `unrar`, then *Generate thumbnails*. Their file lists are read without it. |
 | No AI options | ONNX Runtime or the CLIP model is missing (embeddings), or `llama-server` / the model files are (tagger). *AI tagger* shows the reason. |

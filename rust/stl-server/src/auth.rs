@@ -6,8 +6,10 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use axum::extract::FromRequestParts;
+use axum::extract::ws::WebSocketUpgrade;
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
+use axum::response::{IntoResponse, Response};
 
 use crate::accounts::{self, Role, User};
 use crate::{ApiError, AppState};
@@ -18,21 +20,24 @@ pub const COOKIE: &str = "stl_session";
 const MAX_FAILURES: u32 = 5;
 const LOCKOUT_SECS: i64 = 15 * 60;
 
-/// The token a request carries, if any.
+/// The token a request carries, if any: `Authorization: Bearer` first, then the cookie.
 pub fn request_token(headers: &HeaderMap) -> Option<String> {
-    if let Some(v) = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok())
-        && let Some(t) = v.strip_prefix("Bearer ")
-    {
-        return Some(t.trim().to_string());
-    }
-    headers
-        .get_all(header::COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(';'))
-        .filter_map(|kv| kv.trim().split_once('='))
-        .find(|(k, _)| *k == COOKIE)
-        .map(|(_, v)| v.to_string())
+    bearer_token(headers).or_else(|| {
+        headers
+            .get_all(header::COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .flat_map(|v| v.split(';'))
+            .filter_map(|kv| kv.trim().split_once('='))
+            .find(|(k, _)| *k == COOKIE)
+            .map(|(_, v)| v.to_string())
+    })
+}
+
+/// The token of an `Authorization: Bearer` header, never the cookie.
+pub fn bearer_token(headers: &HeaderMap) -> Option<String> {
+    let v = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
+    v.strip_prefix("Bearer ").map(|t| t.trim().to_string())
 }
 
 /// `Set-Cookie` for a new session (`Secure` behind an HTTPS proxy).
@@ -100,6 +105,9 @@ impl FromRequestParts<AppState> for CurrentUser {
 
 /// The user of the worker connection: [`CurrentUser`], also from a compute
 /// worker's session (`POST /api/workers/token`), which no other route accepts.
+/// The token comes only from `Authorization: Bearer`, as `stl-server worker`
+/// sends it: a browser would send the session cookie with a handshake that any
+/// page starts, but sets no such header on a WebSocket.
 #[derive(Debug, Clone)]
 pub struct WorkerUser(pub CurrentUser);
 
@@ -107,7 +115,7 @@ impl FromRequestParts<AppState> for WorkerUser {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, lib: &AppState) -> Result<Self, ApiError> {
-        let token = request_token(&parts.headers).ok_or_else(unauthorized)?;
+        let token = bearer_token(&parts.headers).ok_or_else(unauthorized)?;
         let t = token.clone();
         let user = lib.run(move |lib| Ok(lib.accounts.with(|c| accounts::worker_session_user(c, &t))?)).await?;
         user.map(|user| WorkerUser(CurrentUser { user, token })).ok_or_else(unauthorized)
@@ -132,6 +140,67 @@ fn cross_site_safe(method: &axum::http::Method, headers: &HeaderMap) -> bool {
 
 fn unauthorized() -> ApiError {
     ApiError::new(StatusCode::UNAUTHORIZED, "sign in first")
+}
+
+/// A WebSocket upgrade, refused (403) when the handshake names an `Origin` other than
+/// the one it was sent to. A browser sends the session cookie with a handshake that
+/// any page starts (`SameSite=Strict` still lets other ports and subdomains of the
+/// same site through), and CORS does not apply to WebSockets: without this, such a
+/// page could read the event stream as the signed-in user. Clients that are not
+/// browsers (`stl-server worker`) send no `Origin` and pass.
+pub struct SameOriginUpgrade(pub WebSocketUpgrade);
+
+impl<S: Send + Sync> FromRequestParts<S> for SameOriginUpgrade {
+    type Rejection = Response;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Response> {
+        if !same_origin(&parts.headers, &parts.uri) {
+            return Err(ApiError::new(StatusCode::FORBIDDEN, "a WebSocket must be opened from this server's own pages").into_response());
+        }
+        WebSocketUpgrade::from_request_parts(parts, state).await.map(SameOriginUpgrade).map_err(IntoResponse::into_response)
+    }
+}
+
+/// Whether a request's `Origin`, when it has one, is the origin the request was sent
+/// to: its `Host` (or the URI's authority), or a host that a reverse proxy forwarded
+/// (`X-Forwarded-Host`, `Forwarded: host=`), which no page can set on a WebSocket.
+/// Ports count; a scheme's default port is the same as none.
+pub fn same_origin(headers: &HeaderMap, uri: &Uri) -> bool {
+    let Some(origin) = headers.get(header::ORIGIN) else { return true };
+    let Some((origin, default_port)) = origin.to_str().ok().and_then(origin_authority) else { return false };
+    let own = |host: &str| {
+        let host = host.trim().trim_matches('"').to_ascii_lowercase();
+        host.strip_suffix(default_port).unwrap_or(&host) == origin
+    };
+    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
+    let authority = uri.authority().map(|a| a.as_str());
+    let forwarded_hosts = headers.get_all("x-forwarded-host").iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(','));
+    let forwarded = headers
+        .get_all("forwarded")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split([',', ';']))
+        .filter_map(|kv| kv.trim().split_once('='))
+        .filter(|(k, _)| k.trim().eq_ignore_ascii_case("host"))
+        .map(|(_, v)| v);
+    host.into_iter().chain(authority).chain(forwarded_hosts).chain(forwarded).any(own)
+}
+
+/// An `Origin` (`scheme://host[:port]`) as its `host[:port]`, lower-cased and without
+/// the scheme's default port, and that default port; `None` for `null` and for
+/// schemes other than http and https.
+fn origin_authority(origin: &str) -> Option<(String, &'static str)> {
+    let (scheme, authority) = origin.trim().split_once("://")?;
+    let default_port = match scheme.to_ascii_lowercase().as_str() {
+        "http" => ":80",
+        "https" => ":443",
+        _ => return None,
+    };
+    if authority.is_empty() || authority.contains(['/', '?', '#', '@']) {
+        return None;
+    }
+    let authority = authority.to_ascii_lowercase();
+    Some((authority.strip_suffix(default_port).unwrap_or(&authority).to_string(), default_port))
 }
 
 /// A signed-in administrator. Unlike `me.require(Role::Admin)` in the handler, the
@@ -202,8 +271,48 @@ mod tests {
         assert_eq!(request_token(&h), None);
         h.insert(header::COOKIE, HeaderValue::from_static("a=1; stl_session=abc; b=2"));
         assert_eq!(request_token(&h).as_deref(), Some("abc"));
+        assert_eq!(bearer_token(&h), None, "not from the cookie");
         h.insert(header::AUTHORIZATION, HeaderValue::from_static("Bearer xyz"));
         assert_eq!(request_token(&h).as_deref(), Some("xyz"), "the header wins");
+        assert_eq!(bearer_token(&h).as_deref(), Some("xyz"));
+    }
+
+    #[test]
+    fn websockets_come_from_their_own_origin() {
+        let check = |origin: Option<&str>, extra: &[(&'static str, &'static str)]| {
+            let mut h = HeaderMap::new();
+            h.insert(header::HOST, HeaderValue::from_static("Stl.example.org:8770"));
+            if let Some(o) = origin {
+                h.insert(header::ORIGIN, HeaderValue::from_str(o).unwrap());
+            }
+            for &(k, v) in extra {
+                h.append(k, HeaderValue::from_static(v));
+            }
+            same_origin(&h, &Uri::from_static("/api/events"))
+        };
+        assert!(check(None, &[]), "no Origin: not a browser");
+        assert!(check(Some("http://stl.example.org:8770"), &[]));
+        assert!(check(Some("https://STL.example.org:8770"), &[]), "host names ignore case");
+        assert!(!check(Some("http://stl.example.org:5173"), &[]), "another port");
+        assert!(!check(Some("http://stl.example.org"), &[]), "the default port is another port");
+        assert!(!check(Some("http://evil.example"), &[]));
+        assert!(!check(Some("http://stl.example.org.evil.example:8770"), &[]));
+        assert!(!check(Some("null"), &[]), "sandboxed pages, files");
+        assert!(!check(Some("file://stl.example.org:8770"), &[]));
+        assert!(!check(Some("http://evil.example@stl.example.org:8770"), &[]));
+
+        // Behind a reverse proxy: the host it forwarded, and default ports.
+        assert!(check(Some("https://stl.example.org"), &[("x-forwarded-host", "stl.example.org")]));
+        assert!(check(Some("https://stl.example.org"), &[("x-forwarded-host", "stl.example.org:443")]));
+        assert!(check(Some("https://stl.example.org"), &[("forwarded", "for=192.0.2.7;host=\"stl.example.org\";proto=https")]));
+        assert!(check(Some("https://b.example"), &[("x-forwarded-host", "a.example, b.example")]));
+        assert!(!check(Some("https://stl.example.org"), &[("x-forwarded-host", "stl.example.org:8443")]));
+
+        let mut h = HeaderMap::new();
+        h.insert(header::ORIGIN, HeaderValue::from_static("http://[::1]:8770"));
+        assert!(same_origin(&h, &Uri::from_static("http://[::1]:8770/api/events")), "the URI's authority (HTTP/2)");
+        h.insert(header::HOST, HeaderValue::from_static("localhost:8770"));
+        assert!(!same_origin(&h, &Uri::from_static("/api/events")));
     }
 
     #[test]

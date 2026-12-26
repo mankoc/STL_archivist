@@ -783,7 +783,7 @@
         "tags": [
           "jobs"
         ],
-        "summary": "The event stream: [`ServerEvent`] JSON text frames (job progress and logs,\nlibrary changes). Authenticates like any route (the session cookie works\nfor browsers, which cannot set headers on a WebSocket).",
+        "summary": "The event stream: [`ServerEvent`] JSON text frames (job progress and logs,\nlibrary changes). Authenticates like any route (the session cookie works\nfor browsers, which cannot set headers on a WebSocket); a handshake whose\n`Origin` is not this server's is refused.",
         "operationId": "get_events",
         "responses": {
           "101": {
@@ -792,6 +792,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ServerEvent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Opened from another origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -4519,7 +4529,7 @@
         "tags": [
           "workers"
         ],
-        "summary": "A compute worker's connection (editors): a WebSocket of JSON frames, the\nworker's `hello` first (see `crate::workers::ToServer` / `ToWorker`).",
+        "summary": "A compute worker's connection (editors): a WebSocket of JSON frames, the\nworker's `hello` first (see `crate::workers::ToServer` / `ToWorker`). The token\ncomes only from `Authorization: Bearer`, never the cookie; a handshake whose\n`Origin` is not this server's is refused.",
         "operationId": "get_workers_connect",
         "responses": {
           "101": {

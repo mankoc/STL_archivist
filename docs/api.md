@@ -157,7 +157,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 
 | Endpoint | Description | Request | Response | Errors |
 |---|---|---|---|---|
-| `GET /api/events` | The event stream: `ServerEvent` JSON text frames (job progress and logs, library changes). Authenticates like any route (the session cookie works for browsers, which cannot set headers on a WebSocket). |  | 101 [ServerEvent](#serverevent) |  |
+| `GET /api/events` | The event stream: `ServerEvent` JSON text frames (job progress and logs, library changes). Authenticates like any route (the session cookie works for browsers, which cannot set headers on a WebSocket); a handshake whose `Origin` is not this server's is refused. |  | 101 [ServerEvent](#serverevent) | 403 |
 | `GET /api/jobs` | Queued, running and recently finished jobs, oldest first. |  | 200 [JobInfo](#jobinfo)[] |  |
 | `POST /api/jobs` | Queue a job. Jobs run one at a time, in order. Needs the editor role (compacting the database, backups, imports and syncs: admin). | body: [JobRequest](#jobrequest) | 202 [JobInfo](#jobinfo) | 403 |
 | `DELETE /api/jobs` | Remove the finished jobs from the list, except those holding a result (duplicate searches, record lists, AI suggestions): pages read theirs from the job. Needs the editor role. |  | 200 [Count](#count) | 403 |
@@ -219,7 +219,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 | Endpoint | Description | Request | Response | Errors |
 |---|---|---|---|---|
 | `GET /api/workers` | The compute mode and the connected workers. |  | 200 [WorkersStatus](#workersstatus) |  |
-| `GET /api/workers/connect` | A compute worker's connection (editors): a WebSocket of JSON frames, the worker's `hello` first (see `crate::workers::ToServer` / `ToWorker`). |  | 101 | 403 |
+| `GET /api/workers/connect` | A compute worker's connection (editors): a WebSocket of JSON frames, the worker's `hello` first (see `crate::workers::ToServer` / `ToWorker`). The token comes only from `Authorization: Bearer`, never the cookie; a handshake whose `Origin` is not this server's is refused. |  | 101 | 403 |
 | `POST /api/workers/token` | A compute worker's token (editors): the web client asks for one and hands it to the desktop app, which starts the worker with it. |  | 200 [WorkerToken](#workertoken) | 403 |
 | `GET /api/workers/tokens` | The live compute worker sessions (editors: their own; administrators: everyone's). |  | 200 [WorkerSession](#workersession)[] | 403 |
 | `DELETE /api/workers/tokens/{id}` | End a compute worker session (editors: their own; administrators: anyone's). A worker connected with it is disconnected within a minute. | path `id`: string | 204 | 403, 404 |

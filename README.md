@@ -239,7 +239,8 @@ stl-server --data-dir D:\STL_DB --bind 127.0.0.1:8770
 Open `http://127.0.0.1:8770/`. On first start, create the administrator from the server's own
 machine (in the browser, or `stl-server create-admin NAME` on a headless host; the password
 comes from `STL_ADMIN_PASSWORD` or is asked for). Put the server behind an HTTPS reverse proxy
-before exposing it beyond `127.0.0.1`.
+before exposing it beyond `127.0.0.1`; the proxy must pass WebSocket upgrades and the original
+`Host` header ([docs/deployment.md](docs/deployment.md#https-and-remote-access)).
 
 A library can be open in one process at a time: a second server (or the desktop app's local
 server) on the same data directory is refused.
