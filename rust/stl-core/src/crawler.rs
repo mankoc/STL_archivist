@@ -1459,6 +1459,40 @@ mod tests {
         assert!(logged.iter().any(|w| w.starts_with(r#"the presupport pattern "^(\w+\s?)+$\1" gave up on 1 file name(s)"#)), "{logged:?}");
     }
 
+    /// A sidecar over its limits is refused with a warning before anything in it is
+    /// read, and the crawl goes on with the archives.
+    #[test]
+    fn a_sidecar_over_its_limits_is_refused_and_the_crawl_goes_on() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("archives");
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut z = zip::ZipWriter::new(std::fs::File::create(folder.join("m.zip")).unwrap());
+        z.start_file("model.stl", zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(b"solid\nendsolid\n").unwrap();
+        z.finish().unwrap();
+        let mut big = br#"{"models": []}"#.to_vec();
+        big.resize(17 << 20, b' ');
+        let mut w = sevenz_rust2::ArchiveWriter::create(folder.join("METADATA.7z")).unwrap();
+        w.set_content_methods(vec![sevenz_rust2::EncoderMethod::COPY.into()]);
+        w.push_archive_entry(sevenz_rust2::ArchiveEntry::new_file("metadata.json"), Some(std::io::Cursor::new(big))).unwrap();
+        w.finish().unwrap();
+        let db = dir.path().join("lib.db");
+        storage::migrate(&db, &storage::Vectors::default()).unwrap();
+        let store = crate::thumbstore::ThumbStore::open(&dir.path().join("thumbs")).unwrap();
+        let cfg = CrawlConfig {
+            source_dir: crate::winpath::native(&folder.to_string_lossy()),
+            recurse: true,
+            max_workers: 1,
+            sidecars: true,
+            ..Default::default()
+        };
+        let host = Recorder::default();
+        assert_eq!(crawl(&db, Some(&store), &cfg, &host).unwrap().new, 1, "the archive is crawled");
+        let logged = host.warnings.lock().unwrap();
+        assert!(logged.iter().any(|w| w.contains("cannot import METADATA.7z") && w.contains("metadata.json is larger than 16 MB")), "{logged:?}");
+    }
+
     /// A stopped crawl did not see every archive, so it judges no record gone: a
     /// moved archive it never reached keeps its record.
     #[test]

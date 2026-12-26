@@ -717,7 +717,12 @@ fn run_capped(cmd: &mut Command, cap: u64, limit: Duration) -> std::io::Result<O
 /// One UnRAR run reads the compressed members: a solid archive is decoded from its
 /// start for each run. Its output is cut by the sizes in the catalog, and a piece
 /// with the wrong CRC (a member UnRAR failed on shifts the rest) is read on its own.
-pub fn read_members(path: &Path, names: &[String], unrar: &str) -> Result<Vec<(String, Vec<u8>)>, ArchiveError> {
+pub(super) fn read_members(
+    path: &Path,
+    names: &[String],
+    unrar: &str,
+    mut budget: super::ReadBudget,
+) -> Result<Vec<(String, Vec<u8>)>, ArchiveError> {
     let cat = catalog(path)?;
     let good = |e: &Entry, data: &[u8]| data.len() as u64 == e.size && crc32fast::hash(data) == e.crc;
     let mut read: std::collections::HashMap<&str, Vec<u8>> = std::collections::HashMap::new();
@@ -728,6 +733,8 @@ pub fn read_members(path: &Path, names: &[String], unrar: &str) -> Result<Vec<(S
         let Some((at, e)) = cat.entries.iter().enumerate().rev().find(|(_, e)| e.name == name.trim_end_matches('/')) else { continue };
         if e.password || !e.has_crc {
             skipped = Some("encrypted member or member without a CRC32");
+        } else if !budget.take(e.size) {
+            skipped = Some(super::OVER_READ_LIMIT);
         } else if e.stored {
             let mut f = std::fs::File::open(path)?;
             f.seek(SeekFrom::Start(e.data_offset))?;

@@ -178,6 +178,7 @@ pub(super) fn list_members(path: &Path) -> Result<Vec<ArchiveMember>, ArchiveErr
 pub(super) fn read_members(
     path: &Path,
     wanted: &[String],
+    mut budget: super::ReadBudget,
 ) -> Result<Vec<(String, Vec<u8>)>, ArchiveError> {
     let mut f = File::open(path)?;
     let entries = entries(&mut f)?;
@@ -195,6 +196,8 @@ pub(super) fn read_members(
             skipped = Some("encrypted or patched zip member".to_string());
         } else if e.method != 0 && e.method != 8 {
             skipped = Some(format!("zip compression method {}", e.method));
+        } else if !budget.take(e.member.size.unwrap_or(0)) {
+            skipped = Some(super::OVER_READ_LIMIT.to_string());
         } else {
             match read_entry(&mut f, e) {
                 Ok(Some(data)) if !data.is_empty() => out.push((name.clone(), data)),

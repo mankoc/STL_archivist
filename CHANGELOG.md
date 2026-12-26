@@ -80,6 +80,11 @@
   A run stops once it has printed the members asked for (plus 1 MB), and after a time limit (a minute, plus a
   second for each 10 MB it decodes), so a broken or hostile archive can no longer flood the server's memory or
   hold one of the image reads forever.
+- **Sidecars and archive reads have size limits:** a `METADATA.7z` found beside archives (also in folders copied
+  from elsewhere) is read only for its `metadata.json` (at most 16 MB) and its thumbnails (at most 50 MB each), as
+  its catalog gives their sizes before anything is read; one over a limit is not imported (the crawl log says why)
+  and its archives are crawled as usual. Other members of a sidecar are no longer read. As a backstop, one read of
+  archive members takes at most 2 GB in all; members past that are left out, like members that cannot be read.
 
 ## 2026.50.3 — 2026-12-13
 
