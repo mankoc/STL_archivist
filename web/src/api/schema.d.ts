@@ -2607,6 +2607,11 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "backup";
+            /**
+             * @description Started by the backup schedule (`backup_schedule`): named `…_auto.7z`, and
+             *     the oldest scheduled backups beyond `backup_keep` are deleted after it.
+             */
+            scheduled?: boolean;
         } | {
             apply?: boolean;
             backup_first?: boolean;
@@ -3493,6 +3498,23 @@ export interface components {
             /** @description *Delete files* may remove archives from disk. */
             allow_file_delete: boolean;
             /**
+             * Format: int32
+             * @description The hour scheduled backups start at, in UTC (0 to 23).
+             */
+            backup_hour: number;
+            /**
+             * Format: int32
+             * @description Scheduled backups kept (1 to 365): older ones are deleted. Backups made by hand stay.
+             */
+            backup_keep: number;
+            /** @description Scheduled backups: `off`, `daily` or `weekly`. */
+            backup_schedule: string;
+            /**
+             * Format: int32
+             * @description The day of weekly backups: 0 is Monday, 6 Sunday.
+             */
+            backup_weekday: number;
+            /**
              * @description Crawls and monitored folders take an archive of the stored size as
              *     unchanged, whatever its modification time.
              */
@@ -3563,6 +3585,13 @@ export interface components {
             /** Format: double */
             ai_temperature?: number | null;
             allow_file_delete?: boolean | null;
+            /** Format: int32 */
+            backup_hour?: number | null;
+            /** Format: int32 */
+            backup_keep?: number | null;
+            backup_schedule?: string | null;
+            /** Format: int32 */
+            backup_weekday?: number | null;
             detect_changes_by_size?: boolean | null;
             file_sorting_enabled?: boolean | null;
             /** Format: double */

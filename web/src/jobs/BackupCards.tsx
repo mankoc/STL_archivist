@@ -1,6 +1,6 @@
 // Settings cards for METADATA.7z sidecars (their settings and jobs) and library
 // backups, which also export and import a library.
-import { ActionIcon, Anchor, Button, Card, Checkbox, Code, Group, Modal, Stack, Table, Text, TextInput, Title, Tooltip } from "@mantine/core";
+import { ActionIcon, Anchor, Button, Card, Checkbox, Code, Group, Modal, NumberInput, Select, Stack, Table, Text, TextInput, Title, Tooltip } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconDownload, IconFileExport, IconFileImport, IconTrash } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { api, unwrap } from "../api/client";
 import { formatSize } from "../format";
 import { type LibrarySettings, saveSettings, SETTINGS_QUERY } from "../settings/librarySettings";
+import { hourLabel, localOffset, SCHEDULES, WEEKDAYS } from "./backupSchedule";
 import { ImportDialog } from "./ImportDialog";
 import type { Job, JobRequest } from "./jobs";
 import { backupName } from "./transfer";
@@ -78,6 +79,43 @@ export function SidecarCard({ editor, admin, start }: { editor: boolean; admin: 
   );
 }
 
+/** When the server backs up by itself, and how many of those backups it keeps (each saved as soon as chosen). */
+function BackupSchedule() {
+  const queryClient = useQueryClient();
+  const s = useQuery(SETTINGS_QUERY).data;
+  if (!s) return null;
+  const change = async (patch: Partial<LibrarySettings>) => {
+    try {
+      queryClient.setQueryData(["settings"], await saveSettings(patch, false));
+    } catch (err) {
+      notifications.show({ color: "red", message: (err as Error).message });
+    }
+  };
+  const offset = localOffset();
+  const on = s.backup_schedule !== "off";
+  return (
+    <Group gap="xs" mb="xs" align="flex-end" data-testid="backup-schedule">
+      <Select size="xs" w={110} label="Scheduled backups" data={SCHEDULES} value={s.backup_schedule} allowDeselect={false}
+        onChange={(v) => v && void change({ backup_schedule: v })} />
+      {s.backup_schedule === "weekly" && (
+        <Select size="xs" w={130} label="On" data={WEEKDAYS.map((d, i) => ({ value: String(i), label: d }))} value={String(s.backup_weekday)}
+          allowDeselect={false} onChange={(v) => v && void change({ backup_weekday: Number(v) })} />
+      )}
+      {on && (
+        <>
+          <Select size="xs" w={210} label="At" data={[...Array(24).keys()].map((h) => ({ value: String(h), label: hourLabel(h, offset) }))}
+            value={String(s.backup_hour)} allowDeselect={false} onChange={(v) => v && void change({ backup_hour: Number(v) })} />
+          <NumberInput size="xs" w={120} label="Keep the last" min={1} max={365} value={s.backup_keep} suffix=" backups"
+            onBlur={(e) => {
+              const n = Number.parseInt(e.currentTarget.value, 10);
+              if (n >= 1 && n <= 365 && n !== s.backup_keep) void change({ backup_keep: n });
+            }} />
+        </>
+      )}
+    </Group>
+  );
+}
+
 /**
  * Backups (administrators): create, download, delete; a backup is also the
  * package that moves the library to another server (Export, Import).
@@ -128,6 +166,7 @@ export function BackupCard({ jobs, start }: { jobs: Job[] | undefined; start: (r
         replaces its library with it, each folder at its place there. To restore offline, stop the server and
         run <Code>stl-server restore FILE.7z --data-dir DIR</Code>.
       </Text>
+      <BackupSchedule />
       {backups.data?.length ? (
         <Table fz="sm" verticalSpacing={4}>
           <Table.Tbody>

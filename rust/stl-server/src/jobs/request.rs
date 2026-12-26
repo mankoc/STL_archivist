@@ -99,7 +99,12 @@ pub enum JobRequest {
     CleanSidecars,
     /// Back up the database, thumbnails and settings to
     /// `<data dir>/backups/stlLibrary_backup_<stamp>.7z` (administrators).
-    Backup,
+    Backup {
+        /// Started by the backup schedule (`backup_schedule`): named `…_auto.7z`, and
+        /// the oldest scheduled backups beyond `backup_keep` are deleted after it.
+        #[serde(default)]
+        scheduled: bool,
+    },
     /// Import a library package (a backup, from this server or another one)
     /// from the backups list (administrators). Lists its folders and checks
     /// their archives under `roots` (folder uuid → root here; a folder not
@@ -345,7 +350,7 @@ impl JobRequest {
             JobRequest::GenerateSidecars => "generate_sidecars",
             JobRequest::RemoveSidecars => "remove_sidecars",
             JobRequest::CleanSidecars => "clean_sidecars",
-            JobRequest::Backup => "backup",
+            JobRequest::Backup { .. } => "backup",
             JobRequest::ImportLibrary { .. } => "import_library",
             JobRequest::Sync { .. } => "sync",
             JobRequest::SyncExport { .. } => "sync_export",
@@ -368,7 +373,7 @@ impl JobRequest {
         use JobRequest as J;
         match self {
             J::CompactDatabase
-            | J::Backup
+            | J::Backup { .. }
             | J::ImportLibrary { .. }
             | J::Sync { .. }
             | J::SyncExport { .. }
@@ -421,7 +426,7 @@ impl JobRequest {
                 | JobRequest::GenerateSidecars
                 | JobRequest::RemoveSidecars
                 | JobRequest::CleanSidecars
-                | JobRequest::Backup
+                | JobRequest::Backup { .. }
                 | JobRequest::ImportLibrary { apply: false, .. }
                 | JobRequest::Sync { direction: crate::sync::Direction::Push, .. }
                 | JobRequest::SyncExport { .. }

@@ -130,6 +130,7 @@
   - The backup and sync rows' icon buttons have names.
   - Closing a dialog opened from the Library page returns the focus to what opened it.
   - Light accent colours (yellow, lime, orange, green, teal, cyan) put dark text on their filled buttons, so the text stays readable.
+- **Scheduled backups:** *Settings → Backups* can back the library up daily or weekly at an hour, keeping the last few scheduled backups (older ones are deleted; backups made by hand stay).
 
 ## 2026.50.3 — 2026-12-13
 

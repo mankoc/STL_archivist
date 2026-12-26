@@ -896,7 +896,7 @@ One of:
 - `kind: "generate_sidecars"`: Write `METADATA.7z` in every folder holding catalogued archives (needs sidecars enabled in the library settings).
 - `kind: "remove_sidecars"`: Delete `METADATA.7z` from every folder holding catalogued archives.
 - `kind: "clean_sidecars"`: Tidy the `METADATA.7z` files under the crawled folders: rewrite those listing archives that are gone, delete those whose archives are all gone, and delete leftover `METADATA.7z.tmp` files.
-- `kind: "backup"`: Back up the database, thumbnails and settings to `<data dir>/backups/stlLibrary_backup_<stamp>.7z` (administrators).
+- `kind: "backup"` — `scheduled`: Back up the database, thumbnails and settings to `<data dir>/backups/stlLibrary_backup_<stamp>.7z` (administrators).
 - `kind: "import_library"` — `apply`, `backup_first`, `confirm`, `name`, `roots`, `rules`: Import a library package (a backup, from this server or another one) from the backups list (administrators). Lists its folders and checks their archives under `roots` (folder uuid → root here; a folder not given keeps its root when that is a folder here). With `apply` (and `confirm: "REPLACE"`), backs this library up (`…_pre_import.7z`) and replaces it with the package, the folders at their new roots; user accounts stay. `rules` (path starts) map the folders `roots` does not name; `backup_first: false` skips the backup (a sync's choice). A package whose records point outside their folders, or at anything but an archive, is refused.
 - `kind: "sync"` — `backup_first`, `confirm`, `direction`, `remote`: Sync with a remote server (administrators; `confirm: "REPLACE"`): `pull` replaces this library with the remote's, `push` the remote's with this one, each folder mapped by the remote's path rules. Only the thumbnails the receiving side lacks travel.
 - `kind: "sync_export"` — `blocks`, `have`: Pack this library for a sync that pulls it (administrators; another server asks for it): `backups/…_sync.7z` without the thumbnails in `have` (the receiver's list, `POST /api/sync/thumbnails`), and with only the database's changes when `blocks` (its fingerprints, `POST /api/sync/blocks`) allow.
@@ -1540,6 +1540,10 @@ The settings, with their effective values (defaults filled in).
 | `ai_provider` | string | Where the AI tagger's model runs: `local` (this server's llama-server or a compute worker), `openrouter` (its key: `PUT /api/ai/openrouter`) or `openai`, an OpenAI-compatible endpoint (its address and key: `PUT /api/ai/openai`). |
 | `ai_temperature` | number | The AI tagger's sampling temperature (0 to 2; lower is more literal). |
 | `allow_file_delete` | boolean | *Delete files* may remove archives from disk. |
+| `backup_hour` | integer | The hour scheduled backups start at, in UTC (0 to 23). |
+| `backup_keep` | integer | Scheduled backups kept (1 to 365): older ones are deleted. Backups made by hand stay. |
+| `backup_schedule` | string | Scheduled backups: `off`, `daily` or `weekly`. |
+| `backup_weekday` | integer | The day of weekly backups: 0 is Monday, 6 Sunday. |
 | `detect_changes_by_size` | boolean | Crawls and monitored folders take an archive of the stored size as unchanged, whatever its modification time. |
 | `file_sorting_enabled` | boolean | *Sort files* may move archives. |
 | `low_compression_threshold` | number | Compression rate above which an archive counts as poorly compressed. |
@@ -1576,6 +1580,10 @@ Some of the settings (`PATCH`): the fields given change, the others stay. Each t
 | `ai_provider` (optional) | string \| null |  |
 | `ai_temperature` (optional) | number \| null |  |
 | `allow_file_delete` (optional) | boolean \| null |  |
+| `backup_hour` (optional) | integer \| null |  |
+| `backup_keep` (optional) | integer \| null |  |
+| `backup_schedule` (optional) | string \| null |  |
+| `backup_weekday` (optional) | integer \| null |  |
 | `detect_changes_by_size` (optional) | boolean \| null |  |
 | `file_sorting_enabled` (optional) | boolean \| null |  |
 | `low_compression_threshold` (optional) | number \| null |  |

@@ -498,6 +498,9 @@ with a line saying what it does; **Sidecars**, **Backups** (administrators) and 
   - **Back up now** saves the database, thumbnails and library settings in one file;
     download or delete backups from the list. Restoring offline is done on the server (see
     [deployment.md](deployment.md#backups-restore-and-upgrades)).
+  - **Scheduled backups**: daily or weekly, at an hour (kept in UTC; the list shows the time
+    here too). The server keeps the last few (**Keep the last**) and deletes older scheduled
+    ones, named `…_auto.7z`; backups made by hand are never deleted. A failed one shows in Jobs.
   - **Export library** makes a backup and downloads it: the package that copies this
     library to another server.
   - **Import library…** (or the import button of a backup in the list) replaces this

@@ -76,6 +76,14 @@ pub struct Settings {
     pub openai_model: String,
     /// Monitored folders are checked this often (minutes, 1 to 1440).
     pub monitor_interval_minutes: u32,
+    /// Scheduled backups: `off`, `daily` or `weekly`.
+    pub backup_schedule: String,
+    /// The hour scheduled backups start at, in UTC (0 to 23).
+    pub backup_hour: u32,
+    /// The day of weekly backups: 0 is Monday, 6 Sunday.
+    pub backup_weekday: u32,
+    /// Scheduled backups kept (1 to 365): older ones are deleted. Backups made by hand stay.
+    pub backup_keep: u32,
 }
 
 /// Some of the settings (`PATCH`): the fields given change, the others stay.
@@ -141,6 +149,14 @@ pub struct SettingsPatch {
     pub openai_model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub monitor_interval_minutes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_schedule: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_hour: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_weekday: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_keep: Option<u32>,
 }
 
 impl Settings {
@@ -176,6 +192,10 @@ impl Settings {
             openrouter_model: s.openrouter_model(),
             openai_model: s.openai_model(),
             monitor_interval_minutes: s.monitor_interval_minutes(),
+            backup_schedule: s.backup_schedule(),
+            backup_hour: s.backup_hour(),
+            backup_weekday: s.backup_weekday(),
+            backup_keep: s.backup_keep(),
         }
     }
 
@@ -197,6 +217,18 @@ impl Settings {
         }
         if !(1..=crate::library_settings::MONITOR_INTERVAL_MAX).contains(&self.monitor_interval_minutes) {
             return Err(ApiError::bad_request("monitor_interval_minutes is 1 to 1440"));
+        }
+        if !crate::library_settings::BACKUP_SCHEDULES.contains(&self.backup_schedule.as_str()) {
+            return Err(ApiError::bad_request("backup_schedule is off, daily or weekly"));
+        }
+        if self.backup_hour > 23 {
+            return Err(ApiError::bad_request("backup_hour is 0 to 23 (UTC)"));
+        }
+        if self.backup_weekday > 6 {
+            return Err(ApiError::bad_request("backup_weekday is 0 (Monday) to 6 (Sunday)"));
+        }
+        if !(1..=crate::library_settings::BACKUP_KEEP_MAX).contains(&self.backup_keep) {
+            return Err(ApiError::bad_request("backup_keep is 1 to 365"));
         }
         if !(0.0..=2.0).contains(&self.ai_temperature) {
             return Err(ApiError::bad_request("ai_temperature is between 0 and 2"));

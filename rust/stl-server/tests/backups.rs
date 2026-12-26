@@ -390,3 +390,51 @@ async fn importing_a_package_from_before_libraries_drops_merged_thumbnails() {
     let kept: Vec<u64> = b.state.thumbs.get_many(&[1, 2, 3]).unwrap().into_iter().map(|(id, _)| id).collect();
     assert_eq!(kept, [2, 3], "record 1's thumbnail was dropped");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn scheduled_backups_run_when_due_and_keep_the_newest() {
+    let (lib, _ed, _root) = library().await;
+    let admin = lib.user("admin", Role::Admin);
+    let dir = lib.dir.path().join("backups");
+    std::fs::create_dir_all(&dir).unwrap();
+    // An older scheduled backup, and one made by hand: only the first may go.
+    std::fs::write(dir.join("stlLibrary_backup_20200101_030000_auto.7z"), b"old").unwrap();
+    std::fs::write(dir.join("stlLibrary_backup_20200101_120000.7z"), b"by hand").unwrap();
+    let body = json!({"backup_schedule": "daily", "backup_hour": 0, "backup_keep": 1});
+    let r = call(&lib.state, "PATCH", "/api/settings/library", Some(&admin), Some(body)).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
+    assert_eq!(r.json()["backup_schedule"], "daily");
+    let r = call(&lib.state, "PATCH", "/api/settings/library", Some(&admin), Some(json!({"backup_hour": 24}))).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+
+    stl_server::backup_schedule::start_every(&lib.state, Duration::from_millis(50));
+    let names = || {
+        // Finished backups only: one being written has scratch files beside it.
+        let mut n: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with("stlLibrary_backup_") && n.ends_with(".7z"))
+            .collect();
+        n.sort();
+        n
+    };
+    let mut made = Vec::new();
+    for _ in 0..300 {
+        made = names();
+        if made.len() == 2 && !made.contains(&"stlLibrary_backup_20200101_030000_auto.7z".to_string()) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(made.len(), 2, "{made:?}");
+    assert_eq!(made[0], "stlLibrary_backup_20200101_120000.7z", "the backup made by hand stays");
+    assert!(made[1].ends_with("_auto.7z"), "{made:?}");
+
+    // Once made, no other is due until the next day.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let jobs = call(&lib.state, "GET", "/api/jobs", Some(&admin), None).await.json();
+    let backups: Vec<&Value> = jobs.as_array().unwrap().iter().filter(|j| j["kind"] == "backup").collect();
+    assert_eq!(backups.len(), 1, "{jobs}");
+    assert_eq!(backups[0]["user"], stl_server::backup_schedule::USER);
+}

@@ -100,7 +100,8 @@ Version: 2026.51.2
 - **Metadata sidecars** — a `METADATA.7z` per archive folder lets a new library restore its
   records without re-crawling; *Clean sidecars* rewrites stale ones and deletes orphans (one with a
   `metadata.json` over 16 MB or a thumbnail over 50 MB is not imported)
-- **Backups, export and import** — database, thumbnails and settings in one `.7z`; import one
+- **Backups, export and import** — database, thumbnails and settings in one `.7z`, by hand or
+  on a daily or weekly schedule that keeps the last few; import one
   on another server (or this one) from *Settings*, each library folder mapped to its place
   there; restore offline with `stl-server restore`
 - **Sync** — pull another server's library into this one, or push this one to it, with
