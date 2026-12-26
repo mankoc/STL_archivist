@@ -21,6 +21,7 @@ export const LIBRARY_KEYS = [
   "lookups",
   "libraries",
   "folder-patterns",
+  "removed",
   "name-check",
   "grid",
   "stats",

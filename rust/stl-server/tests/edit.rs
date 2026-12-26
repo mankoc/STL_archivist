@@ -759,3 +759,56 @@ async fn web_pages_are_read_and_local_addresses_refused() {
     let r = call(&l.lib.state, "POST", &format!("/api/models/{id}/images/web"), Some(&l.viewer), Some(json!({"urls": []}))).await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
 }
+
+/// "Remove from library" keeps the records in a restore package: listed, restored as
+/// they were (fields, tags, images with their thumbnails), then gone from the list.
+#[tokio::test]
+async fn removed_models_can_be_restored() {
+    let l = library();
+    let id = l.ids[0];
+    let r = l.call("PATCH", "/api/models/cells", Some(json!({"edits": [{"id": id, "field": "tags", "value": "knight, red"}]}))).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
+    let (ct, body) = multipart(&[("render.png", &png())]);
+    let req = Request::post(format!("/api/models/{id}/images"))
+        .header(header::AUTHORIZATION, format!("Bearer {}", l.editor))
+        .header(header::CONTENT_TYPE, ct)
+        .body(Body::from(body))
+        .unwrap();
+    assert_eq!(send_from(&l.lib.state, LOCAL, req).await.status, StatusCode::OK);
+
+    let r = l.call("POST", "/api/models/delete", Some(json!({"ids": [id]}))).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
+    assert_eq!(r.json()["models"], 1);
+    let package = r.json()["restore"].as_str().unwrap().to_string();
+    assert_eq!(l.scalar::<i64>("SELECT count(*) FROM models"), 1);
+
+    let r = call(&l.lib.state, "GET", "/api/maintenance/removed", Some(&l.viewer), None).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = l.call("GET", "/api/maintenance/removed", None).await;
+    assert_eq!(r.json()[0]["id"], json!(package));
+    assert_eq!((r.json()[0]["models"].as_i64(), r.json()[0]["user"].as_str()), (Some(1), Some("ed")));
+    assert_eq!(r.json()[0]["sample"], json!(["old 0"]));
+
+    let r = call(&l.lib.state, "POST", &format!("/api/maintenance/removed/{package}/restore"), Some(&l.viewer), None).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = l.call("POST", &format!("/api/maintenance/removed/{package}/restore"), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
+    assert_eq!(r.json()["skipped"], json!([]));
+    let back = r.json()["restored"][0].as_i64().unwrap();
+    assert_eq!(l.title(back).as_deref(), Some("old 0"));
+    let tags: String = l.scalar(&format!(
+        "SELECT group_concat(name) FROM (SELECT t.name FROM model_tags mt JOIN tags t ON t.id = mt.tag_id WHERE mt.model_id = {back} ORDER BY t.name)"
+    ));
+    assert_eq!(tags, "knight,red");
+    let model = l.call("GET", &format!("/api/models/{back}"), None).await.json();
+    let thumb = model["images"][0]["thumbnail"].as_str().expect("an image with its thumbnail").to_string();
+    let t = l.call("GET", &thumb, None).await;
+    assert_eq!(t.status, StatusCode::OK);
+    assert!(t.body.starts_with(&[0xff, 0xd8]));
+
+    assert_eq!(l.call("GET", "/api/maintenance/removed", None).await.json(), json!([]));
+    for bad in [package.as_str(), "..%2Fmodels", "1-zzzz"] {
+        let r = l.call("POST", &format!("/api/maintenance/removed/{bad}/restore"), None).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{bad}");
+    }
+}

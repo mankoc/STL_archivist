@@ -16,6 +16,7 @@ import { JobLog } from "./JobsPage";
 import classes from "./JobsPage.module.css";
 import { useShortPath } from "../paths";
 import { isMissing, isMoved, latestRecordsJob, type RecordRow, STATUS_COLOR, targets } from "./maintenance";
+import { RemovedCard, showRemoved } from "./RemovedPackages";
 import { useStartJob } from "./useStartJob";
 import { count } from "../plural";
 
@@ -27,11 +28,12 @@ export function MaintenanceTab() {
   const [keep, setKeep] = useState<number>(5);
   const [replaceLinks, setReplaceLinks] = useState(false);
   const [confirmMissing, setConfirmMissing] = useState(false);
+  const queryClient = useQueryClient();
   const removeMissing = async () => {
     setConfirmMissing(false);
     try {
       const r = unwrap(await api.POST("/api/maintenance/remove-missing"));
-      notifications.show({ message: `${count(r.removed, "missing archive record")} removed.` });
+      showRemoved(queryClient, `${count(r.removed, "missing archive record")} removed.`, r.restore);
     } catch (err) {
       notifications.show({ color: "red", title: "Could not remove", message: (err as Error).message });
     }
@@ -42,7 +44,7 @@ export function MaintenanceTab() {
       <Modal opened={confirmMissing} onClose={() => setConfirmMissing(false)} title="Remove missing archives" size="sm">
         <Text size="sm" mb="md">
           Delete the records, tags and thumbnails of every archive marked missing? The archive files are not touched; an archive
-          that comes back is added again by the next crawl.
+          that comes back is added again by the next crawl. The records are kept 30 days for Restore.
         </Text>
         <Group justify="flex-end" gap="xs">
           <Button size="xs" variant="default" onClick={() => setConfirmMissing(false)}>Cancel</Button>
@@ -137,6 +139,7 @@ export function MaintenanceTab() {
             </Action>
           </Stack>
         </Card>
+        <RemovedCard editor={editor} />
         {current && <JobLog id={current.id} job={current} />}
       </Stack>
       <Stack gap="md" className={classes.column}>
@@ -193,7 +196,7 @@ function RecordList({ job, editor, start }: { job: Job | undefined; editor: bool
     try {
       const r = unwrap(await api.POST("/api/maintenance/remove", { body: { ids: list.map((m) => m.id) } }));
       const pruned = Object.entries(r.pruned).map(([t, n]) => `${n} ${t}`).join(", ");
-      notifications.show({ message: `${count(r.removed, "record")} removed${pruned ? `; unused lookups pruned: ${pruned}` : ""}` });
+      showRemoved(queryClient, `${count(r.removed, "record")} removed${pruned ? `; unused lookups pruned: ${pruned}` : ""}`, r.restore);
       dropped(list.map((m) => m.id));
     } catch (err) {
       notifications.show({ color: "red", message: (err as Error).message });
@@ -281,7 +284,7 @@ function RecordList({ job, editor, start }: { job: Job | undefined; editor: bool
       <Modal opened={confirm != null} onClose={() => setConfirm(null)} title="Remove records">
         <Stack>
           <Text size="sm">
-            Remove {count(confirm?.length ?? 0, "record")} from the library? Their metadata and images are deleted; the archive files are not touched.
+            Remove {count(confirm?.length ?? 0, "record")} from the library? Their metadata and images are deleted (kept 30 days for Restore); the archive files are not touched.
           </Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setConfirm(null)}>Cancel</Button>

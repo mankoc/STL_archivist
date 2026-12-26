@@ -428,23 +428,33 @@ pub struct IdsRequest {
     pub ids: Vec<i64>,
 }
 
+#[derive(Serialize, ToSchema)]
+pub struct RemovedModels {
+    /// How many of the listed models existed (and were removed).
+    pub models: usize,
+    /// The restore package holding them (`/api/maintenance/removed/{id}/restore`), kept 30 days.
+    pub restore: Option<String>,
+}
+
 /// Remove models from the library (their images and thumbnails too). The
-/// archive files are not touched.
+/// archive files are not touched. Their records are first written to a restore package.
 #[utoipa::path(post, path = "/api/models/delete", tag = "editing", request_body = IdsRequest,
-    responses((status = 200, body = Changed), (status = 403, body = crate::error::ErrorBody)))]
-pub async fn delete_models(State(lib): State<AppState>, me: CurrentUser, Json(req): Json<IdsRequest>) -> Result<Json<Changed>, ApiError> {
+    responses((status = 200, body = RemovedModels), (status = 403, body = crate::error::ErrorBody)))]
+pub async fn delete_models(State(lib): State<AppState>, me: CurrentUser, Json(req): Json<IdsRequest>) -> Result<Json<RemovedModels>, ApiError> {
     editor(&me)?;
-    let paths = lib
+    let user = me.user.name.clone();
+    let (paths, restore) = lib
         .run(move |lib| {
             let paths = lib.db.with(|c| model_editor::archive_paths(c, &req.ids))?;
+            let restore = super::removed::keep(lib, &req.ids, &user)?;
             let refs = lib.db.with_tx(|tx| model_files::delete_models(tx, &req.ids))?;
             delete_thumbnails(lib, &refs)?;
-            Ok(paths.into_values().collect::<Vec<_>>())
+            Ok((paths.into_values().collect::<Vec<_>>(), restore))
         })
         .await?;
     let models = paths.len();
     lib.schedule_sidecars(paths);
-    Ok(Json(Changed { models }))
+    Ok(Json(RemovedModels { models, restore }))
 }
 
 /// Clear the warnings of models (false positives); a rescan detects them again.

@@ -54,6 +54,7 @@ import { RELATIVE_PATHS } from "./cells";
 import { type ModelActionHandlers, ModelActionItems } from "./ModelActions";
 import classes from "./BrowserPage.module.css";
 import { count } from "../plural";
+import { showRemoved } from "../jobs/RemovedPackages";
 import { decodeLibrary, EMPTY_STATE, type LibraryState } from "./urlState";
 
 /** `sel` with `model` open: unchanged when it already is, else that model alone (none: nothing). */
@@ -280,7 +281,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     dispatch({ type: "close", kind: "confirmRemove" });
     try {
       const r = unwrap(await api.POST("/api/models/delete", { body: { ids: [...selection.ids] } }));
-      notifications.show({ message: `Removed ${count(r.models, "model")} from the library.` });
+      showRemoved(queryClient, `Removed ${count(r.models, "model")} from the library.`, r.restore);
       setSelection(NONE);
       await reloadAfterWrite(queryClient, ["ids", "rows", "tree"]);
     } catch (err) {
@@ -616,7 +617,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
         testId="confirm-remove"
       >
         Remove {count(selection.ids.size, "model")} from the library? Their records, images and thumbnails are deleted;
-        the archive files stay where they are.
+        the archive files stay where they are. The records are kept 30 days for Restore (Settings → Maintenance).
       </ConfirmModal>
     </div>
   );

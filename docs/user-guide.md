@@ -381,7 +381,12 @@ Editing needs the editor role.
     value is struck out (the model keeps its own). *AI fill* asks the AI model in one job
     (*Replace filled fields* is on by default).
 - **Remove from library** removes the selected records (and their images) from the catalogue;
-  the archive files stay. Crawling the folder again brings them back.
+  the archive files stay. Crawling the folder again brings them back, as new records. The removed
+  records are kept 30 days in `removed/` of the data directory: **Restore** in the notice that
+  follows (or in *Settings → Maintenance → Removed records*) puts them back with their fields,
+  tags, images and file lists. A record whose archive is in the library again (a crawl added it)
+  is not restored and stays in the package. Visual-search embeddings are computed again by
+  *Compute missing embeddings*.
 - **Settings → Tags & names** (`#/lookups` leads there) — tags, categories, collections, subcollections, scales, sculptors and releases: rename,
   delete (it shows how many models lose the value first), merge two entries (for tags: merge
   the selected tags into one) **Delete N selected** (tick rows, or the header's box for every row shown) and **Delete … unused** (every value of the tab that no model uses). The **Creators** tab renames,
@@ -495,6 +500,8 @@ with a line saying what it does; **Sidecars**, **Backups** (administrators) and 
     records. Actions apply to the ticked rows, or to all matching rows when none is ticked.
   - **Remove missing archives** deletes the records of every archive marked missing (for
     example by monitored folders), after a confirmation. Archive files are not touched.
+  - **Removed records** lists the records removed in the last 30 days (Remove from library,
+    Remove missing archives, Remove in the record list): **Restore** or **Delete**.
 - **Warnings** — **Check images warning** and **Check presupport warning** re-read every
   archive's file list and fix just that warning, much faster than a rescan.
 - **Images and storage** — compute missing (or all) image hashes and AI embeddings; **Prune

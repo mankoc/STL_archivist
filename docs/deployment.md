@@ -24,7 +24,7 @@ see the [user guide](user-guide.md).
 | `stl-server` | The program that owns a library: database, thumbnails, crawls, jobs, users. Serves the web client and the API on one port (default `127.0.0.1:8770`). |
 | Web client | The user interface, in `web/` beside the server (built from `web/` in the source). Any modern browser. |
 | `stl-desktop` | The desktop app (Windows; Linux and macOS untested). Shows the web client in a window; can start a private server for a library on the same PC, or connect to a remote server. |
-| Data directory | One folder per library: `models.db` (the model database), `thumbnails.lmdb/` (thumbnails), `settings.json` (library settings), `server.db` (user accounts), `server.json` (server settings), `backups/`. |
+| Data directory | One folder per library: `models.db` (the model database), `thumbnails.lmdb/` (thumbnails), `settings.json` (library settings), `server.db` (user accounts), `server.json` (server settings), `backups/`, `removed/` (removed records kept 30 days for a restore). |
 
 Archives stay where they are. The server reads them (and, when allowed, moves or deletes them)
 at the paths it catalogued.
