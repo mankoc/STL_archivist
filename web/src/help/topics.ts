@@ -255,6 +255,7 @@ export const TOPICS: Topic[] = [
     summary: "Search, faceted filters, the table and grid, and the details pane.",
     blocks: [
       { p: "**Library** has the filter pane on the left, the models in the middle and the selected model's details on the right." },
+      { p: "The address keeps the search, the filters, the sort and the open model: a reload keeps them, and it can be bookmarked or sent to someone with access to the library. **Back** closes an open model. **Copy link** (right-click a model) copies a link to that model alone." },
       { h: "Search and filters" },
       { list: [
         "**Search** matches titles, creators, sculptors, collections, paths and tags. The **options** button (sliders) inside the box chooses the fields (also source, subcollection, category, release, description and URL) and turns on **fuzzy** matching: every word must appear somewhere in the chosen fields, accents and case are ignored, and words of four letters or more may have a typo (two from seven letters), so *drgon alce* finds Alice's Red Dragon. The choice is kept in this browser.",
@@ -273,7 +274,7 @@ export const TOPICS: Topic[] = [
         "**Columns** (the icon at the right end of the table header) chooses the columns (saved with your account); *More columns* adds Warning, Sequence, Images, Compression, To print, Missing, Added, Updated, URL, Description, Folder and Archive hash. To move a column, point at its header: drag the grip (⋮⋮) left of its name and drop it on the header of the column whose place it should take (outlined while you are over it); the order is saved with your account, and **Reset column order** in the menu restores the default. **Paths relative to their library** shows each path below its library folder (the full path in its tooltip). Web addresses in the URL column are links.",
         "The **table / images** icons switch to a thumbnail grid of the same models. Its toolbar sizes the images, sorts them (the table's sort; the arrow flips the direction) and picks what shows below each title (creator, file name, path, file size, date, added). Double-click an image to see the model's images at full size.",
         "Click selects; **Ctrl**-click or a row's checkbox adds or removes; **Shift**-click selects a range; the header's checkbox (or **Ctrl+A**) selects all. **✕** beside the count (or **Esc**) clears the selection, and the [keys](keyboard) move and extend it. The selection drives **Mass edit** and **Actions** (AI tagger, Clear warnings, the archive files, Remove from library).",
-        "**Right-click** a row or image for the same actions on the selection (the row joins it unless it is part of it), plus **Edit…** and, for one model, its archive: Download, Open folder / in MeshPeek / in packer (desktop app) and Copy path. Viewers get the archive's part.",
+        "**Right-click** a row or image for the same actions on the selection (the row joins it unless it is part of it), plus **Edit…** and, for one model, its archive: Download, Open folder / in MeshPeek / in packer (desktop app), Copy path and Copy link. Viewers get the archive's part.",
       ] },
       { h: "Details pane" },
       { list: [

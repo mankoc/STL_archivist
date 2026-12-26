@@ -53,7 +53,8 @@ Version: 2026.51.2
 - **First steps** — a new server's Library page welcomes you with *Add library*; filters that match nothing offer
   *Clear filters and search*
 - **Browser** — faceted filters (include / exclude per value, has-value groups, counts, long
-  lists grouped by first letter) shown as removable chips above the table, a thumbnail column with a larger preview,
+  lists grouped by first letter) shown as removable chips above the table; the search, filters,
+  sort and open model are kept in the address (reload, bookmark, *Copy link*; Back closes a model), a thumbnail column with a larger preview,
   ⚠ before titles with warnings, keyboard shortcuts (↑/↓, Space, Enter, Ctrl+M, F2…; ? lists them), a details pane
   that folds away and sums up a multi-selection,
   search in chosen fields (optionally fuzzy: accents ignored, typos tolerated) or by field with boolean operators (`title="batman" OR creator="loot studios"`), a sortable virtualised table with in-place editing (suggesting the values in the library), selectable columns and

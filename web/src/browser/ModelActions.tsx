@@ -15,6 +15,7 @@ import {
   IconFileZip,
   IconFolderOpen,
   IconFolders,
+  IconLink,
   IconPhoto,
   IconRefresh,
   IconSparkles,
@@ -27,6 +28,7 @@ import { inDesktopShell, meshpeekState, openFolder, openInMeshPeek, openInPacker
 import type { JobRequest } from "../jobs/jobs";
 import { SETTINGS_QUERY } from "../settings/librarySettings";
 import { keyOf, type ShortcutId } from "./shortcuts";
+import { modelLink } from "./urlState";
 
 /** A menu item's key (`shortcuts.ts`), at its right. */
 const key = (id: ShortcutId) => (
@@ -110,10 +112,10 @@ function ArchiveItems({ id }: { id: number }) {
   const meshpeek = useQuery({ queryKey: ["meshpeek"], queryFn: meshpeekState, enabled: inDesktopShell() });
   const packer = useQuery({ queryKey: ["packer"], queryFn: packerState, enabled: inDesktopShell() });
   const path = detail.data?.client_path;
-  const copy = async () => {
+  const copy = async (text: string, what: string) => {
     try {
-      await navigator.clipboard.writeText(path!);
-      notifications.show({ message: "Path copied" });
+      await navigator.clipboard.writeText(text);
+      notifications.show({ message: `${what} copied` });
     } catch (err) {
       notify(err);
     }
@@ -134,8 +136,9 @@ function ArchiveItems({ id }: { id: number }) {
         <Menu.Item leftSection={<IconFileZip size={14} />} onClick={() => openInPacker(path).catch(notify)}>Open in packer</Menu.Item>
       )}
       {path && (
-        <Menu.Item leftSection={<IconCopy size={14} />} onClick={copy}>Copy path</Menu.Item>
+        <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => copy(path, "Path")}>Copy path</Menu.Item>
       )}
+      <Menu.Item leftSection={<IconLink size={14} />} onClick={() => copy(modelLink(id), "Link")} data-testid="copy-link">Copy link</Menu.Item>
     </>
   );
 }
