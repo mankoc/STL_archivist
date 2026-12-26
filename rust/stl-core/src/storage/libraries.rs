@@ -733,6 +733,30 @@ pub fn rebase(root: &str, from: &str, to: &str) -> Option<String> {
     Some(format!("{base}{sep}{}", rel.replace('/', sep)))
 }
 
+/// The first stored relative path of `conn` that could name something outside
+/// its library folder ([`relpath::is_valid`]; `''` is a folder's root): a
+/// model's `rel_path`, or the `rel_folder` of a model, a folder pattern or an
+/// excluded folder. An import or a sync refuses a database that has one.
+pub fn outside_path(conn: &Connection) -> Result<Option<String>> {
+    use rusqlite::types::Value;
+    for (table, column) in [("models", "rel_path"), ("models", "rel_folder"), ("folder_patterns", "rel_folder"), ("excluded_folders", "rel_folder")] {
+        let mut st = conn.prepare(&format!("SELECT {column} FROM {table}"))?;
+        let mut rows = st.query([])?;
+        while let Some(r) = rows.next()? {
+            let v: Value = r.get(0)?;
+            let ok = match &v {
+                Value::Text(s) => (column == "rel_folder" && s.is_empty()) || relpath::is_valid(s),
+                _ => false,
+            };
+            if !ok {
+                let shown = if let Value::Text(s) = &v { format!("{s:?}") } else { format!("{v:?}") };
+                return Ok(Some(format!("{table}.{column} {shown}")));
+            }
+        }
+    }
+    Ok(None)
+}
+
 /// One folder's root in [`import_plan`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rooted {
@@ -1432,6 +1456,26 @@ mod tests {
     fn folder(conn: &Connection, name: &str, root: &str) -> i64 {
         conn.execute("INSERT INTO libraries (uuid, name, root, monitored) VALUES (?1, ?1, ?2, 0)", params![name, root]).unwrap();
         conn.last_insert_rowid()
+    }
+
+    #[test]
+    fn paths_that_leave_their_folder_are_found() {
+        let (_dir, conn) = db();
+        let minis = folder(&conn, "Minis", "D:/Minis");
+        insert(&conn, minis, "Dragon.zip");
+        insert(&conn, minis, "Studio/Knight.zip");
+        conn.execute("INSERT INTO excluded_folders VALUES (?1, 'Skip')", [minis]).unwrap();
+        assert_eq!(outside_path(&conn).unwrap(), None);
+        for (sql, found) in [
+            ("UPDATE models SET rel_path = '../../server.db' WHERE rel_path = 'Dragon.zip'", r#"models.rel_path "../../server.db""#),
+            ("UPDATE models SET rel_folder = 'Studio/..' WHERE rel_path = 'Studio/Knight.zip'", r#"models.rel_folder "Studio/..""#),
+            ("UPDATE excluded_folders SET rel_folder = '/etc'", r#"excluded_folders.rel_folder "/etc""#),
+            ("UPDATE models SET rel_path = X'2E2E' WHERE rel_path = 'Dragon.zip'", "models.rel_path Blob([46, 46])"),
+        ] {
+            conn.execute_batch(&format!("SAVEPOINT s; {sql};")).unwrap();
+            assert_eq!(outside_path(&conn).unwrap().as_deref(), Some(found), "{sql}");
+            conn.execute_batch("ROLLBACK TO s; RELEASE s;").unwrap();
+        }
     }
 
     #[test]

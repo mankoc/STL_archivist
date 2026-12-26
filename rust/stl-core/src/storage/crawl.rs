@@ -942,7 +942,8 @@ pub fn lacking_lists(conn: &Connection) -> Result<Vec<(String, String)>> {
          ORDER BY 1",
         schema_sql::archive_path_sql("m")
     ))?;
-    st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    let rows: Vec<(Option<String>, String)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_>>()?;
+    Ok(rows.into_iter().filter_map(|(path, hash)| Some((path?, hash))).collect())
 }
 
 /// Store the file lists (every member's name, size and CRC, as the archive's

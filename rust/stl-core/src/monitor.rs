@@ -62,14 +62,16 @@ pub fn changes(conn: &Connection, folder: &str, recurse: bool, size_only: bool) 
     // A library's own records (not those of libraries inside it), or for a
     // folder that is no library, every record below it.
     const RECORDED: &str = "SELECT path_join(l.root, m.rel_path), coalesce(m.is_missing, 0) FROM models m JOIN libraries l ON l.id = m.library_id";
-    let row = |r: &rusqlite::Row| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?));
-    let recorded: Vec<(String, bool)> = match roots.locate_root(folder) {
+    // (No path: a row that names nothing in its library.)
+    let row = |r: &rusqlite::Row| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, bool>(1)?));
+    let recorded: Vec<(Option<String>, bool)> = match roots.locate_root(folder) {
         Some(id) => conn.prepare(&format!("{RECORDED} WHERE m.library_id = ?1"))?.query_map([id], row)?.collect::<Result<_>>()?,
         None => conn
             .prepare(&format!("{RECORDED} WHERE posix_join(l.root, m.rel_path) LIKE ?1 ESCAPE '!'"))?
             .query_map([under(folder)], row)?
             .collect::<Result<_>>()?,
     };
+    let recorded: Vec<(String, bool)> = recorded.into_iter().filter_map(|(p, missing)| Some((p?, missing))).collect();
     // Below a folder that could not be read nothing is known. A folder with no
     // archive left at all is taken for an unmounted share: no crawl for that.
     let known = |p: &str| !unreadable.iter().any(|d| crate::storage::libraries::contains(d, p));
