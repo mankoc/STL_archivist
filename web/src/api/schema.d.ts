@@ -1303,6 +1303,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/models/{id}/images/web": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch pictures from the web and add them to a model, as uploads are. Addresses that
+         *     cannot be fetched or read as pictures are listed in `failed`.
+         */
+        post: operations["post_models_by_id_images_web"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/models/{id}/view": {
         parameters: {
             query?: never;
@@ -1742,6 +1762,46 @@ export interface paths {
         put?: never;
         /** Thumbnail cells for models, in the order asked. */
         post: operations["post_views_grid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read a model's web page (fetched, or the source given) for its title, creator,
+         *     description, tags and pictures. Nothing is stored. Editors only.
+         */
+        post: operations["post_web_page"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/web-page/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A small JPEG of a picture on the web, for choosing which to add: the page shows only
+         *     pictures of its own server (its content security policy).
+         */
+        post: operations["post_web_page_preview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3859,6 +3919,36 @@ export interface components {
             /** @description More about a warning that is not about the archive's files: the file name expected. */
             note?: string | null;
             warning: string;
+        };
+        WebImages: {
+            /** @description Picture addresses (http or https, at most 30). */
+            urls: string[];
+        };
+        /** @description What a page says about its model; empty fields: the page did not say. */
+        WebPage: {
+            creator?: string | null;
+            description?: string | null;
+            /** @description Picture addresses, absolute. */
+            images: string[];
+            /** @description The site's name. */
+            source?: string | null;
+            tags: string[];
+            title?: string | null;
+            /** @description The page's address, after redirects. */
+            url: string;
+        };
+        WebPageRequest: {
+            /**
+             * @description The page's source, when the browser has it (a site that refuses the server):
+             *     read instead of fetching the address.
+             */
+            html?: string | null;
+            /** @description The model page's address. */
+            url: string;
+        };
+        WebPicture: {
+            /** @description The picture's address (http or https). */
+            url: string;
         };
         /** @description A connected worker as users see it. */
         WorkerInfo: {
@@ -6477,6 +6567,56 @@ export interface operations {
             };
         };
     };
+    post_models_by_id_images_web: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Model id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebImages"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddedImages"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     post_models_by_id_view: {
         parameters: {
             query?: never;
@@ -7528,6 +7668,85 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_web_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebPageRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_web_page_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebPicture"];
+            };
+        };
+        responses: {
+            /** @description JPEG bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

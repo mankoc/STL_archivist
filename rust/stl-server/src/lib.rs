@@ -26,6 +26,7 @@ pub mod sidecars;
 pub mod sync;
 pub mod tools;
 pub mod updates;
+pub mod web_fetch;
 pub mod worker;
 pub mod workers;
 

@@ -11,6 +11,7 @@ import { PathText } from "../PathText";
 import { StickyActions } from "../shell/StickyActions";
 import { formOf, mergeAiFields } from "./aiFields";
 import { uniqueOptions } from "./suggest";
+import { WebImportDialog } from "./WebImportDialog";
 
 type Form = Required<Schemas["EditorSave"]>;
 
@@ -35,6 +36,7 @@ export function EditorDrawer({ id, onClose }: { id: number | null; onClose: () =
   });
   const [form, setForm] = useState<Form>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [fromWeb, setFromWeb] = useState(false);
   useEffect(() => {
     const m = model.data;
     if (!m) return;
@@ -144,6 +146,14 @@ export function EditorDrawer({ id, onClose }: { id: number | null; onClose: () =
             >
               AI data
             </Button>
+            <Button
+              variant="light"
+              onClick={() => setFromWeb(true)}
+              title="Read the model's page on the web for its fields and pictures"
+              data-testid="editor-from-web"
+            >
+              From web page…
+            </Button>
             <Button variant="default" onClick={onClose}>
               Cancel
             </Button>
@@ -151,6 +161,7 @@ export function EditorDrawer({ id, onClose }: { id: number | null; onClose: () =
               Save
             </Button>
           </StickyActions>
+          <WebImportDialog opened={fromWeb} onClose={() => setFromWeb(false)} modelId={id!} form={form} onApply={setForm} />
         </Stack>
       )}
     </Drawer>

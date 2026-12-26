@@ -723,3 +723,39 @@ async fn the_background_worker_exports_after_the_quiet_period() {
     assert!(l.folder.join("METADATA.7z").is_file(), "exported in the background");
     assert!(l.lib.state.sidecars.pending().is_empty());
 }
+
+/// A model page read for its metadata (from its source here: the server never fetches
+/// local addresses), and the guard on what the server fetches.
+#[tokio::test]
+async fn web_pages_are_read_and_local_addresses_refused() {
+    let l = library();
+    let html = r#"<meta property="og:site_name" content="Cults3D"><h1 class="t0">Knight</h1>
+        <h3 class="card__title--secondary"><a>Sculptor</a></h3><div class="rich"><p>A knight.</p></div>
+        <a rel="tag">knight</a><meta property="og:image" content="/k.jpg">"#;
+    let body = json!({"url": "https://cults3d.com/en/3d-model/knight", "html": html});
+    let r = call(&l.lib.state, "POST", "/api/web-page", Some(&l.editor), Some(body.clone())).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
+    let v = r.json();
+    assert_eq!((v["title"].as_str(), v["creator"].as_str(), v["source"].as_str()), (Some("Knight"), Some("Sculptor"), Some("Cults3D")));
+    assert_eq!(v["tags"], json!(["knight"]));
+    assert_eq!(v["images"], json!(["https://cults3d.com/k.jpg"]));
+
+    assert_eq!(call(&l.lib.state, "POST", "/api/web-page", Some(&l.viewer), Some(body)).await.status, StatusCode::FORBIDDEN);
+    for url in ["http://127.0.0.1:1/", "http://localhost:8770/api/users", "http://169.254.169.254/latest/meta-data/", "file:///etc/passwd"] {
+        let r = call(&l.lib.state, "POST", "/api/web-page", Some(&l.editor), Some(json!({"url": url}))).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{url}");
+    }
+
+    let r = call(&l.lib.state, "POST", "/api/web-page/preview", Some(&l.editor), Some(json!({"url": "http://[::1]:1/a.png"}))).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    let r = call(&l.lib.state, "POST", "/api/web-page/preview", Some(&l.viewer), Some(json!({"url": "https://example.com/a.png"}))).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+
+    let id = l.ids[0];
+    let r = call(&l.lib.state, "POST", &format!("/api/models/{id}/images/web"), Some(&l.editor), Some(json!({"urls": ["http://127.0.0.1:1/a.png", "ftp://x/y.png"]}))).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
+    assert_eq!(r.json()["added"], json!([]));
+    assert_eq!(r.json()["failed"], json!(["http://127.0.0.1:1/a.png", "ftp://x/y.png"]));
+    let r = call(&l.lib.state, "POST", &format!("/api/models/{id}/images/web"), Some(&l.viewer), Some(json!({"urls": []}))).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+}

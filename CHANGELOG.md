@@ -162,6 +162,12 @@
   - Crawls, rescans and *Generate thumbnails* make it while the library setting *Draw a picture of the largest model file* is on (default).
   - *Maintenance → Render missing previews* draws one for every model still without images.
   - Named `<file> (rendered)`, the picture counts as an image for *Archive without images*.
+- **Import from a web page:** *From web page…* in the model editor reads a model's page (Cults3D, CGTrader,
+  Gambody, MyMiniFactory, Printables, or any page with OpenGraph / schema.org data) for its title, creator,
+  type, URL, description, tags and pictures; tick what to take, then review and save. The server fetches only
+  public http(s) addresses (checked on every connection, redirects included), with size and time limits; for a
+  site that refuses it, paste the page's source. New routes: `POST /api/web-page`, `/api/web-page/preview`,
+  `/api/models/{id}/images/web` (editors).
 
 ## 2026.50.3 — 2026-12-13
 
