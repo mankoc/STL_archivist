@@ -1572,6 +1572,102 @@ endsolid
         assert_eq!(records, 1, "the moved archive's record is kept");
     }
 
+    /// A ZIP at `path` with one STL whose text makes it unlike other archives.
+    fn zip_with(path: &Path, tag: &str) {
+        use std::io::Write;
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut z = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        z.start_file("model.stl", zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(format!("solid {tag}\nendsolid {tag}\n").as_bytes()).unwrap();
+        z.finish().unwrap();
+    }
+
+    /// `(id, rel_path, title, is_missing)` of every record, by id.
+    fn records(db: &Path) -> Vec<(i64, String, Option<String>, bool)> {
+        let c = storage::open(db).unwrap();
+        let mut st = c.prepare("SELECT id, rel_path, title, is_missing FROM models ORDER BY id").unwrap();
+        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap().collect::<rusqlite::Result<_>>().unwrap()
+    }
+
+    fn crawl_setup() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf, CrawlConfig) {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("archives");
+        std::fs::create_dir_all(&folder).unwrap();
+        let db = dir.path().join("lib.db");
+        storage::migrate(&db, &storage::Vectors::default()).unwrap();
+        let cfg = CrawlConfig { source_dir: crate::winpath::native(&folder.to_string_lossy()), recurse: true, max_workers: 1, ..Default::default() };
+        (dir, folder, db, cfg)
+    }
+
+    /// An archive moved to another folder keeps its record — id and edits — at the new place.
+    #[test]
+    fn a_moved_archive_keeps_its_record_and_its_edits() {
+        let (_dir, folder, db, cfg) = crawl_setup();
+        zip_with(&folder.join("knight.zip"), "knight");
+        zip_with(&folder.join("orc.zip"), "orc");
+        assert_eq!(crawl(&db, None, &cfg, &Recorder::default()).unwrap().new, 2);
+        let knight = records(&db)[0].0;
+        storage::open(&db).unwrap().execute("UPDATE models SET title = 'Edited' WHERE id = ?1", [knight]).unwrap();
+        std::fs::create_dir_all(folder.join("Heroes")).unwrap();
+        std::fs::rename(folder.join("knight.zip"), folder.join("Heroes").join("knight.zip")).unwrap();
+        let s = crawl(&db, None, &cfg, &Recorder::default()).unwrap();
+        assert_eq!((s.moved, s.deleted, s.marked), (1, 0, 0));
+        let after = records(&db);
+        assert_eq!(after.len(), 2, "{after:?}");
+        let k = after.iter().find(|r| r.0 == knight).expect("the knight's record kept its id");
+        assert_eq!((k.1.as_str(), k.2.as_deref(), k.3), ("Heroes/knight.zip", Some("Edited"), false));
+    }
+
+    /// A deleted archive's record goes; with deferred deletion it is flagged first, and
+    /// flagged records whose archive comes back are unflagged.
+    #[test]
+    fn a_deleted_archive_is_flagged_when_deferred_and_unflagged_when_back() {
+        let (dir, folder, db, cfg) = crawl_setup();
+        zip_with(&folder.join("a.zip"), "a");
+        zip_with(&folder.join("b.zip"), "b");
+        crawl(&db, None, &cfg, &Recorder::default()).unwrap();
+        let aside = dir.path().join("b.zip");
+        std::fs::rename(folder.join("b.zip"), &aside).unwrap();
+        let deferred = CrawlConfig { defer_missing_deletion: true, ..cfg.clone() };
+        let s = crawl(&db, None, &deferred, &Recorder::default()).unwrap();
+        assert_eq!((s.deleted, s.listing_incomplete), (0, false));
+        assert_eq!(records(&db).iter().map(|r| (r.1.as_str(), r.3)).collect::<Vec<_>>(), [("a.zip", false), ("b.zip", true)]);
+
+        std::fs::rename(&aside, folder.join("b.zip")).unwrap();
+        crawl(&db, None, &deferred, &Recorder::default()).unwrap();
+        assert!(records(&db).iter().all(|r| !r.3), "found again: unflagged");
+
+        std::fs::remove_file(folder.join("b.zip")).unwrap();
+        let s = crawl(&db, None, &cfg, &Recorder::default()).unwrap();
+        assert_eq!(s.deleted, 1);
+        assert_eq!(records(&db).iter().map(|r| r.1.as_str()).collect::<Vec<_>>(), ["a.zip"]);
+    }
+
+    /// A library folder that lists no archive while records say it had some (a share not
+    /// mounted, a drive gone) flags them instead of deleting them, and says so.
+    #[test]
+    fn a_library_that_lists_empty_flags_its_records_instead_of_deleting_them() {
+        let (dir, folder, db, cfg) = crawl_setup();
+        zip_with(&folder.join("a.zip"), "a");
+        zip_with(&folder.join("sub").join("b.zip"), "b");
+        crawl(&db, None, &cfg, &Recorder::default()).unwrap();
+        let aside = dir.path().join("aside");
+        std::fs::rename(&folder, &aside).unwrap();
+        std::fs::create_dir_all(&folder).unwrap();
+        let host = Recorder::default();
+        let s = crawl(&db, None, &cfg, &host).unwrap();
+        assert!(s.listing_incomplete);
+        assert_eq!(s.deleted, 0);
+        assert_eq!(records(&db).iter().map(|r| r.3).collect::<Vec<_>>(), [true, true]);
+        assert!(host.warnings.lock().unwrap().iter().any(|w| w.contains("holds no archives")), "{:?}", host.warnings.lock().unwrap());
+
+        std::fs::remove_dir(&folder).unwrap();
+        std::fs::rename(&aside, &folder).unwrap();
+        let s = crawl(&db, None, &cfg, &Recorder::default()).unwrap();
+        assert!(!s.listing_incomplete);
+        assert_eq!(records(&db).iter().map(|r| r.3).collect::<Vec<_>>(), [false, false], "connected again: unflagged");
+    }
+
     /// An unchanged archive whose catalog is read again (only its time changed) gives
     /// a record without an STL list that list, without extracting the archive again.
     #[test]

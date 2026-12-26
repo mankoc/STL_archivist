@@ -1114,4 +1114,121 @@ mod tests {
         assert_eq!(append_warning(Some("a\nx".into()), "x"), Some("a\nx".into()));
         assert_eq!(ref_ids(&["12".into(), "0000/7.jpg".into(), "bad".into()]), vec![12, 7]);
     }
+
+    /// A library at `C:/lib` and models `(id, rel_path, hash, size, flagged)`.
+    fn library(models: &[(i64, &str, &str, i64, bool)]) -> (tempfile::TempDir, Connection) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lib.db");
+        super::super::migrate(&path, &super::super::Vectors::default()).unwrap();
+        let conn = super::super::open(&path).unwrap();
+        conn.execute("INSERT INTO libraries (id, uuid, name, root) VALUES (1, 'u1', 'Lib', 'C:/lib')", []).unwrap();
+        for (id, rel, hash, size, flagged) in models {
+            let folder = rel.rsplit_once('/').map_or("", |(f, _)| f);
+            conn.execute(
+                "INSERT INTO models (id, title, library_id, rel_path, rel_folder, archive_hash, archive_size, is_missing, to_print) \
+                 VALUES (?1, ?2, 1, ?3, ?4, ?5, ?6, ?7, 0)",
+                params![id, format!("title {id}"), rel, folder, hash, size, flagged],
+            )
+            .unwrap();
+        }
+        (dir, conn)
+    }
+
+    fn ids(list: &[Missing]) -> Vec<i64> {
+        let mut v: Vec<i64> = list.iter().map(|m| m.id).collect();
+        v.sort();
+        v
+    }
+
+    /// Judged by the library's listing: what it lacks is missing, a flagged record it has is
+    /// back, and nothing below a folder that could not be read is judged at all.
+    #[test]
+    fn missing_records_are_judged_only_where_the_listing_could_see() {
+        let (_dir, conn) = library(&[
+            (1, "a/here.zip", "h1", 10, false),
+            (2, "a/gone.zip", "h2", 10, false),
+            (3, "b/flagged-back.zip", "h3", 10, true),
+            (4, "locked/unseen.zip", "h4", 10, false),
+            (5, "b/flagged-gone.zip", "h5", 10, true),
+        ]);
+        let listed: HashSet<String> = ["C:/lib/a/here.zip", "C:/lib/b/flagged-back.zip"].iter().map(|p| crate::relpath::path_key(p)).collect();
+        let scan = collect_missing(&conn, Some((1, &listed)), &["C:/lib/locked".to_string()], "C:/lib", &[]).unwrap();
+        assert_eq!(ids(&scan.missing), [2, 5], "gone, flagged or not; never the unreadable folder's");
+        assert_eq!(scan.back, [3]);
+        assert!(scan.outside.is_empty());
+        let gone = scan.missing.iter().find(|m| m.id == 2).unwrap();
+        assert_eq!((gone.name.as_str(), gone.hash.as_str(), gone.size), ("gone.zip", "h2", Some(10)));
+
+        // A crawl of a part (no whole listing) looks at the disk, and only below it: the
+        // others are outside. The fake drive does not exist, so all of them are gone there.
+        let scan = collect_missing(&conn, None, &[], "C:/lib/a", &[]).unwrap();
+        assert_eq!(ids(&scan.missing), [1, 2]);
+        assert_eq!(ids(&scan.outside), [3, 4, 5]);
+        // An inner library's records are its own crawl's business.
+        let scan = collect_missing(&conn, None, &[], "C:/lib", &["C:/lib/b".to_string()]).unwrap();
+        assert_eq!(ids(&scan.missing), [1, 2, 4]);
+    }
+
+    /// A missing record moves to the new record of the same archive — by hash, or else by
+    /// name and size when that pair is unique — keeping its edits; ambiguous ones stay.
+    #[test]
+    fn moved_archives_are_matched_by_hash_then_by_name_and_size() {
+        let (_dir, conn) = library(&[
+            (1, "old/knight.zip", "h1", 10, false),
+            (2, "old/orc.zip", "fallback-1", 20, false),
+            (3, "old/elf.zip", "fallback-2", 30, false),
+            (11, "new/renamed.zip", "h1", 10, false),
+            (12, "new/orc.zip", "fallback-9", 20, false),
+            (13, "x/elf.zip", "fallback-7", 30, false),
+            (14, "y/elf.zip", "fallback-8", 30, false),
+        ]);
+        conn.execute("UPDATE models SET title = 'Edited knight' WHERE id = 1", []).unwrap();
+        let tx = conn.unchecked_transaction().unwrap();
+        let missing: Vec<Missing> = [(1, "old/knight.zip", "h1", 10), (2, "old/orc.zip", "fallback-1", 20), (3, "old/elf.zip", "fallback-2", 30)]
+            .iter()
+            .map(|(id, rel, h, size)| Missing {
+                id: *id,
+                path: format!("C:/lib/{rel}"),
+                hash: h.to_string(),
+                name: rel.rsplit('/').next().unwrap().to_string(),
+                size: Some(*size),
+            })
+            .collect();
+        let new_paths: Vec<String> = ["new/renamed.zip", "new/orc.zip", "x/elf.zip", "y/elf.zip"].iter().map(|p| format!("C:/lib/{p}")).collect();
+        let (matched, skipped, _refs) = reconcile(&tx, &missing, &new_paths).unwrap();
+        tx.commit().unwrap();
+        let mut moved: Vec<(i64, String)> = matched.iter().map(|(id, _, new)| (*id, new.clone())).collect();
+        moved.sort();
+        assert_eq!(moved, [(1, "C:/lib/new/renamed.zip".to_string()), (2, "C:/lib/new/orc.zip".to_string())]);
+        assert_eq!(skipped, ["elf.zip"], "two new archives of that name and size");
+        let at = |id: i64| -> Option<(String, String)> {
+            conn.query_row("SELECT rel_path, title FROM models WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).optional().unwrap()
+        };
+        assert_eq!(at(1), Some(("new/renamed.zip".into(), "Edited knight".into())), "the old record, with its edits, at the new place");
+        assert_eq!(at(11), None, "the new record of the moved archive is merged away");
+        assert_eq!(at(3).map(|(p, _)| p).as_deref(), Some("old/elf.zip"));
+        assert!(at(13).is_some() && at(14).is_some());
+    }
+
+    /// Records of the crawled folder are deleted (flagged with `defer`); records of other
+    /// folders, an inner library's included, are only flagged.
+    #[test]
+    fn missing_records_are_deleted_in_scope_and_flagged_elsewhere() {
+        let (_dir, conn) = library(&[(1, "a/x.zip", "h1", 1, false), (2, "b/y.zip", "h2", 1, false), (3, "a/inner/z.zip", "h3", 1, false)]);
+        let missing: Vec<Missing> = [(1, "a/x.zip"), (2, "b/y.zip"), (3, "a/inner/z.zip")]
+            .iter()
+            .map(|(id, rel)| Missing { id: *id, path: format!("C:/lib/{rel}"), hash: String::new(), name: String::new(), size: None })
+            .collect();
+        let flagged = |id: i64| -> Option<bool> { conn.query_row("SELECT is_missing FROM models WHERE id = ?1", [id], |r| r.get(0)).optional().unwrap() };
+        let tx = conn.unchecked_transaction().unwrap();
+        let (deleted, marked, deferred, _) = mark_missing(&tx, &missing, "C:/lib/a", &["C:/lib/a/inner".to_string()], true).unwrap();
+        tx.commit().unwrap();
+        assert_eq!((deleted.len(), marked, deferred), (0, vec!["C:/lib/b/y.zip".to_string(), "C:/lib/a/inner/z.zip".to_string()], 1));
+        assert_eq!((flagged(1), flagged(2), flagged(3)), (Some(true), Some(true), Some(true)));
+        let tx = conn.unchecked_transaction().unwrap();
+        let (deleted, marked, deferred, _) = mark_missing(&tx, &missing, "C:/lib/a", &["C:/lib/a/inner".to_string()], false).unwrap();
+        tx.commit().unwrap();
+        assert_eq!((deleted, marked.len(), deferred), (vec!["C:/lib/a/x.zip".to_string()], 0, 0), "already flagged: not counted again");
+        assert_eq!((flagged(1), flagged(2), flagged(3)), (None, Some(true), Some(true)));
+    }
 }
