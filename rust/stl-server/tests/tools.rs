@@ -42,7 +42,7 @@ fn library(ort: Option<PathBuf>, pdf: Option<PathBuf>) -> TestLib {
         roots: vec![dir.path().to_string_lossy().into_owned()],
         path_map: vec![],
         web_dir: None,
-        ai: Default::default(), components_mirror: None, compute: Default::default(), trusted_proxies: vec![],
+        ai: Default::default(), components_mirror: None, compute: Default::default(), trusted_proxies: vec![], local_secret: None,
     };
     stl_core::thumbstore::use_small_maps();
     TestLib { state: Arc::new(Library::open(config).unwrap()), dir }

@@ -241,7 +241,12 @@ Start `stl-desktop` (or *StlArchivist* from the Start menu). Its start page offe
 When the app starts it opens the library opened last, local or on a server. Untick **Open
 the last library when the app starts** on the start page to choose each time.
 
-The first time a library is opened you create its administrator account. *File → Switch
+A library on this computer needs no sign-in: the app signs in by itself, as the administrator
+`local` (made the first time; other accounts still work as before). It hands its server a
+one-time secret in the environment and trades it for a session from the server's own machine,
+so nothing else can use it. Tick **Ask for an account in the local library** on the start page
+to sign in as with any server (from the library's next start). A server elsewhere asks for an
+account as always: the first time a library is opened you create its administrator account. *File → Switch
 server…* (Ctrl+L) returns to the start page; Ctrl+R reloads; *Help → StlArchivist Help* (F1) opens the help
 pages (the user guide on the start page), *Help → Changelog* the changelog in your browser; *Help → About StlArchivist*
 shows the app's version and creator (the window's title shows the version too: the app's on

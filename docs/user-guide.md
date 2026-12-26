@@ -36,6 +36,10 @@ that address.
 at least 8 characters. Afterwards everyone signs in with their own account (see
 [Settings and accounts](#settings-and-accounts)).
 
+In the desktop app a library on this computer opens without signing in: the app signs in by
+itself as the administrator **local**. To be asked for an account instead, tick **Ask for an
+account in the local library** on the start page (it applies from the library's next start).
+
 What you can do depends on your role: **viewers** browse; **editors** also edit, crawl and run
 maintenance; **administrators** also manage users, library settings and backups. Buttons you
 cannot use are hidden or disabled.

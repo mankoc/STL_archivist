@@ -320,3 +320,51 @@ async fn cookie_changes_need_the_client_header() {
     assert_eq!(send_from(s, LOCAL, with_cookie("GET", "/api/me/settings", false)).await.status, StatusCode::OK, "reads need nothing");
     assert_eq!(call(s, "PUT", put, Some(&token), Some(json!("light"))).await.status, StatusCode::NO_CONTENT, "nor bearer tokens");
 }
+
+const SECRET: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+fn local_request(secret: &str, host: &str) -> axum::http::Request<axum::body::Body> {
+    axum::http::Request::builder()
+        .uri(format!("/api/auth/local?secret={secret}"))
+        .header(axum::http::header::HOST, host)
+        .body(axum::body::Body::empty())
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_desktop_signs_in_once_with_its_secret() {
+    let lib = common::library_with(|c| c.local_secret = Some(stl_server::config::Secret(SECRET.into())));
+    // Not from another machine, not through a proxy, not for another host name, not a wrong secret.
+    let r = common::send_from(&lib.state, "192.168.1.5:5000", local_request(SECRET, "127.0.0.1:8770")).await;
+    assert_eq!(r.status, axum::http::StatusCode::FORBIDDEN);
+    let mut proxied = local_request(SECRET, "127.0.0.1:8770");
+    proxied.headers_mut().insert("x-forwarded-for", "203.0.113.9".parse().unwrap());
+    assert_eq!(common::send_from(&lib.state, "127.0.0.1:5000", proxied).await.status, axum::http::StatusCode::FORBIDDEN);
+    let r = common::send_from(&lib.state, "127.0.0.1:5000", local_request(SECRET, "evil.example:8770")).await;
+    assert_eq!(r.status, axum::http::StatusCode::FORBIDDEN);
+    let wrong = SECRET.replace('0', "1");
+    assert_eq!(common::send_from(&lib.state, "127.0.0.1:5000", local_request(&wrong, "127.0.0.1:8770")).await.status, axum::http::StatusCode::FORBIDDEN);
+
+    // The right one: a session of the local administrator, and back to the web client.
+    let r = common::send_from(&lib.state, "127.0.0.1:5000", local_request(SECRET, "127.0.0.1:8770")).await;
+    assert_eq!(r.status, axum::http::StatusCode::SEE_OTHER);
+    assert_eq!(r.headers[axum::http::header::LOCATION], "/");
+    let cookie = r.headers[axum::http::header::SET_COOKIE].to_str().unwrap().to_string();
+    let token = cookie.split(';').next().unwrap().trim_start_matches("stl_session=").to_string();
+    let me = call(&lib.state, "GET", "/api/auth/status", Some(&token), None).await.json();
+    assert_eq!(me["user"]["name"], "local");
+    assert_eq!(me["user"]["role"], "admin");
+
+    // Once per start.
+    let again = common::send_from(&lib.state, "127.0.0.1:5000", local_request(SECRET, "localhost:8770")).await;
+    assert_eq!(again.status, axum::http::StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn without_a_secret_there_is_no_local_sign_in() {
+    let lib = common::empty_library();
+    let r = common::send_from(&lib.state, "127.0.0.1:5000", local_request(SECRET, "127.0.0.1:8770")).await;
+    assert_eq!(r.status, axum::http::StatusCode::FORBIDDEN);
+    let status = call(&lib.state, "GET", "/api/auth/status", None, None).await.json();
+    assert_eq!(status["setup_required"], true, "no account was made");
+}

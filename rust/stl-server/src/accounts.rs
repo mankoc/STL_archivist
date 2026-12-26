@@ -197,6 +197,22 @@ pub fn create_user(conn: &Connection, name: &str, password: &str, role: Role) ->
     get_user(conn, conn.last_insert_rowid())
 }
 
+/** The account the desktop app's local library signs in as, without a password. */
+pub const LOCAL_USER: &str = "local";
+
+/// The local administrator (`LOCAL_USER`), made on first use with a random password
+/// nobody knows. A disabled one stays disabled (the caller refuses it).
+pub fn local_admin(conn: &Connection) -> Result<User> {
+    let found = conn.query_row(&format!("SELECT {USER_COLS} FROM users WHERE name = ?1"), [LOCAL_USER], user_from_row).optional()?;
+    if let Some(user) = found {
+        return Ok(user);
+    }
+    let mut bytes = [0u8; 32];
+    OsRng.fill_bytes(&mut bytes);
+    let password: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    create_user(conn, LOCAL_USER, &password, Role::Admin)
+}
+
 fn active_admins_other_than(conn: &Connection, id: i64) -> Result<i64> {
     Ok(conn.query_row(
         "SELECT count(*) FROM users WHERE role = 'admin' AND disabled = 0 AND id != ?1",

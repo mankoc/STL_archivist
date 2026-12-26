@@ -11,6 +11,7 @@ fn main() {
         "local_state",
         "startup_target",
         "set_open_last",
+        "set_local_accounts",
         "open_folder",
         "meshpeek_state",
         "pick_meshpeek",

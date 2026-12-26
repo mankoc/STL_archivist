@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "StlArchivist API",
-    "description": "The StlArchivist server's HTTP API. Every route except `/api/auth/status`, `/api/auth/setup`, `/api/auth/login` and this document needs a session: `Authorization: Bearer <token>` or the `stl_session` cookie set at sign-in.",
+    "description": "The StlArchivist server's HTTP API. Every route except `/api/auth/status`, `/api/auth/setup`, `/api/auth/login`, `/api/auth/local` and this document needs a session: `Authorization: Bearer <token>` or the `stl_session` cookie set at sign-in.",
     "license": {
       "name": "CC-BY-NC-SA-4.0",
       "identifier": "CC-BY-NC-SA-4.0"
@@ -216,6 +216,41 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AiStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/local": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "The desktop app's local library: trade the one-time secret it started the server with\nfor a session of the local administrator (`local`, made on first use), then go to the\nweb client. Only once per server start, from this machine (a loopback address, no\nproxy, a loopback `Host`), and only when the server was started with a secret.",
+        "operationId": "get_auth_local",
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "query",
+            "description": "The secret the desktop app gave the server at its start (`STL_LOCAL_SECRET`).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Signed in: to the web client"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }

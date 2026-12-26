@@ -70,6 +70,7 @@ async function init() {
   $("data-dir").value = local.running || local.last || (await invoke("default_data_dir"));
   if (local.running) $("local-note").textContent = `A local server is running on ${local.running}.`;
   $("open-last").checked = local.open_last;
+  $("local-accounts").checked = local.accounts;
   // The app's first launcher page opens the last library (not after Switch server…).
   const last = await invoke("startup_target");
   if (last?.kind === "local") {
@@ -83,6 +84,10 @@ async function init() {
 
 $("open-last").addEventListener("change", (e) => {
   invoke("set_open_last", { on: e.currentTarget.checked }).catch((err) => status(String(err), true));
+});
+
+$("local-accounts").addEventListener("change", (e) => {
+  invoke("set_local_accounts", { on: e.currentTarget.checked }).catch((err) => status(String(err), true));
 });
 
 $("browse").addEventListener("click", async () => {

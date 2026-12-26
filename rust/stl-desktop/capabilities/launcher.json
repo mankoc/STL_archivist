@@ -14,6 +14,7 @@
     "allow-default-data-dir",
     "allow-local-state",
     "allow-startup-target",
-    "allow-set-open-last"
+    "allow-set-open-last",
+    "allow-set-local-accounts"
   ]
 }

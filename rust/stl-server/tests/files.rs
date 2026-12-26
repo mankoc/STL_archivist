@@ -98,7 +98,7 @@ async fn archives_download_and_client_paths() {
         roots: vec![],
         path_map: vec![PathMap { server: dir.path().join("STL").to_string_lossy().into_owned(), client: r"\\nas\stl".into() }],
         web_dir: None,
-        ai: Default::default(), components_mirror: None, compute: Default::default(), trusted_proxies: vec![],
+        ai: Default::default(), components_mirror: None, compute: Default::default(), trusted_proxies: vec![], local_secret: None,
     };
     stl_core::thumbstore::use_small_maps();
     let state = Arc::new(Library::open(config).unwrap());

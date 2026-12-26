@@ -95,6 +95,10 @@ struct Saved {
     /// Open [`Saved::last_opened`] at start (`None`: yes).
     #[serde(default)]
     open_last_at_start: Option<bool>,
+    /// The local library asks for an account and a password, as any server does (`None`:
+    /// no, the app signs in to it by itself).
+    #[serde(default)]
+    local_accounts: Option<bool>,
 }
 
 /// A library opened from the launcher.
@@ -144,6 +148,16 @@ struct LocalServer {
     stdin: Option<ChildStdin>,
     url: String,
     data_dir: String,
+    /// The one-time secret the server was started with (`STL_LOCAL_SECRET`), until the
+    /// window traded it for a session (`/api/auth/local`).
+    sign_in: Option<String>,
+}
+
+/// 32 random bytes as hex: the local server's sign-in secret.
+fn new_secret() -> Result<String, String> {
+    let mut bytes = [0u8; 32];
+    getrandom::getrandom(&mut bytes).map_err(|e| format!("no random numbers for the sign-in secret: {e}"))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 impl Drop for LocalServer {
@@ -392,7 +406,7 @@ fn log_tail(path: &Path) -> String {
     lines[lines.len().saturating_sub(3)..].join("\n")
 }
 
-fn spawn_local(app: &AppHandle, data_dir: &str) -> Result<LocalServer, String> {
+fn spawn_local(app: &AppHandle, data_dir: &str, sign_in: Option<String>) -> Result<LocalServer, String> {
     let exe = server_exe()?;
     let port = free_port()?;
     let log_dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
@@ -408,6 +422,10 @@ fn spawn_local(app: &AppHandle, data_dir: &str) -> Result<LocalServer, String> {
         .stdin(Stdio::piped())
         .stdout(log.try_clone().map_err(|e| e.to_string())?)
         .stderr(log);
+    // In the environment, not on the command line, where other users' programs can read it.
+    if let Some(secret) = &sign_in {
+        cmd.env("STL_LOCAL_SECRET", secret);
+    }
     stl_proc::no_window(&mut cmd);
     let mut child = cmd.spawn().map_err(|e| format!("cannot start {}: {e}", exe.display()))?;
     // Even if this shell crashes, the server (and its library lock) goes with it.
@@ -421,7 +439,7 @@ fn spawn_local(app: &AppHandle, data_dir: &str) -> Result<LocalServer, String> {
             return Err(format!("the local server stopped ({status}):\n{}", log_tail(&log_path)));
         }
         if reachable(&base, Duration::from_secs(2)).is_ok() {
-            return Ok(LocalServer { child, stdin, url, data_dir: data_dir.to_string() });
+            return Ok(LocalServer { child, stdin, url, data_dir: data_dir.to_string(), sign_in });
         }
         if Instant::now() > deadline {
             let _ = child.kill();
@@ -748,7 +766,9 @@ async fn start_local(app: AppHandle, data_dir: String) -> Result<String, String>
     }
     std::fs::create_dir_all(&dir).map_err(|e| format!("{dir}: {e}"))?;
     let app2 = app.clone();
-    let url = tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+    let accounts = load_saved(&app).local_accounts == Some(true);
+    // The server's URL, and the secret to sign in with when it is still unused.
+    let (url, sign_in) = tauri::async_runtime::spawn_blocking(move || -> Result<(String, Option<String>), String> {
         let shell = app2.state::<Shell>();
         let _starting = shell.starting.lock().unwrap_or_else(|e| e.into_inner());
         let old = {
@@ -757,21 +777,32 @@ async fn start_local(app: AppHandle, data_dir: String) -> Result<String, String>
                 && l.data_dir == dir
                 && matches!(l.child.try_wait(), Ok(None))
             {
-                return Ok(l.url.clone());
+                return Ok((l.url.clone(), l.sign_in.take()));
             }
             local.take()
         };
         drop(old); // stop another library first, outside the lock
-        let started = spawn_local(&app2, &dir)?;
-        let url = started.url.clone();
+        let secret = if accounts { None } else { Some(new_secret()?) };
+        let mut started = spawn_local(&app2, &dir, secret)?;
+        let found = (started.url.clone(), started.sign_in.take());
         *shell.local.lock().unwrap_or_else(|e| e.into_inner()) = Some(started);
-        Ok(url)
+        Ok(found)
     })
     .await
     .map_err(|e| e.to_string())??;
     let base = Url::parse(&url).map_err(|e| e.to_string())?;
     grant(&app, &app.state::<Shell>(), &base)?;
-    navigate(&app, base)?;
+    // Without accounts the window first trades the secret for a session, then the server
+    // sends it on to the web client.
+    let target = match sign_in {
+        Some(secret) => {
+            let mut u = base.join("/api/auth/local").map_err(|e| e.to_string())?;
+            u.query_pairs_mut().append_pair("secret", &secret);
+            u
+        }
+        None => base,
+    };
+    navigate(&app, target)?;
     remember_opened(&app, Opened::Local { data_dir: data_dir.trim().to_string() })?;
     Ok(url)
 }
@@ -791,6 +822,14 @@ fn startup_target(app: AppHandle) -> Option<Opened> {
     saved.last_opened.or(saved.local_data_dir.map(|data_dir| Opened::Local { data_dir }))
 }
 
+/// Whether the local library asks for an account (from its next start).
+#[tauri::command]
+fn set_local_accounts(app: AppHandle, on: bool) -> Result<(), String> {
+    let mut saved = load_saved(&app);
+    saved.local_accounts = Some(on);
+    store_saved(&app, &saved)
+}
+
 /// Turn opening the last library at start on or off.
 #[tauri::command]
 fn set_open_last(app: AppHandle, on: bool) -> Result<(), String> {
@@ -807,6 +846,8 @@ struct LocalState {
     last: Option<String>,
     /// The last library is opened when the app starts.
     open_last: bool,
+    /// The local library asks for an account (else the app signs in by itself).
+    accounts: bool,
 }
 
 #[tauri::command]
@@ -814,7 +855,7 @@ fn local_state(app: AppHandle) -> LocalState {
     let shell = app.state::<Shell>();
     let running = shell.local.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|l| l.data_dir.clone());
     let saved = load_saved(&app);
-    LocalState { running, last: saved.local_data_dir, open_last: saved.open_last_at_start != Some(false) }
+    LocalState { running, last: saved.local_data_dir, open_last: saved.open_last_at_start != Some(false), accounts: saved.local_accounts == Some(true) }
 }
 
 /// The desktop app's default data directory.
@@ -1251,6 +1292,7 @@ fn main() {
             local_state,
             startup_target,
             set_open_last,
+            set_local_accounts,
             open_folder,
             meshpeek_state,
             pick_meshpeek,

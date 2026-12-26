@@ -77,6 +77,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/local": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The desktop app's local library: trade the one-time secret it started the server with
+         *     for a session of the local administrator (`local`, made on first use), then go to the
+         *     web client. Only once per server start, from this machine (a loopback address, no
+         *     proxy, a loopback `Host`), and only when the server was started with a secret.
+         */
+        get: operations["get_auth_local"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -4063,6 +4085,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AiStatus"];
+                };
+            };
+        };
+    };
+    get_auth_local: {
+        parameters: {
+            query: {
+                /** @description The secret the desktop app gave the server at its start (`STL_LOCAL_SECRET`). */
+                secret: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed in: to the web client */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

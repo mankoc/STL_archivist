@@ -100,6 +100,56 @@ pub async fn setup(
     Ok(signed_in(token, user, &headers))
 }
 
+#[derive(Deserialize, utoipa::IntoParams)]
+#[serde(deny_unknown_fields)]
+pub struct LocalSignIn {
+    /// The secret the desktop app gave the server at its start (`STL_LOCAL_SECRET`).
+    pub secret: String,
+}
+
+/// The desktop app's local library: trade the one-time secret it started the server with
+/// for a session of the local administrator (`local`, made on first use), then go to the
+/// web client. Only once per server start, from this machine (a loopback address, no
+/// proxy, a loopback `Host`), and only when the server was started with a secret.
+#[utoipa::path(get, path = "/api/auth/local", tag = "auth", params(LocalSignIn),
+    responses((status = 303, description = "Signed in: to the web client"), (status = 403, body = crate::error::ErrorBody)))]
+pub async fn local(
+    State(lib): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    uri: Uri,
+    axum::extract::Query(q): axum::extract::Query<LocalSignIn>,
+) -> Result<Response, ApiError> {
+    let refused = || ApiError::new(StatusCode::FORBIDDEN, "signing in without an account is only for the desktop app's local library");
+    if !peer.ip().is_loopback() || auth::proxied(&headers) || !auth::loopback_host(&headers, &uri) {
+        return Err(refused());
+    }
+    {
+        let mut secret = lib.local_secret.lock().unwrap_or_else(|e| e.into_inner());
+        let matches = secret.as_ref().is_some_and(|s| auth::same_secret(&s.0, &q.secret));
+        if !matches {
+            return Err(refused());
+        }
+        *secret = None; // once per start
+    }
+    let (token, user) = lib
+        .run(move |lib| {
+            lib.accounts
+                .with_tx(|tx| {
+                    let user = accounts::local_admin(tx)?;
+                    if user.disabled {
+                        return Err(accounts::AccountError::Invalid("the local account is disabled".into()));
+                    }
+                    Ok((accounts::create_session(tx, user.id)?, user))
+                })
+                .map_err(ApiError::from)
+        })
+        .await?;
+    tracing::info!(user = %user.name, "signed in to the local library without an account");
+    let cookie = auth::session_cookie(&token, &headers);
+    Ok((StatusCode::SEE_OTHER, [(header::SET_COOKIE, cookie), (header::LOCATION, axum::http::HeaderValue::from_static("/"))]).into_response())
+}
+
 /// Sign in. After five failures from one address, a name is locked out there for
 /// 15 minutes; past five failures from anywhere, its sign-ins are spaced out (up
 /// to a few seconds apart), except from addresses where it signed in before.
