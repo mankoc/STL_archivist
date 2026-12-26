@@ -18,12 +18,12 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
   or `GET /api/jobs/{id}`.
 - Writes that change the library are announced on `/api/events` as `library_changed`.
 
-## Endpoints (116)
+## Endpoints (117)
 
 - [Sign-in and sessions](#sign-in-and-sessions) (6)
 - [Users and preferences](#users-and-preferences) (7)
 - [System](#system) (1)
-- [Browsing the library](#browsing-the-library) (12)
+- [Browsing the library](#browsing-the-library) (13)
 - [Editing models](#editing-models) (17)
 - [Lookups (sculptors, collections, tags…)](#lookups-sculptors-collections-tags) (13)
 - [Thumbnails and images](#thumbnails-and-images) (3)
@@ -76,6 +76,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 |---|---|---|---|---|
 | `POST /api/filter-tree` | Every value list and count the filter pane shows. | body: [FilterTreeRequest](#filtertreerequest) | 200 [FilterTree](#filtertree) | 400 |
 | `GET /api/folders` | The folders holding catalogued archives (forward slashes), sorted. |  | 200 string[] |  |
+| `POST /api/models/export` | The models, as a file to download. | body: [ExportRequest](#exportrequest) | 200 `application/octet-stream` | 400 |
 | `POST /api/models/ids` | The ids of the models matching the query, in display order. | body: [ModelQuery](#modelquery) | 200 [IdList](#idlist) | 400 |
 | `POST /api/models/rows` | Rows for `ids`, in that order; unknown ids are skipped. | body: [RowsRequest](#rowsrequest) | 200 [Rows](#rows) | 400 |
 | `GET /api/models/{id}` | One model's display fields and its images. | path `id`: integer | 200 [ModelDetail](#modeldetail) | 404 |
@@ -625,6 +626,15 @@ The body of every error response.
 | Field | Type | Description |
 |---|---|---|
 | `error` | string |  |
+
+### ExportRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `columns` (optional) | string[] | The fields, in this order: `id`, `title`, `creator`, `source`, `sculptor`, `collection`, `subcollection`, `category`, `release`, `release_year`, `release_month`, `sequence`, `tags`, `scales`, `presupports`, `warning`, `archive_path`, `archive_folder`, `library`, `library_id`, `rel_path`, `archive_size`, `compression_rate`, `archive_hash`, `images`, `is_missing`, `created_at`, `updated_at`, `to_print`, `needs_check`, `printed_count`, `last_printed`, `rating`, `url`, `description`. Empty: title, creator, sculptor, collection, category, release, tags, archive path and size. |
+| `format` | string | `csv` (UTF-8 with a byte order mark, so spreadsheets read it as such) or `json` (an array of objects). |
+| `ids` (optional) | integer[] \| null | The models, in this order (a selection). Without it, those `query` finds. |
+| `query` (optional) | null \| [ModelQuery](#modelquery) |  |
 
 ### FilterSpecDto
 

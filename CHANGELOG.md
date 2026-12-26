@@ -131,6 +131,7 @@
   - Closing a dialog opened from the Library page returns the focus to what opened it.
   - Light accent colours (yellow, lime, orange, green, teal, cyan) put dark text on their filled buttons, so the text stays readable.
 - **Scheduled backups:** *Settings → Backups* can back the library up daily or weekly at an hour, keeping the last few scheduled backups (older ones are deleted; backups made by hand stay).
+- **Export to CSV and JSON:** *Export* above the table (or *Export…* in the right-click menu) saves the selected models or every model listed, with the table's visible columns.
 
 ## 2026.50.3 — 2026-12-13
 

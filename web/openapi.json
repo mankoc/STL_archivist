@@ -2734,6 +2734,43 @@
         }
       }
     },
+    "/api/models/export": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The models, as a file to download.",
+        "operationId": "post_models_export",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The file: `text/csv` or `application/json`",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/models/ids": {
       "post": {
         "tags": [
@@ -6153,6 +6190,48 @@
             "type": "string"
           }
         }
+      },
+      "ExportRequest": {
+        "type": "object",
+        "required": [
+          "format"
+        ],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The fields, in this order: `id`, `title`, `creator`, `source`, `sculptor`,\n`collection`, `subcollection`, `category`, `release`, `release_year`,\n`release_month`, `sequence`, `tags`, `scales`, `presupports`, `warning`,\n`archive_path`, `archive_folder`, `library`, `library_id`, `rel_path`,\n`archive_size`, `compression_rate`, `archive_hash`, `images`, `is_missing`,\n`created_at`, `updated_at`, `to_print`, `needs_check`, `printed_count`,\n`last_printed`, `rating`, `url`, `description`. Empty: title, creator, sculptor,\ncollection, category, release, tags, archive path and size."
+          },
+          "format": {
+            "type": "string",
+            "description": "`csv` (UTF-8 with a byte order mark, so spreadsheets read it as such) or `json`\n(an array of objects)."
+          },
+          "ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The models, in this order (a selection). Without it, those `query` finds."
+          },
+          "query": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ModelQuery",
+                "description": "The models to export when `ids` is absent, in its order."
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "FilterSpecDto": {
         "type": "object",

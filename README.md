@@ -69,6 +69,8 @@ Version: 2026.51.2
   (a crawl marks the models it adds *to check* until someone marks them checked); on small screens the filters slide out and the details open full-screen
 - **Printing** — a print queue, the prints made (how often, the last date) and a 1–5 rating, set from the
   details pane, the menus, Mass edit or the keyboard, filtered and sorted in the browser
+- **Export** — the selection or every model listed, as CSV (for spreadsheets) or JSON, with the
+  table's visible columns
 - **Editing** — model editor, mass editor (path patterns with a preview and buttons for their tokens, find & replace, tags added or cleared,
   trimming), lookup editors for tags, categories, collections, subcollections, scales, sculptors, releases and
   creators, with *Merge similar* to find and join near-duplicate names

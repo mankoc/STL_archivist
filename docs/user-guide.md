@@ -188,6 +188,10 @@ Drag the filter pane's right edge to resize it (a double-click resets it). The d
 ### Table and grid
 
 - Click a column header to sort (ascending, descending, off); drag a header's edge to resize.
+- **Export** (above the table, or *Export…* in the right-click menu) saves the selected models or
+  every model listed as CSV (opens in a spreadsheet) or JSON, with the visible columns and each
+  model's id. Values a spreadsheet would read as a formula (starting with `=`, `+`, `-`, `@`) get
+  a leading `'`.
 - The **Image** column (first, on by default; hide it in **Columns**) shows each model's first
   picture, larger while you point at it. A **⚠** before a title says the model has warnings;
   point at it to read them. When columns go past the right edge, a shadow there says so and
