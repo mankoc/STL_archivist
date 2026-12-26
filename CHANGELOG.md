@@ -12,6 +12,11 @@
   at the end of the pattern.
 - **Warning sizes:** on the Files tab, a warning raised by files (presupported stl, nested archives) says how large
   those files are together and what share of the archive that is, e.g. *12 files, 340.5 MB (48% of the archive)*.
+- **Live updates only from the server's own pages:** a WebSocket to `/api/events` or `/api/workers/connect` opened
+  from another site, or from another port of the same host, is refused (403): such a page can no longer follow job
+  events with your session or connect as a compute worker. Compute workers send their token in the `Authorization`
+  header only, never the session cookie. A reverse proxy must pass the original `Host` (or `X-Forwarded-Host`), as
+  the Caddy and nginx examples do.
 
 ## 2026.50.3 — 2026-12-13
 

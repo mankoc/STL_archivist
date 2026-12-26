@@ -2,7 +2,7 @@
 //! (`/api/events`, a WebSocket of [`ServerEvent`] JSON frames).
 
 use axum::Json;
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::ws::{Message, WebSocket};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::Response;
@@ -11,7 +11,7 @@ use tokio::sync::broadcast::error::RecvError;
 use utoipa::ToSchema;
 
 use crate::accounts::Role;
-use crate::auth::CurrentUser;
+use crate::auth::{CurrentUser, SameOriginUpgrade};
 use crate::jobs::{JobInfo, JobRequest, ServerEvent};
 use crate::{ApiError, AppState};
 
@@ -143,10 +143,12 @@ fn set_paused(lib: &AppState, me: &CurrentUser, id: u64, paused: bool) -> Result
 
 /// The event stream: [`ServerEvent`] JSON text frames (job progress and logs,
 /// library changes). Authenticates like any route (the session cookie works
-/// for browsers, which cannot set headers on a WebSocket).
+/// for browsers, which cannot set headers on a WebSocket); a handshake whose
+/// `Origin` is not this server's is refused.
 #[utoipa::path(get, path = "/api/events", tag = "jobs",
-    responses((status = 101, description = "WebSocket of ServerEvent frames", body = ServerEvent)))]
-pub async fn events(State(lib): State<AppState>, me: CurrentUser, ws: WebSocketUpgrade) -> Response {
+    responses((status = 101, description = "WebSocket of ServerEvent frames", body = ServerEvent),
+        (status = 403, description = "Opened from another origin", body = crate::error::ErrorBody)))]
+pub async fn events(State(lib): State<AppState>, me: CurrentUser, SameOriginUpgrade(ws): SameOriginUpgrade) -> Response {
     let rx = lib.jobs.events.subscribe();
     ws.on_upgrade(move |socket| stream(lib, me.token, socket, rx))
 }

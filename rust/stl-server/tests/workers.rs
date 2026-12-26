@@ -256,6 +256,43 @@ async fn a_refused_token_ends_the_worker() {
     }
 }
 
+/// A handshake from another origin (another port of the same host included) is refused
+/// on both sockets; the server's own pages and clients that send no `Origin` connect.
+/// The worker connection takes its token from `Authorization` only, never the cookie.
+#[tokio::test(flavor = "multi_thread")]
+async fn sockets_refuse_other_origins_and_workers_take_no_cookie() {
+    let lib = library_with(|_| {});
+    let ed = lib.user("ed", Role::Editor);
+    let base = serve(&lib).await;
+    let host = base.trim_start_matches("http://").to_string();
+    let open = |path: &str, origin: Option<&str>, cookie: bool| {
+        let mut req = format!("ws://{host}{path}").into_client_request().unwrap();
+        if let Some(o) = origin {
+            req.headers_mut().insert("origin", o.parse().unwrap());
+        }
+        let (name, value) = if cookie { ("cookie", format!("stl_session={ed}")) } else { ("authorization", format!("Bearer {ed}")) };
+        req.headers_mut().insert(name, value.parse().unwrap());
+        async move {
+            match tokio_tungstenite::connect_async(req).await {
+                Ok(_) => 101,
+                Err(tokio_tungstenite::tungstenite::Error::Http(r)) => r.status().as_u16(),
+                Err(e) => panic!("{e}"),
+            }
+        }
+    };
+    for path in ["/api/events", "/api/workers/connect"] {
+        assert_eq!(open(path, Some(base.as_str()), false).await, 101, "{path} from the server's own page");
+        assert_eq!(open(path, None, false).await, 101, "{path} without an Origin");
+        assert_eq!(open(path, Some("http://evil.example"), false).await, 403, "{path} from another site");
+        assert_eq!(open(path, Some("http://127.0.0.1:1"), false).await, 403, "{path} from another port");
+        assert_eq!(open(path, Some("null"), false).await, 403, "{path} from a sandboxed page");
+    }
+    assert_eq!(open("/api/events", Some(base.as_str()), true).await, 101, "browsers use the cookie");
+    assert_eq!(open("/api/events", Some("http://evil.example"), true).await, 403);
+    assert_eq!(open("/api/workers/connect", Some(base.as_str()), true).await, 401, "the cookie is no worker token");
+    assert_eq!(open("/api/workers/connect", None, true).await, 401);
+}
+
 async fn job_action(lib: &TestLib, token: &str, id: u64, action: &str) -> StatusCode {
     call(&lib.state, "POST", &format!("/api/jobs/{id}/{action}"), Some(token), None).await.status
 }

@@ -5,13 +5,12 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::extract::ws::WebSocketUpgrade;
 use axum::response::Response;
 use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::accounts::{self, Role};
-use crate::auth::{CurrentUser, WorkerUser};
+use crate::auth::{CurrentUser, SameOriginUpgrade, WorkerUser};
 use crate::workers::WorkersStatus;
 use crate::{ApiError, AppState};
 
@@ -71,10 +70,12 @@ pub async fn revoke(State(lib): State<AppState>, me: CurrentUser, Path(id): Path
 }
 
 /// A compute worker's connection (editors): a WebSocket of JSON frames, the
-/// worker's `hello` first (see `crate::workers::ToServer` / `ToWorker`).
+/// worker's `hello` first (see `crate::workers::ToServer` / `ToWorker`). The token
+/// comes only from `Authorization: Bearer`, never the cookie; a handshake whose
+/// `Origin` is not this server's is refused.
 #[utoipa::path(get, path = "/api/workers/connect", tag = "workers",
     responses((status = 101, description = "WebSocket of worker messages"), (status = 403, body = crate::error::ErrorBody)))]
-pub async fn connect(State(lib): State<AppState>, WorkerUser(me): WorkerUser, ws: WebSocketUpgrade) -> Result<Response, ApiError> {
+pub async fn connect(State(lib): State<AppState>, WorkerUser(me): WorkerUser, SameOriginUpgrade(ws): SameOriginUpgrade) -> Result<Response, ApiError> {
     me.require(Role::Editor)?;
     let lib = Arc::clone(&lib);
     Ok(ws.max_message_size(crate::workers::MAX_MESSAGE).on_upgrade(move |socket| crate::workers::serve(lib, me, socket)))

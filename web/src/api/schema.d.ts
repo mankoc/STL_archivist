@@ -320,7 +320,8 @@ export interface paths {
         /**
          * The event stream: [`ServerEvent`] JSON text frames (job progress and logs,
          *     library changes). Authenticates like any route (the session cookie works
-         *     for browsers, which cannot set headers on a WebSocket).
+         *     for browsers, which cannot set headers on a WebSocket); a handshake whose
+         *     `Origin` is not this server's is refused.
          */
         get: operations["get_events"];
         put?: never;
@@ -1619,7 +1620,9 @@ export interface paths {
         };
         /**
          * A compute worker's connection (editors): a WebSocket of JSON frames, the
-         *     worker's `hello` first (see `crate::workers::ToServer` / `ToWorker`).
+         *     worker's `hello` first (see `crate::workers::ToServer` / `ToWorker`). The token
+         *     comes only from `Authorization: Bearer`, never the cookie; a handshake whose
+         *     `Origin` is not this server's is refused.
          */
         get: operations["get_workers_connect"];
         put?: never;
@@ -4224,6 +4227,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServerEvent"];
+                };
+            };
+            /** @description Opened from another origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
