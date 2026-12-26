@@ -455,6 +455,11 @@ and prompts travel to the worker, and vectors and replies come back. A worker's 
 is used only when it is the same model as the library's (the downloaded encoder, or the
 server's own file, by SHA-256): vectors of another model would not match.
 
+The worker does not trust what a server sends it: it decodes each image itself (with the same
+decoders and limits as crawls) and gives its model only its own JPEG of it, at most 2048 pixels a
+side, leaving out anything that is not an image it can decode; and it answers with at most 1024
+tokens. Its model server, llama.cpp, never decodes an image as a server sent it.
+
 With a worker connected, the server always uses it. Without one, it depends on `compute`:
 
 - `local` (default): the server's own ONNX Runtime and `llama-server`, when it has them.

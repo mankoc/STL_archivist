@@ -85,6 +85,11 @@
   its catalog gives their sizes before anything is read; one over a limit is not imported (the crawl log says why)
   and its archives are crawled as usual. Other members of a sidecar are no longer read. As a backstop, one read of
   archive members takes at most 2 GB in all; members past that are left out, like members that cannot be read.
+- **Compute workers re-encode what they are sent:** a worker decodes each image a server sends for the AI tagger
+  with the Rust decoders (and their limits) and gives its model only its own JPEG of it (at most 2048 pixels a
+  side), leaving out anything that does not decode, so no image from a server reaches llama.cpp's own decoders
+  on the worker's computer; replies are capped at 1024 tokens. CLIP decodes large images shrunk (at most 1792
+  pixels a side, a JPEG by its DCT scaling) instead of at full size; their embeddings may differ very slightly.
 
 ## 2026.50.3 — 2026-12-13
 
