@@ -20,10 +20,6 @@ pub struct Options {
     pub low_compression: Option<f64>,
 }
 
-/// The printable suffixes the rescan stores in the STL file list (the
-/// desktop's `_stl_exts`, narrower than the crawler's).
-const RESCAN_STL_EXTS: [&str; 5] = [".stl", ".obj", ".lys", ".chitubox", ".ags"];
-
 /// Rescan values for the archive at `path`, whose record has `old_size`,
 /// `old_mtime` and `old_hash`. The hash is recomputed only when the size or
 /// modification time changed; the file list (`files`) is always read again.
@@ -68,7 +64,7 @@ pub fn rescan(path: &str, old_size: Option<i64>, old_mtime: Option<i64>, old_has
     }
     let stl_files = names
         .iter()
-        .filter(|n| RESCAN_STL_EXTS.contains(&MemberPath::new(n).suffix().to_lowercase().as_str()))
+        .filter(|n| rules::is_printable(n))
         .cloned()
         .collect();
     Ok(Rescan {

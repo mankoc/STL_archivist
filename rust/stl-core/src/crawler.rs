@@ -286,8 +286,6 @@ fn size_limit(name: &str) -> u64 {
     if is_image_or_pdf(name) { SIZE_LIMIT_IMAGE } else { SIZE_LIMIT_META }
 }
 
-const STL_EXTS: [&str; 7] = [".stl", ".obj", ".lys", ".lyt", ".chitubox", ".ctp", ".ags"];
-
 /// The archive's catalog and its `.url` and `info.json` members, with its first
 /// `max_images` images and PDFs (PDFs only with `pdfs`; `None`: every one; in a solid
 /// archive, reading stops after the last member wanted). `None` where the catalog cannot be read.
@@ -383,7 +381,7 @@ fn stl_dict(members: impl Iterator<Item = (String, Option<i64>)>) -> Vec<(String
     let mut out: Vec<(String, Option<i64>)> = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
     for (name, size) in members {
-        if !STL_EXTS.contains(&MemberPath::new(&name).suffix().to_lowercase().as_str()) {
+        if !rules::is_printable(&name) {
             continue;
         }
         match index.get(&name) {
@@ -1659,11 +1657,11 @@ endsolid
             assert_eq!(stat, db::stat(&p), "{p}");
         }
         let stl = stl_dict(
-            [("a.stl", Some(1)), ("x.png", Some(2)), ("a.stl", Some(3)), ("b.OBJ", None)]
+            [("a.stl", Some(1)), ("x.png", Some(2)), ("a.stl", Some(3)), ("b.OBJ", None), ("plate.3MF", Some(4)), ("plate.gcode", Some(5))]
                 .into_iter()
                 .map(|(n, s)| (n.to_string(), s)),
         );
-        assert_eq!(stl, [("a.stl".to_string(), Some(3)), ("b.OBJ".to_string(), None)]);
+        assert_eq!(stl, [("a.stl".to_string(), Some(3)), ("b.OBJ".to_string(), None), ("plate.3MF".to_string(), Some(4))]);
         assert_eq!(rel_path(r"F:\STL\a\b.zip", r"f:\stl"), "/a/b.zip");
         assert_eq!(rel_path(r"G:\x.zip", r"f:\stl"), r"G:\x.zip");
     }

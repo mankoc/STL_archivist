@@ -45,6 +45,11 @@
   every other warning still count, and the crawl or job log says which pattern gave up and on how many names. *Rescan*
   and *Generate thumbnails* also stop at once on a custom pattern that is not a valid regular expression, instead of
   failing every archive with it.
+- **3MF counts as a printable file:** an archive whose models are `.3mf` files no longer gets *Archive without printable
+  files*, and its 3MF files are in the model's STL file list (content duplicates, the file counts). Sliced files
+  (G-code, resin layer files such as `.ctb`) still do not count. *Rescan* now keeps the same files in that list as a
+  crawl (it left out `.lyt` and `.ctp`). Models already in the library change when they are crawled again after their
+  archive changed, or rescanned.
 
 ## 2026.50.3 — 2026-12-13
 

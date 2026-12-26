@@ -45,7 +45,8 @@ Version: 2026.51.2
   made removed with *Maintenance → Remove PDF images*)
 - **Scale, presupport and warning detection** — scales such as `28mm`, `32mm`, `1/35` (a model
   can have several); Lychee / Chitubox / presupported STL detection; warnings for archives
-  with presupported STLs, no images, no printable files, nested archives or (optionally) low compression or a file name that does not
+  with presupported STLs, no images, no printable files (STL, OBJ, 3MF, Lychee, CHITUBOX; sliced
+  files do not count), nested archives or (optionally) low compression or a file name that does not
   match its folder's path pattern, with *Warning
   details* showing which files trigger each and *Files* highlighting them; *Clear warnings* (right-click a row) dismisses
   false positives until the archive is rescanned
