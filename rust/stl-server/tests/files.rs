@@ -149,6 +149,22 @@ async fn archives_download_and_client_paths() {
     let page = send_from(&state, LOCAL, request("GET", &format!("/api/models/{outside}"), Some(&token), None)).await;
     assert_eq!(page.status, StatusCode::OK, "the record itself still shows");
     assert!(page.json()["archive_path"].is_null(), "{:?}", page.json());
+    // Nor does one that names anything but an archive, even in a folder whose root
+    // is the data directory.
+    let not_archive = state
+        .db
+        .with_tx(|c| {
+            use stl_core::storage::libraries::{Target, create};
+            let data = create(c, &dir.path().to_string_lossy(), Target::New("Data"), None, None)?;
+            c.execute(
+                "INSERT INTO models (title, library_id, rel_path, rel_folder, archive_hash, is_missing, to_print) VALUES ('y', ?1, 'server.db', '', 'h3', 0, 0)",
+                [data],
+            )?;
+            Ok::<_, rusqlite::Error>(c.last_insert_rowid())
+        })
+        .unwrap();
+    let r = send_from(&state, LOCAL, request("GET", &format!("/api/models/{not_archive}/archive"), Some(&token), None)).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
 
     std::fs::remove_file(&archive).unwrap();
     let r = send_from(&state, LOCAL, request("GET", &format!("/api/models/{id}/archive"), Some(&token), None)).await;

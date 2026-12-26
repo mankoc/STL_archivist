@@ -503,9 +503,9 @@ transfer*.
 - Typing `REPLACE` then replaces the new server's library while it runs. That library is
   backed up first (`…_pre_import.7z`), and user accounts (`server.db`) and its trash
   folder setting stay.
-- A package whose records point outside their library folders (a damaged or crafted one,
-  or a sync from a server that is not what it should be) is refused before anything
-  changes. A record like that already in a library names no file: downloads, the viewer
+- A package whose records point outside their library folders, or at anything but an
+  archive (a damaged or crafted one, or a sync from a server that is not what it should
+  be), is refused before anything changes. A record like that already in a library names no file: downloads, the viewer
   and file operations skip it.
 - The import needs free space for the unpacked package beside the data directory
   (`import/`, removed afterwards). The steps below do the same by hand.

@@ -298,8 +298,9 @@ async fn export_and_import_with_new_roots() {
     b.state.importing.store(false, std::sync::atomic::Ordering::SeqCst);
 }
 
-/// A package whose records climb out of their library folder (a crafted one, or
-/// a compromised remote's) is refused before anything is replaced.
+/// A package whose records climb out of their library folder, or name anything
+/// but an archive (a crafted one, or a compromised remote's), is refused before
+/// anything is replaced.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_package_pointing_outside_its_folders_is_refused() {
     let b = empty_library();
@@ -309,34 +310,37 @@ async fn a_package_pointing_outside_its_folders_is_refused() {
     write_zip(&mine.join("Orc.zip"), &[("orc.stl", b"solid o\nendsolid\n")]);
     run(&b, &ed, json!({"kind": "crawl", "folder": mine.to_string_lossy(), "pattern": "{title}"})).await;
 
-    let work = tempfile::tempdir().unwrap();
-    let db = work.path().join("models.db");
-    stl_core::storage::migrate(&db, &stl_core::storage::Vectors::default()).unwrap();
-    let mut c = stl_core::storage::open(&db).unwrap();
-    {
-        // A folder at a root that exists here, and a record naming this server's accounts.
-        use stl_core::storage::libraries::{Target, create};
-        let tx = c.transaction().unwrap();
-        let id = create(&tx, &mine.to_string_lossy(), Target::New("Mine"), None, None).unwrap();
-        tx.execute(
-            "INSERT INTO models (title, library_id, rel_path, rel_folder, archive_hash, is_missing, to_print) VALUES ('x', ?1, '../server.db', '', 'h', 0, 0)",
-            [id],
-        )
-        .unwrap();
-        tx.commit().unwrap();
-    }
-    let store = stl_core::thumbstore::ThumbStore::open(&work.path().join("thumbs")).unwrap();
-    let package = work.path().join("crafted.7z");
-    stl_core::backup::write(&c, &store, None, &package, &stl_core::control::Control::new()).unwrap();
-    store.close();
-    let r = upload(&b, &admin, std::fs::read(&package).unwrap()).await;
-    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.json());
-    let pkg = r.json()["name"].as_str().unwrap().to_string();
+    // A folder at a root that exists here, and a record naming this server's
+    // accounts: from a library folder, or from the data directory as the root.
+    for (root, rel) in [(mine.clone(), "../server.db"), (b.dir.path().to_path_buf(), "server.db")] {
+        let work = tempfile::tempdir().unwrap();
+        let db = work.path().join("models.db");
+        stl_core::storage::migrate(&db, &stl_core::storage::Vectors::default()).unwrap();
+        let mut c = stl_core::storage::open(&db).unwrap();
+        {
+            use stl_core::storage::libraries::{Target, create};
+            let tx = c.transaction().unwrap();
+            let id = create(&tx, &root.to_string_lossy(), Target::New("Mine"), None, None).unwrap();
+            tx.execute(
+                "INSERT INTO models (title, library_id, rel_path, rel_folder, archive_hash, is_missing, to_print) VALUES ('x', ?1, ?2, '', 'h', 0, 0)",
+                rusqlite::params![id, rel],
+            )
+            .unwrap();
+            tx.commit().unwrap();
+        }
+        let store = stl_core::thumbstore::ThumbStore::open(&work.path().join("thumbs")).unwrap();
+        let package = work.path().join("crafted.7z");
+        stl_core::backup::write(&c, &store, None, &package, &stl_core::control::Control::new()).unwrap();
+        store.close();
+        let r = upload(&b, &admin, std::fs::read(&package).unwrap()).await;
+        assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.json());
+        let pkg = r.json()["name"].as_str().unwrap().to_string();
 
-    for body in [json!({"kind": "import_library", "name": pkg}), json!({"kind": "import_library", "name": pkg, "apply": true, "confirm": "REPLACE"})] {
-        let v = finish(&b, &admin, body).await;
-        assert_eq!(v["job"]["state"], "failed", "{v}");
-        assert!(v["job"]["message"].as_str().unwrap().contains(r#"models.rel_path "../server.db""#), "{v}");
+        for body in [json!({"kind": "import_library", "name": pkg}), json!({"kind": "import_library", "name": pkg, "apply": true, "confirm": "REPLACE"})] {
+            let v = finish(&b, &admin, body).await;
+            assert_eq!(v["job"]["state"], "failed", "{v}");
+            assert!(v["job"]["message"].as_str().unwrap().contains(&format!("models.rel_path {rel:?}")), "{v}");
+        }
     }
     assert_eq!(count(&b, "SELECT count(*) FROM models").await, 1, "nothing was replaced");
     assert_eq!(count(&b, "SELECT count(*) FROM models WHERE title = 'Orc'").await, 1);

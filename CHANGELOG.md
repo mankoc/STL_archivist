@@ -34,6 +34,10 @@
   make *Download* (open to viewers) serve any file the server can read, its own `server.db` included; delete, sort and
   rename would act on such a path as well. Such a package is now refused before anything changes, and a record like
   that already in a library names no file: downloads, the viewer and file operations skip it.
+- **Records name only archives:** a model's path now names a file only when it ends in `.7z`, `.zip` or `.rar`, the
+  only files the catalog records, and an import or a sync refuses a package with any other. Before, a crafted package
+  could give one of its folders an existing folder of the server as its root (the data directory, say) and name a file
+  there, such as `server.db`, for *Download* to serve.
 
 ## 2026.50.3 — 2026-12-13
 

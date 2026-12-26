@@ -131,11 +131,6 @@ impl PlanRow {
     }
 }
 
-fn is_archive(name: &str) -> bool {
-    let n = name.to_lowercase();
-    crate::rules::ARCHIVE_SUFFIXES.iter().any(|e| n.ends_with(e))
-}
-
 /// `FILE` rows: for each source folder whose archives (on disk, directly in it)
 /// all move, and all to one other folder, its other files go there too.
 /// Subfolders and the sidecar stay (the sidecar is rewritten where the archives go).
@@ -169,7 +164,7 @@ fn companions(rows: &[PlanRow]) -> Vec<PlanRow> {
             if name.eq_ignore_ascii_case(METADATA_FILENAME) {
                 continue;
             }
-            if is_archive(&name) {
+            if crate::rules::is_archive_name(&name) {
                 all_moving &= moving.contains(&name.to_lowercase());
             } else {
                 files.push(name);
