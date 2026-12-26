@@ -39,6 +39,7 @@ pub mod vectors;
 pub mod model_views;
 pub mod names;
 pub mod printing;
+pub mod untrusted;
 
 use std::collections::HashSet;
 use std::path::Path;

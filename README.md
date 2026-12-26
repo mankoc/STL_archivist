@@ -391,7 +391,10 @@ To copy a library to another server (from the desktop app to a Docker server, sa
 transfer*). The import shows the package's folders and checks each at the root you give it
 on that server. It then replaces that server's library while it runs, after backing it up;
 user accounts stay. A package whose records point outside their library folders, or at anything
-but an archive, is refused.
+but an archive, is refused, and so is one whose database is damaged or carries what this
+version does not make and that would act on later writes (triggers, views, changed tables), or
+whose settings the settings page would refuse. Extra tables and indexes are left out, and only
+the settings this server knows are taken. Syncs are checked the same way.
 
 To keep two servers alike, use *Sync with other servers* on the same tab instead.
 

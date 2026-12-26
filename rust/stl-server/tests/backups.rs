@@ -346,6 +346,74 @@ async fn a_package_pointing_outside_its_folders_is_refused() {
     assert_eq!(count(&b, "SELECT count(*) FROM models WHERE title = 'Orc'").await, 1);
 }
 
+/// A package whose database carries a trigger, or whose settings the settings route would
+/// refuse, is refused before anything changes; a table this version does not make is left
+/// out of the import.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_untrusted_package_is_checked_before_it_replaces_the_library() {
+    let b = empty_library();
+    let admin = b.user("boss", Role::Admin);
+    let ed = b.user("ed", Role::Editor);
+    let mine = b.dir.path().join("mine");
+    write_zip(&mine.join("Orc.zip"), &[("orc.stl", b"solid o\nendsolid\n")]);
+    run(&b, &ed, json!({"kind": "crawl", "folder": mine.to_string_lossy(), "pattern": "{title}"})).await;
+    let settings_before = std::fs::read(b.dir.path().join("settings.json")).ok();
+
+    // A package of one model in `mine`, with `sql` run on its database and `settings`.
+    let package = |sql: &str, settings: &str| {
+        let work = tempfile::tempdir().unwrap();
+        let db = work.path().join("models.db");
+        stl_core::storage::migrate(&db, &stl_core::storage::Vectors::default()).unwrap();
+        let mut c = stl_core::storage::open(&db).unwrap();
+        {
+            use stl_core::storage::libraries::{Target, create};
+            let tx = c.transaction().unwrap();
+            let id = create(&tx, &mine.to_string_lossy(), Target::New("Mine"), None, None).unwrap();
+            tx.execute(
+                "INSERT INTO models (title, library_id, rel_path, rel_folder, archive_hash, is_missing, to_print) VALUES ('Imported', ?1, 'Orc.zip', '', 'h', 0, 0)",
+                [id],
+            )
+            .unwrap();
+            tx.commit().unwrap();
+        }
+        c.execute_batch(sql).unwrap();
+        let settings_file = work.path().join("settings.json");
+        std::fs::write(&settings_file, settings).unwrap();
+        let store = stl_core::thumbstore::ThumbStore::open(&work.path().join("thumbs")).unwrap();
+        let package = work.path().join("crafted.7z");
+        stl_core::backup::write(&c, &store, Some(&settings_file), &package, &stl_core::control::Control::new()).unwrap();
+        store.close();
+        std::fs::read(&package).unwrap()
+    };
+    let apply = |pkg: &str| json!({"kind": "import_library", "name": pkg, "apply": true, "confirm": "REPLACE", "backup_first": false});
+
+    for (sql, settings, why) in [
+        ("CREATE TRIGGER t AFTER UPDATE ON models BEGIN UPDATE models SET title = 'x'; END;", "{}", "a trigger"),
+        ("", r#"{"max_workers": 999}"#, "max_workers is 1 to 64"),
+        ("", r#"{"presupport_patterns": ["(unclosed"]}"#, "pattern"),
+    ] {
+        let r = upload(&b, &admin, package(sql, settings)).await;
+        assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.json());
+        let pkg = r.json()["name"].as_str().unwrap().to_string();
+        let v = finish(&b, &admin, apply(&pkg)).await;
+        assert_eq!(v["job"]["state"], "failed", "{why}: {v}");
+        assert!(v["job"]["message"].as_str().unwrap().contains(why), "{why}: {v}");
+        assert_eq!(count(&b, "SELECT count(*) FROM models WHERE title = 'Orc'").await, 1, "{why}: nothing was replaced");
+        assert_eq!(std::fs::read(b.dir.path().join("settings.json")).ok(), settings_before, "{why}: the settings stay");
+    }
+
+    // Inert extras: left out, and the rest imported.
+    let r = upload(&b, &admin, package("CREATE TABLE notes (a TEXT); INSERT INTO notes VALUES ('x');", r#"{"max_workers": 3, "unknown": 1}"#)).await;
+    let pkg = r.json()["name"].as_str().unwrap().to_string();
+    let v = finish(&b, &admin, apply(&pkg)).await;
+    assert_eq!(v["job"]["state"], "done", "{v}");
+    assert_eq!(count(&b, "SELECT count(*) FROM models WHERE title = 'Imported'").await, 1);
+    assert_eq!(count(&b, "SELECT count(*) FROM sqlite_schema WHERE name = 'notes'").await, 0, "the extra table stays out");
+    let settings: Value = serde_json::from_slice(&std::fs::read(b.dir.path().join("settings.json")).unwrap()).unwrap();
+    assert_eq!(settings["max_workers"], 3);
+    assert!(settings.get("unknown").is_none(), "only settings this server knows: {settings}");
+}
+
 /// A package from before libraries is brought up to date when imported: the
 /// thumbnails of the duplicate records it merges away do not come along.
 #[tokio::test(flavor = "multi_thread")]
