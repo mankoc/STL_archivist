@@ -182,6 +182,10 @@
 - **Fuzzing:** every `cargo test` now runs seeded random mutations of real inputs through the readers of outside
   files (ZIP, 7z, RAR catalogs and members, JPEG/PNG/GIF/AVIF thumbnails, sidecars, web pages, path patterns);
   `rust/fuzz/` holds cargo-fuzz targets for deeper runs (nightly, by hand).
+- **Tests:** the core now tests the crawl's rules on its own — missing records judged only where the listing
+  could see (never below an unreadable folder), moves matched by hash then by unique name and size with their
+  edits kept, deletion in scope and flagging elsewhere, an empty listing flagging instead of deleting, flagged
+  records unflagged when found again.
 
 ## 2026.50.3 — 2026-12-13
 
