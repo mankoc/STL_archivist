@@ -1650,7 +1650,7 @@ A model file inside an archive that the viewer can show.
 
 | Field | Type | Description |
 |---|---|---|
-| `error` (optional) | string \| null | Why the archive's files could not be listed. |
+| `error` (optional) | string \| null | Why the archive's files could not be listed, or which presupport pattern gave up on some of them (they were checked without it). |
 | `sections` | [WarningSection](#warningsection)[] |  |
 
 ### WarningMember

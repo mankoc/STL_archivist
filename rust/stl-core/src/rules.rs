@@ -7,11 +7,13 @@
 //! a name of dots only has no suffix).
 //!
 //! Presupport filename patterns are regular expressions, case-insensitive,
-//! compiled with `fancy-regex` (the defaults use a lookbehind).
+//! compiled with `fancy-regex` (the defaults use a lookbehind). A pattern can
+//! give up on a name (its backtracking limit): that name is checked without it.
 
 use std::collections::HashSet;
 use std::fmt;
 use std::sync::LazyLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use fancy_regex::{Regex, RegexBuilder};
 
@@ -41,7 +43,7 @@ pub const WARNING_NO_PRINTABLE: &str = "Archive without printable files";
 
 #[derive(Debug)]
 pub enum RulesError {
-    /// A presupport pattern that does not compile (or run).
+    /// A presupport pattern that does not compile.
     Pattern(String),
 }
 
@@ -183,43 +185,81 @@ pub fn compile_pattern(p: &str) -> Result<Regex, String> {
     RegexBuilder::new(&p.replace(r"\Z", r"\z")).case_insensitive(true).build().map_err(|e| format!("not a valid regular expression ({e})"))
 }
 
-/// Compiled presupport filename patterns.
-pub struct PresupportPatterns(Vec<Regex>);
+/// Compiled presupport filename patterns, with how often each gave up on a
+/// name ([`PresupportPatterns::gave_up`]): share one set across a whole crawl
+/// or job, and report afterwards.
+#[derive(Debug)]
+pub struct PresupportPatterns(Vec<Pattern>);
+
+#[derive(Debug)]
+struct Pattern {
+    /// As the settings have it (`None`: the built-in defaults).
+    source: Option<String>,
+    rx: Regex,
+    gave_up: AtomicUsize,
+}
+
+impl Pattern {
+    fn new(source: Option<&str>, rx: Regex) -> Pattern {
+        Pattern { source: source.map(str::to_string), rx, gave_up: AtomicUsize::new(0) }
+    }
+}
 
 impl PresupportPatterns {
     /// `None`: the built-in defaults.
     pub fn new<S: AsRef<str>>(patterns: Option<&[S]>) -> Result<Self, RulesError> {
         match patterns {
-            None => Ok(PresupportPatterns(vec![DEFAULT_PRESUPPORT.clone()])),
+            None => Ok(PresupportPatterns(vec![Pattern::new(None, DEFAULT_PRESUPPORT.clone())])),
             Some(ps) => ps
                 .iter()
-                .map(|p| compile_pattern(p.as_ref()).map_err(|e| RulesError::Pattern(format!("{}: {e}", p.as_ref()))))
+                .map(|p| {
+                    let p = p.as_ref();
+                    compile_pattern(p).map(|rx| Pattern::new(Some(p), rx)).map_err(|e| RulesError::Pattern(format!("{p}: {e}")))
+                })
                 .collect::<Result<Vec<_>, _>>()
                 .map(PresupportPatterns),
         }
     }
 
-    fn any_match(&self, name: &str) -> Result<bool, RulesError> {
-        for rx in &self.0 {
-            if rx.is_match(name).map_err(|e| RulesError::Pattern(e.to_string()))? {
-                return Ok(true);
-            }
-        }
-        Ok(false)
+    /// Whether a pattern matches `name`. One that gives up on it (fancy-regex's
+    /// backtracking limit) is counted and skipped; the others still decide.
+    fn any_match(&self, name: &str) -> bool {
+        self.0.iter().any(|p| {
+            p.rx.is_match(name).unwrap_or_else(|_| {
+                p.gave_up.fetch_add(1, Ordering::Relaxed);
+                false
+            })
+        })
+    }
+
+    /// One line per pattern that gave up on names since these were compiled,
+    /// for the log: the warnings of those names were found without it.
+    pub fn gave_up(&self) -> Vec<String> {
+        self.0
+            .iter()
+            .filter_map(|p| {
+                let n = p.gave_up.load(Ordering::Relaxed);
+                let which = match &p.source {
+                    Some(s) => format!("the presupport pattern \"{s}\""),
+                    None => "the built-in presupport patterns".to_string(),
+                };
+                (n > 0).then(|| format!("{which} gave up on {n} file name(s), too complex to check; they were checked without it"))
+            })
+            .collect()
     }
 }
 
 /// `_is_presupported_member`.
-fn is_presupported_member(p: &MemberPath, patterns: &PresupportPatterns) -> Result<bool, RulesError> {
+fn is_presupported_member(p: &MemberPath, patterns: &PresupportPatterns) -> bool {
     if p.suffix_lower() != ".stl" {
-        return Ok(false);
+        return false;
     }
     let states: Vec<Option<SupportState>> = p.parents.iter().map(|s| segment_support_state(s)).collect();
     if states.contains(&Some(SupportState::Negated)) || segment_support_state(p.stem()) == Some(SupportState::Negated) {
-        return Ok(false);
+        return false;
     }
     if states.contains(&Some(SupportState::Marked)) {
-        return Ok(true);
+        return true;
     }
     patterns.any_match(&p.name)
 }
@@ -241,11 +281,7 @@ impl Default for Checks {
 
 /// `explain_warnings`: `(warning, members that triggered it)` in canonical order.
 /// Warnings raised by an absence carry no members.
-pub fn explain_warnings<S: AsRef<str>>(
-    names: &[S],
-    checks: Checks,
-    patterns: &PresupportPatterns,
-) -> Result<Vec<(&'static str, Vec<String>)>, RulesError> {
+pub fn explain_warnings<S: AsRef<str>>(names: &[S], checks: Checks, patterns: &PresupportPatterns) -> Vec<(&'static str, Vec<String>)> {
     let (mut presupported, mut nested) = (Vec::new(), Vec::new());
     let (mut has_image, mut has_printable) = (false, false);
     for name in names {
@@ -258,7 +294,7 @@ pub fn explain_warnings<S: AsRef<str>>(
         if checks.no_printable && PRINTABLE_SUFFIXES.contains(&suffix.as_str()) {
             has_printable = true;
         }
-        if checks.presupported && is_presupported_member(&p, patterns)? {
+        if checks.presupported && is_presupported_member(&p, patterns) {
             presupported.push(name.to_string());
         }
         if checks.nested_archive && ARCHIVE_SUFFIXES.contains(&suffix.as_str()) {
@@ -278,17 +314,13 @@ pub fn explain_warnings<S: AsRef<str>>(
     if checks.no_printable && !has_printable {
         out.push((WARNING_NO_PRINTABLE, Vec::new()));
     }
-    Ok(out)
+    out
 }
 
 /// `detect_warnings`: the warning lines joined with `\n` (`""` when none apply).
-pub fn detect_warnings<S: AsRef<str>>(
-    names: &[S],
-    checks: Checks,
-    patterns: &PresupportPatterns,
-) -> Result<String, RulesError> {
-    let lines: Vec<&str> = explain_warnings(names, checks, patterns)?.into_iter().map(|(w, _)| w).collect();
-    Ok(lines.join("\n"))
+pub fn detect_warnings<S: AsRef<str>>(names: &[S], checks: Checks, patterns: &PresupportPatterns) -> String {
+    let lines: Vec<&str> = explain_warnings(names, checks, patterns).into_iter().map(|(w, _)| w).collect();
+    lines.join("\n")
 }
 
 /// `detect_scale`: `"<n> mm"` and `"1/<n>"` found in each name's stem, first
@@ -363,7 +395,7 @@ mod tests {
     #[test]
     fn warnings_follow_the_python_rules() {
         let pats = PresupportPatterns::new::<&str>(None).unwrap();
-        let w = |names: &[&str]| detect_warnings(names, Checks::default(), &pats).unwrap();
+        let w = |names: &[&str]| detect_warnings(names, Checks::default(), &pats);
         assert_eq!(w(&["Presupported/body.stl", "a.jpg"]), WARNING_PRESUPPORTED);
         assert_eq!(w(&["supports/Unsupported/120MM_Unsup.stl", "a.jpg"]), "");
         assert_eq!(w(&["No_Supported/x.stl", "a.png"]), "");
@@ -385,8 +417,26 @@ mod tests {
         }
         assert!(compile_pattern(r"\w+_sup\.stl$").is_ok());
         let pats = PresupportPatterns::new(Some(&[r"_sup\.stl\Z"])).unwrap();
-        assert!(pats.any_match("a_SUP.stl").unwrap(), "case-insensitive, and \\Z as saved by older versions");
-        assert!(!pats.any_match("a_sup.stl.bak").unwrap());
+        assert!(pats.any_match("a_SUP.stl"), "case-insensitive, and \\Z as saved by older versions");
+        assert!(!pats.any_match("a_sup.stl.bak"));
+        assert!(pats.gave_up().is_empty());
+    }
+
+    /// A pattern that gives up on a name (here at a tiny backtracking limit) is
+    /// skipped for it: the other patterns and every other warning still count.
+    #[test]
+    fn a_pattern_that_gives_up_is_skipped_and_reported() {
+        let build = |p: &str, limit: usize| RegexBuilder::new(p).case_insensitive(true).backtrack_limit(limit).build().unwrap();
+        let hard = r"^(a+)+\1b";
+        let pats = PresupportPatterns(vec![Pattern::new(Some(hard), build(hard, 10)), Pattern::new(Some(r"_sup\.stl$"), build(r"_sup\.stl$", 10))]);
+        let names = ["aaaaaaaaaaaaaaaaaaaaaaaa.stl", "x_sup.stl", "parts.zip"];
+        assert_eq!(detect_warnings(&names, Checks::default(), &pats), "Models with presupported stl\nArchive without images\nNested archives");
+        let found = explain_warnings(&names, Checks::default(), &pats);
+        assert_eq!(found[0], (WARNING_PRESUPPORTED, vec!["x_sup.stl".to_string()]));
+        assert_eq!(
+            pats.gave_up(),
+            [r#"the presupport pattern "^(a+)+\1b" gave up on 2 file name(s), too complex to check; they were checked without it"#]
+        );
     }
 
     #[test]

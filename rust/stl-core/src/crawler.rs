@@ -511,7 +511,7 @@ pub fn pattern_samples(conn: &rusqlite::Connection, folder: &str, pattern: &str,
 
 /// Presupports, warnings and scales from an archive's member names.
 fn rules_for(patterns: &PresupportPatterns, checks: Checks, archive_name: &str, names: &[String]) -> (String, Option<String>, Vec<String>) {
-    let warnings = rules::detect_warnings(names, checks, patterns).unwrap_or_default();
+    let warnings = rules::detect_warnings(names, checks, patterns);
     let mut all = vec![archive_name.to_string()];
     all.extend(names.iter().cloned());
     (rules::detect_presupport(names).to_string(), Some(warnings).filter(|w| !w.is_empty()), rules::detect_scale(&all))
@@ -1219,6 +1219,9 @@ impl Run<'_> {
 
     /// The last log line, and what the crawl did.
     fn finish(mut self) -> Summary {
+        for line in self.patterns.gave_up() {
+            self.host.emit(Event::Warning(line));
+        }
         self.summary.moved += self.early_moved.len();
         let s = &self.summary;
         let mut done = format!("Crawl complete: {} new, {} updated, {} unchanged", s.new, s.updated, s.unchanged);
@@ -1396,10 +1399,11 @@ mod tests {
         assert_eq!(read(Some(4)), ["1.jpg", "2.png", "info.json", "3.jpg", "link.url", "4.pdf"]);
     }
 
-    /// A host that records the embedding requests it gets.
+    /// A host that records the embedding requests and the warnings it gets.
     #[derive(Default)]
     struct Recorder {
         embeds: std::sync::Mutex<Vec<usize>>,
+        warnings: std::sync::Mutex<Vec<String>>,
         /// What a PDF's first page gives (`None`: no PDF library).
         pdf: Option<Vec<u8>>,
         /// Stop requested from the start.
@@ -1415,10 +1419,46 @@ mod tests {
             let unit: Vec<u8> = (0..512).flat_map(|i| if i == 0 { 1f32 } else { 0f32 }.to_le_bytes()).collect();
             Some(vec![Some(unit); jpegs.len()])
         }
-        fn emit(&self, _: Event) {}
+        fn emit(&self, e: Event) {
+            if let Event::Warning(w) = e {
+                self.warnings.lock().unwrap().push(w);
+            }
+        }
         fn should_stop(&self) -> bool {
             self.stop
         }
+    }
+
+    /// A presupport pattern that gives up on a name costs only that check: the
+    /// archive keeps its other warnings, and the crawl says which pattern gave up.
+    #[test]
+    fn a_pattern_that_gives_up_keeps_the_other_warnings() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("archives");
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut z = zip::ZipWriter::new(std::fs::File::create(folder.join("m.zip")).unwrap());
+        for name in [format!("{}.stl", "a".repeat(40)), "parts.zip".to_string()] {
+            z.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(b"solid\nendsolid\n").unwrap();
+        }
+        z.finish().unwrap();
+        let db = dir.path().join("lib.db");
+        storage::migrate(&db, &storage::Vectors::default()).unwrap();
+        let cfg = CrawlConfig {
+            source_dir: crate::winpath::native(&folder.to_string_lossy()),
+            recurse: true,
+            max_workers: 1,
+            // Too much backtracking for fancy-regex's limit on a long name.
+            presupport_patterns: vec![r"^(\w+\s?)+$\1".into()],
+            ..Default::default()
+        };
+        let host = Recorder::default();
+        assert_eq!(crawl(&db, None, &cfg, &host).unwrap().new, 1);
+        let warning: String = storage::open(&db).unwrap().query_row("SELECT warning FROM models", [], |r| r.get(0)).unwrap();
+        assert_eq!(warning, "Archive without images\nNested archives");
+        let logged = host.warnings.lock().unwrap();
+        assert!(logged.iter().any(|w| w.starts_with(r#"the presupport pattern "^(\w+\s?)+$\1" gave up on 1 file name(s)"#)), "{logged:?}");
     }
 
     /// A stopped crawl did not see every archive, so it judges no record gone: a
