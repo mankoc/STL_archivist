@@ -12,6 +12,37 @@ const CLIENT_HEADERS = { "X-Requested-With": "stl-web" };
 
 export const api = createClient<paths>({ baseUrl: "", credentials: "same-origin", headers: CLIENT_HEADERS });
 
+/**
+ * Whether a response says the session has ended (30 days idle, the user disabled
+ * or signed out by an administrator): a 401 from any route but the sign-in ones
+ * under `/api/auth/`, where a 401 is a wrong password.
+ */
+export function sessionEnded(url: string, status: number): boolean {
+  if (status !== 401) return false;
+  try {
+    return !new URL(url, "http://localhost").pathname.startsWith("/api/auth/");
+  } catch {
+    return false;
+  }
+}
+
+let onSessionEnd = () => {};
+
+/** What to do when a response says the session has ended (main.tsx: show the sign-in screen), for reads and writes alike. */
+export function whenSessionEnds(f: () => void) {
+  onSessionEnd = f;
+}
+
+function checkSession(url: string, status: number) {
+  if (sessionEnded(url, status)) onSessionEnd();
+}
+
+api.use({
+  onResponse({ request, response }) {
+    checkSession(request.url, response.status);
+  },
+});
+
 /** An API error: the HTTP status and the server's message. */
 export class ApiError extends Error {
   constructor(
@@ -29,6 +60,7 @@ export class ApiError extends Error {
  */
 export async function postForm<T>(url: string, form: FormData): Promise<T> {
   const resp = await fetch(url, { method: "POST", body: form, credentials: "same-origin", headers: CLIENT_HEADERS });
+  checkSession(url, resp.status);
   let body: unknown = null;
   try {
     body = await resp.json();
@@ -53,6 +85,7 @@ export function uploadPackage(file: Blob, onProgress: (fraction: number) => void
       if (e.lengthComputable) onProgress(e.loaded / e.total);
     };
     xhr.onload = () => {
+      checkSession("/api/backups/upload", xhr.status);
       let body: unknown = null;
       try {
         body = JSON.parse(xhr.responseText);
