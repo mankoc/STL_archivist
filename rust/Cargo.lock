@@ -736,10 +736,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
 dependencies = [
  "iana-time-zone",
- "js-sys",
  "num-traits",
  "serde",
- "wasm-bindgen",
  "windows-link 0.2.1",
 ]
 
@@ -1233,7 +1231,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -3901,14 +3899,13 @@ dependencies = [
 
 [[package]]
 name = "pdfium-render"
-version = "0.9.4"
+version = "0.9.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8948a803616a9e936b15a6637af2cd48c5fb8ae0fcdeb3c32eac3a540e255a19"
+checksum = "f47347da074ecde615df259c123f1c3251ba5f5b518fbf4b011e28174320efa0"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
  "bytes",
- "chrono",
  "console_error_panic_hook",
  "console_log",
  "image",
@@ -5332,6 +5329,7 @@ dependencies = [
 name = "stl-proc"
 version = "2026.51.2"
 dependencies = [
+ "libc",
  "windows-sys 0.61.2",
 ]
 

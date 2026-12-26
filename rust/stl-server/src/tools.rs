@@ -10,10 +10,15 @@
 //!   for the GPUs found ([`gpu_providers`]: DirectML on Windows; CUDA, MIGraphX,
 //!   ROCm or OpenVINO on Linux), else on the CPU.
 //! - pdfium: `pdfium` in `server.json`, `STL_PDFIUM_PATH`, or the platform's
-//!   pdfium library next to the server or in the data directory.
+//!   pdfium library next to the server or in the data directory. It runs in a helper
+//!   process (`stl-server pdf-thumb`, [`pdf_thumb_cli`]), never in the server: PDFs come
+//!   from downloaded archives, and pdfium is C++ without Chromium's sandbox around it. The
+//!   helper limits its own memory and is killed when it takes too long.
 
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::process::{Command, Stdio};
+use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use rayon::prelude::*;
@@ -207,38 +212,178 @@ impl Embedder {
 
 // ── PDF ──────────────────────────────────────────────────────────────────────
 
+/// How long the PDF helper may take for one file.
+const PDF_TIMEOUT: Duration = Duration::from_secs(30);
+/// The PDF helper's memory.
+const PDF_MEMORY: u64 = 1 << 30;
+/// Its answer, a thumbnail, at most.
+const PDF_MAX_OUTPUT: usize = 64 << 20;
+/// PDF helpers at once (crawl workers wait for a turn).
+const PDF_PARALLEL: usize = 4;
+
+/// PDF thumbnails, made by the helper process (`stl-server pdf-thumb`).
 pub struct PdfRenderer {
-    pdfium: Mutex<Pdfium>,
+    /// `stl-server`.
+    exe: PathBuf,
+    /// The pdfium library.
+    library: PathBuf,
+    /// Helpers running.
+    running: Mutex<usize>,
+    turn: Condvar,
 }
 
 impl PdfRenderer {
+    /// Find pdfium and check that the helper can load it.
     pub fn load(config: &Config) -> Result<PdfRenderer, String> {
-        let path = config
+        let library = config
             .pdfium
             .clone()
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("STL_PDFIUM_PATH").map(PathBuf::from))
             .or_else(|| beside(config, &lib_name("pdfium")))
             .ok_or("pdfium not found (set \"pdfium\" in server.json or STL_PDFIUM_PATH)")?;
-        let bindings = Pdfium::bind_to_library(&path).map_err(|e| format!("cannot load pdfium {}: {e}", path.display()))?;
-        Ok(PdfRenderer { pdfium: Mutex::new(Pdfium::new(bindings)) })
+        let exe = helper_exe().ok_or("the stl-server program was not found for the PDF helper")?;
+        let renderer = PdfRenderer { exe, library, running: Mutex::new(0), turn: Condvar::new() };
+        run_limited(renderer.command(&["--check"]), &[], PDF_TIMEOUT, 0).map_err(|e| format!("cannot load pdfium {}: {e}", renderer.library.display()))?;
+        Ok(renderer)
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        let mut cmd = Command::new(&self.exe);
+        cmd.arg("pdf-thumb").arg("--pdfium").arg(&self.library).args(args);
+        cmd
     }
 
     /// The first page at 2x zoom on white (as `pdf_first_page_to_image_bytes`),
-    /// as a thumbnail no larger than `max_size`.
+    /// as a thumbnail no larger than `max_size`; none when the helper fails, crashes or
+    /// takes too long.
     pub fn thumbnail(&self, pdf: &[u8], max_size: u32) -> Option<Vec<u8>> {
-        let png = {
-            let pdfium = self.pdfium.lock().unwrap_or_else(|e| e.into_inner());
-            let doc = pdfium.load_pdf_from_byte_slice(pdf, None).ok()?;
-            let page = doc.pages().get(0).ok()?;
-            let bitmap = page.render_with_config(&PdfRenderConfig::new().scale_page_by_factor(2.0)).ok()?;
-            let img = bitmap.as_image().ok()?.into_rgb8();
-            let mut png = std::io::Cursor::new(Vec::new());
-            img.write_to(&mut png, image::ImageFormat::Png).ok()?;
-            png.into_inner()
-        };
-        stl_core::thumbnail::make_thumbnail(&png, max_size, false).ok()
+        let _turn = self.wait_turn();
+        let max = max_size.to_string();
+        match run_limited(self.command(&["--max-size", &max]), pdf, PDF_TIMEOUT, PDF_MAX_OUTPUT) {
+            Ok(thumb) if !thumb.is_empty() => Some(thumb),
+            Ok(_) => None,
+            Err(e) => {
+                tracing::debug!("no PDF thumbnail: {e}");
+                None
+            }
+        }
     }
+
+    fn wait_turn(&self) -> Turn<'_> {
+        let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+        while *running >= PDF_PARALLEL {
+            running = self.turn.wait(running).unwrap_or_else(|e| e.into_inner());
+        }
+        *running += 1;
+        Turn(self)
+    }
+}
+
+/// A helper's place among the [`PDF_PARALLEL`]: given back when dropped.
+struct Turn<'a>(&'a PdfRenderer);
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        *self.0.running.lock().unwrap_or_else(|e| e.into_inner()) -= 1;
+        self.0.turn.notify_one();
+    }
+}
+
+/// The `stl-server` program: this one, or (when this is a test of the crate) the one cargo
+/// builds beside the tests.
+fn helper_exe() -> Option<PathBuf> {
+    let me = std::env::current_exe().ok()?;
+    let name = format!("stl-server{}", std::env::consts::EXE_SUFFIX);
+    if me.file_name().is_some_and(|n| n == name.as_str()) {
+        return Some(me);
+    }
+    let up = me.parent()?.parent()?.join(&name);
+    up.is_file().then_some(up)
+}
+
+/// Run `cmd` with `input` on its standard input: its standard output, when it ends well
+/// within `timeout` (else it is killed) with at most `max_output` bytes.
+pub fn run_limited(mut cmd: Command, input: &[u8], timeout: Duration, max_output: usize) -> Result<Vec<u8>, String> {
+    cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    stl_proc::no_window(&mut cmd);
+    let mut child = cmd.spawn().map_err(|e| format!("cannot start the helper: {e}"))?;
+    stl_proc::end_with_parent(&child);
+    let (mut stdin, stdout) = (child.stdin.take().expect("piped"), child.stdout.take().expect("piped"));
+    let input = input.to_vec();
+    // Writing and reading beside the wait: either pipe can fill up.
+    let writer = std::thread::spawn(move || {
+        let _ = stdin.write_all(&input); // a helper that stops reading ends the write
+    });
+    let reader = std::thread::spawn(move || {
+        let mut out = Vec::new();
+        let _ = stdout.take(max_output as u64 + 1).read_to_end(&mut out);
+        out
+    });
+    let start = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) if start.elapsed() < timeout => std::thread::sleep(Duration::from_millis(20)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+    let _ = writer.join();
+    let out = reader.join().unwrap_or_default();
+    match status {
+        None => Err(format!("the helper took longer than {}s and was stopped", timeout.as_secs())),
+        Some(s) if !s.success() => Err(format!("the helper failed ({s})")),
+        Some(_) if out.len() > max_output => Err("the helper's answer is too large".to_string()),
+        Some(_) => Ok(out),
+    }
+}
+
+/// `stl-server pdf-thumb --pdfium LIBRARY [--max-size N] [--check]`: a PDF on standard input,
+/// its first page as a thumbnail on standard output (nothing when it has none). `--check`
+/// only loads pdfium. Started by [`PdfRenderer`]; prints nothing else.
+pub fn pdf_thumb_cli(args: &[String]) -> Result<(), String> {
+    let mut library = None;
+    let mut max_size = 512u32;
+    let mut check = false;
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--pdfium" => library = it.next().map(PathBuf::from),
+            "--max-size" => max_size = it.next().and_then(|n| n.parse().ok()).filter(|n| (1..=10_000).contains(n)).ok_or("--max-size is 1 to 10000")?,
+            "--check" => check = true,
+            other => return Err(format!("unknown argument {other}")),
+        }
+    }
+    let library = library.ok_or("--pdfium is needed")?;
+    // Before pdfium is loaded or reads anything: a PDF that makes it run wild stops here.
+    if !stl_proc::limit_memory(PDF_MEMORY) {
+        return Err("cannot limit the helper's memory".to_string());
+    }
+    let bindings = Pdfium::bind_to_library(&library).map_err(|e| format!("cannot load pdfium {}: {e}", library.display()))?;
+    let pdfium = Pdfium::new(bindings);
+    if check {
+        return Ok(());
+    }
+    let mut pdf = Vec::new();
+    std::io::stdin().take(PDF_MEMORY).read_to_end(&mut pdf).map_err(|e| e.to_string())?;
+    let thumb = first_page(&pdfium, &pdf).and_then(|png| stl_core::thumbnail::make_thumbnail(&png, max_size, false).ok()).unwrap_or_default();
+    let mut out = std::io::stdout().lock();
+    out.write_all(&thumb).and_then(|_| out.flush()).map_err(|e| e.to_string())
+}
+
+/// The first page at 2x zoom on white, as a PNG.
+fn first_page(pdfium: &Pdfium, pdf: &[u8]) -> Option<Vec<u8>> {
+    let doc = pdfium.load_pdf_from_byte_slice(pdf, None).ok()?;
+    let page = doc.pages().get(0).ok()?;
+    let bitmap = page.render_with_config(&PdfRenderConfig::new().scale_page_by_factor(2.0)).ok()?;
+    let img = bitmap.as_image().ok()?.into_rgb8();
+    let mut png = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut png, image::ImageFormat::Png).ok()?;
+    Some(png.into_inner())
 }
 
 /// How long a failed load is remembered before it is tried again.
@@ -303,5 +448,55 @@ impl Tools {
     pub fn retry(&self) {
         *self.embedder_failed.lock().unwrap_or_else(|e| e.into_inner()) = None;
         *self.pdf_failed.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::run_limited;
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    /// `script` in the platform's shell.
+    fn shell(script: &str) -> Command {
+        if cfg!(windows) {
+            let mut c = Command::new("powershell");
+            c.args(["-NoProfile", "-NonInteractive", "-Command", script]);
+            c
+        } else {
+            let mut c = Command::new("sh");
+            c.args(["-c", script]);
+            c
+        }
+    }
+
+    const SECOND: Duration = Duration::from_secs(20);
+
+    #[test]
+    fn the_answer_comes_back_and_input_goes_in() {
+        let echo = if cfg!(windows) { "[Console]::OpenStandardInput().CopyTo([Console]::OpenStandardOutput())" } else { "cat" };
+        let input: Vec<u8> = (0..1_000_000u32).map(|i| (i % 251) as u8).collect();
+        assert_eq!(run_limited(shell(echo), &input, SECOND, 2_000_000).unwrap(), input, "larger than a pipe's buffer");
+    }
+
+    #[test]
+    fn a_crash_or_too_much_gives_nothing() {
+        assert!(run_limited(shell("exit 3"), b"%PDF", SECOND, 100).unwrap_err().contains("failed"));
+        let lots = if cfg!(windows) { "[Console]::Out.Write('x' * 5000)" } else { "head -c 5000 /dev/zero" };
+        assert!(run_limited(shell(lots), b"", SECOND, 100).unwrap_err().contains("too large"));
+    }
+
+    #[test]
+    fn a_hang_is_stopped() {
+        let start = Instant::now();
+        let e = run_limited(shell("Start-Sleep 30; sleep 30"), b"", Duration::from_secs(2), 100).unwrap_err();
+        assert!(e.contains("stopped"), "{e}");
+        assert!(start.elapsed() < Duration::from_secs(15), "{:?}", start.elapsed());
+    }
+
+    #[test]
+    fn a_helper_that_reads_nothing_does_not_block_the_writer() {
+        let input = vec![0u8; 8 << 20];
+        assert_eq!(run_limited(shell("exit 0"), &input, SECOND, 100).unwrap(), Vec::<u8>::new());
     }
 }

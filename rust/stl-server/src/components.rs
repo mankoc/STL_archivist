@@ -99,7 +99,7 @@ const ORT_DML: &str = "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxr
 const DIRECTML: &str = "https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/1.15.4/";
 /// SHA-256 of the CLIP encoder the server downloads (compute workers' must match).
 pub const CLIP_SHA256: &str = "fd6e1402a588279d1723c7534d4bcba5bc0b14b47dfab0e46f8c47b8270d7d40";
-const PDFIUM: &str = "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F7881/";
+const PDFIUM: &str = "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8230/";
 const RARLAB: &str = "https://www.rarlab.com/rar/";
 /// The Authenticode signer of RARLab's Windows downloads.
 const RARLAB_SIGNER: &str = "win.rar GmbH";
@@ -218,11 +218,11 @@ pub fn assets(id: &str, variant: &str) -> Vec<Asset> {
             Unpack::ZipPick(&[("runtimes/linux-x64/native/libonnxruntime.so", "libonnxruntime.so")]), "libonnxruntime.so"
         )],
         "pdfium" if windows => vec![asset!(
-            PDFIUM, "pdfium-win-x64.tgz", "73cc0de638ac2095e7445bf56a38200a5b7c7ca0e9f4ba144598f2457377ac08", 3_733_154,
+            PDFIUM, "pdfium-win-x64.tgz", "87e9e231c61305fb571cd18e2fa19f9d95a2f3604bd2214a82153da9bfaebdfa", 4_169_186,
             Unpack::TarPick(&[("bin/pdfium.dll", "pdfium.dll")]), "pdfium.dll"
         )],
         "pdfium" if linux => vec![asset!(
-            PDFIUM, "pdfium-linux-x64.tgz", "1470e21b8b4a3b4ad7f85684e2da11d94f3b69a86d81dee11b9b6709d927ac1d", 3_644_759,
+            PDFIUM, "pdfium-linux-x64.tgz", "c6574db9540041abed514ec5ab51a764a281b9c36bee764b81397ac39ead63a8", 4_045_160,
             Unpack::TarPick(&[("lib/libpdfium.so", "libpdfium.so")]), "libpdfium.so"
         )],
         // RARLab offers no versioned UnRAR for Windows: the latest, checked by
@@ -284,7 +284,7 @@ fn info(id: &str) -> Info {
             license_url: "https://www.rarlab.com/license.htm",
         },
         _ => Info {
-            label: "pdfium (chromium 7881)",
+            label: "pdfium (chromium 8230)",
             enables: "PDF previews",
             license: "Apache-2.0 / BSD-3-Clause",
             license_url: "https://github.com/bblanchon/pdfium-binaries/blob/master/LICENSE",

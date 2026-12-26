@@ -1,5 +1,6 @@
 //! Child processes that must not outlive their parent: the desktop shell's local
-//! `stl-server` (it holds the library lock) and the server's `llama-server`.
+//! `stl-server` (it holds the library lock) and the server's `llama-server`; and
+//! [`limit_memory`] for a helper process (the server's PDF renderer).
 //! Killing a child on drop covers a normal exit; this covers a crash or a forced
 //! kill of the parent too.
 //!
@@ -24,6 +25,14 @@ pub fn no_window(cmd: &mut std::process::Command) -> &mut std::process::Command 
 /// child was attached.
 pub fn end_with_parent(child: &Child) -> bool {
     imp::attach(child)
+}
+
+/// Limit this process's memory to `bytes` (committed memory on Windows, through a job
+/// object of its own; address space elsewhere): an allocation beyond it fails. For a helper
+/// process that runs code on untrusted input, set before it reads any. Returns whether the
+/// limit is in place.
+pub fn limit_memory(bytes: u64) -> bool {
+    imp::limit_memory(bytes)
 }
 
 #[cfg(windows)]
@@ -73,12 +82,41 @@ mod imp {
         // SAFETY: both handles are valid for the duration of the call.
         unsafe { AssignProcessToJobObject(job.0, child.as_raw_handle() as HANDLE) != 0 }
     }
+
+    pub fn limit_memory(bytes: u64) -> bool {
+        use windows_sys::Win32::System::JobObjects::JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+        use windows_sys::Win32::System::Threading::GetCurrentProcess;
+        // SAFETY: as in `job`; the job's handle stays open for the life of the process (a
+        // job nests inside the one a parent may have put this process in).
+        unsafe {
+            let h = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if h.is_null() {
+                return false;
+            }
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+            info.ProcessMemoryLimit = usize::try_from(bytes).unwrap_or(usize::MAX);
+            let set = SetInformationJobObject(
+                h,
+                JobObjectExtendedLimitInformation,
+                (&raw const info).cast(),
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            );
+            set != 0 && AssignProcessToJobObject(h, GetCurrentProcess()) != 0
+        }
+    }
 }
 
 #[cfg(not(windows))]
 mod imp {
     pub fn attach(_child: &std::process::Child) -> bool {
         false
+    }
+
+    pub fn limit_memory(bytes: u64) -> bool {
+        let limit = libc::rlimit { rlim_cur: bytes, rlim_max: bytes }; // rlim_t is u64 on Linux and macOS
+        // SAFETY: a plain system call with a valid struct.
+        unsafe { libc::setrlimit(libc::RLIMIT_AS, &limit) == 0 }
     }
 }
 

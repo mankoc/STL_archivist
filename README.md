@@ -316,7 +316,7 @@ line:
 | `roots` | | Folders editors may browse and crawl (administrators: anywhere; libraries count too) |
 | `path_map` | | How clients see the server's paths (for *Open folder* and *Copy path*) |
 | `unrar` | `STL_UNRAR_PATH` | UnRAR for compressed `.rar` members (default: the one *Settings → Components* downloads, else `unrar` on `PATH`). It runs with `-@` (no list files), so it must know that switch, as UnRAR 7.23, the one downloaded, does. A run stops once it printed what was asked for, or after a minute plus a second per 10 MB it decodes |
-| `pdfium` | `STL_PDFIUM_PATH` | pdfium for PDF previews ([builds](https://github.com/bblanchon/pdfium-binaries), 7881) |
+| `pdfium` | `STL_PDFIUM_PATH` | pdfium for PDF previews ([builds](https://github.com/bblanchon/pdfium-binaries), 8230), run in a helper process with a time and memory limit |
 | `onnxruntime` | `ORT_DYLIB_PATH` | ONNX Runtime 1.17+ for AI image embeddings |
 | `web_dir` | `STL_WEB_DIR` | The built web client |
 | `ai.url` | `STL_AI_URL` | A running OpenAI-compatible model server for the AI tagger |

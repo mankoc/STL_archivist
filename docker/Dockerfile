@@ -33,8 +33,8 @@ RUN npm run build
 FROM debian:trixie-slim
 # The same builds and SHA-256 as the server's components (rust/stl-server/src/components.rs):
 # change a version and its hash together.
-ARG PDFIUM_BUILD=7881
-ARG PDFIUM_SHA256=1470e21b8b4a3b4ad7f85684e2da11d94f3b69a86d81dee11b9b6709d927ac1d
+ARG PDFIUM_BUILD=8230
+ARG PDFIUM_SHA256=c6574db9540041abed514ec5ab51a764a281b9c36bee764b81397ac39ead63a8
 ARG ORT_VERSION=1.22.0
 ARG ORT_SHA256=d571e63a2329baacb713f441e65ad75284de354db6e1ac435fe4bebbb417986a
 RUN apt-get update \
