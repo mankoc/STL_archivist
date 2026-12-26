@@ -60,6 +60,9 @@
   nothing is saved: the page loads them again with your changes on top, to check and save again.
   The sidecar switches save only themselves. API: `PATCH /api/settings/library` (every field
   optional; `If-Match` with the `ETag` that `GET` returns, else 412). `PUT` stays for one release.
+- **The launcher keeps one entry per server:** adding a server again under another spelling of its address
+  (`http://nas:8770` beside a remembered `http://nas:8770/`, another case, or a page's address) no longer
+  leaves two entries: the new one replaces the old, and keeps its name unless you type another.
 
 ## 2026.50.3 — 2026-12-13
 
