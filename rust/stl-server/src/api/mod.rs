@@ -25,6 +25,7 @@ pub mod thumbs;
 pub mod users;
 pub mod workers;
 pub mod web_import;
+pub mod removed;
 
 use axum::Json;
 use axum::Router;
@@ -152,6 +153,9 @@ pub const DOWNLOAD_CHUNK: usize = 256 * 1024;
         search::by_image,
         workers::list,
         maintenance::remove_missing,
+        removed::list,
+        removed::restore,
+        removed::delete,
         workers::token,
         workers::tokens,
         workers::revoke,
@@ -291,6 +295,9 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/maintenance/merge-moved", post(maintenance::merge_moved))
         .route("/api/maintenance/remove", post(maintenance::remove))
         .route("/api/maintenance/remove-missing", post(maintenance::remove_missing))
+        .route("/api/maintenance/removed", get(removed::list))
+        .route("/api/maintenance/removed/{id}/restore", post(removed::restore))
+        .route("/api/maintenance/removed/{id}", axum::routing::delete(removed::delete))
         .route("/api/stats/library", get(stats::library))
         .route("/api/stats/column", get(stats::column))
         .route("/api/search/image", post(search::by_image).layer(DefaultBodyLimit::max(edit::MAX_IMAGE_BYTES)))

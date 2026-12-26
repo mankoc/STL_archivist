@@ -66,6 +66,8 @@ pub struct Removed {
     pub removed: usize,
     /// Lookup rows no model uses any more, deleted with them: `{table: rows}`.
     pub pruned: BTreeMap<String, usize>,
+    /// The restore package holding the removed records (`/api/maintenance/removed/{id}/restore`).
+    pub restore: Option<String>,
 }
 
 /// Remove the records of every missing archive (editors), as *Remove* does for
@@ -91,15 +93,17 @@ pub async fn remove_missing(State(lib): State<AppState>, me: CurrentUser) -> Res
     responses((status = 200, body = Removed), (status = 403, body = crate::error::ErrorBody)))]
 pub async fn remove(State(lib): State<AppState>, me: CurrentUser, Json(req): Json<RemoveRecords>) -> Result<Json<Removed>, ApiError> {
     me.require(Role::Editor)?;
-    let (paths, pruned) = lib
+    let user = me.user.name.clone();
+    let (paths, pruned, restore) = lib
         .run(move |lib| {
             let paths = lib.db.with(|c| model_editor::archive_paths(c, &req.ids))?;
+            let restore = super::removed::keep(lib, &req.ids, &user)?;
             let (refs, pruned) = lib.db.with_tx(|tx| maintenance::remove_records(tx, &req.ids))?;
             lib.drop_thumbs(&stl_core::storage::crawl::ref_ids(&refs))?;
-            Ok::<_, ApiError>((paths.into_values().collect::<Vec<_>>(), pruned))
+            Ok::<_, ApiError>((paths.into_values().collect::<Vec<_>>(), pruned, restore))
         })
         .await?;
     let removed = paths.len();
     lib.schedule_sidecars(paths);
-    Ok(Json(Removed { removed, pruned: pruned.into_iter().filter(|(_, n)| *n > 0).map(|(t, n)| (t.to_string(), n)).collect() }))
+    Ok(Json(Removed { removed, pruned: pruned.into_iter().filter(|(_, n)| *n > 0).map(|(t, n)| (t.to_string(), n)).collect(), restore }))
 }

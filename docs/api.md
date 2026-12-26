@@ -18,7 +18,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
   or `GET /api/jobs/{id}`.
 - Writes that change the library are announced on `/api/events` as `library_changed`.
 
-## Endpoints (121)
+## Endpoints (124)
 
 - [Sign-in and sessions](#sign-in-and-sessions) (7)
 - [Users and preferences](#users-and-preferences) (7)
@@ -30,7 +30,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 - [Files and folders](#files-and-folders) (3)
 - [Libraries and their folders](#libraries-and-their-folders) (10)
 - [Jobs and events](#jobs-and-events) (8)
-- [Maintenance](#maintenance) (3)
+- [Maintenance](#maintenance) (6)
 - [Backups](#backups) (4)
 - [Search](#search) (1)
 - [Statistics](#statistics) (2)
@@ -99,7 +99,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 | `PATCH /api/models/cells` | Apply browser-table cell edits in one transaction, in order. Tags are lowercased and de-duplicated; a subcollection belongs to its collection. | body: [CellEdits](#celledits) | 200 [Changed](#changed) | 400, 403 |
 | `POST /api/models/check` | Mark models checked, or to be checked again: the mark a crawl puts on the models it adds (not on those taken from a sidecar). Editing a model leaves it. | body: [CheckRequest](#checkrequest) | 200 [Changed](#changed) | 403 |
 | `POST /api/models/clear-warnings` | Clear the warnings of models (false positives); a rescan detects them again. | body: [IdsRequest](#idsrequest) | 200 [Changed](#changed) | 403 |
-| `POST /api/models/delete` | Remove models from the library (their images and thumbnails too). The archive files are not touched. | body: [IdsRequest](#idsrequest) | 200 [Changed](#changed) | 403 |
+| `POST /api/models/delete` | Remove models from the library (their images and thumbnails too). The archive files are not touched. Their records are first written to a restore package. | body: [IdsRequest](#idsrequest) | 200 [RemovedModels](#removedmodels) | 403 |
 | `POST /api/models/mass-edit` | Apply the mass editor's changes to the listed models in one transaction. | body: [MassEdit](#massedit) | 200 [MassResult](#massresult) | 400 |
 | `POST /api/models/parse-paths` | What a path pattern extracts from each model's archive path (the mass editor's "Show parsed values"); nothing is saved. | body: [ParseRequest](#parserequest) | 200 [Parsed](#parsed)[] |  |
 | `POST /api/models/pattern` | The path pattern the models' archives share, for Mass edit to start from. | body: [IdsRequest](#idsrequest) | 200 [SharedPattern](#sharedpattern) | 400 |
@@ -183,6 +183,9 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 | `POST /api/maintenance/merge-moved` | Merge each missing record into the record found at its new location: the metadata of the missing one moves there (Merge Moved). | body: [MergeMoved](#mergemoved) | 200 [Merged](#merged) | 403 |
 | `POST /api/maintenance/remove` | Remove records from the library and prune lookups left unused (Remove Selected / All Missing). The archive files are not touched. | body: [RemoveRecords](#removerecords) | 200 [Removed](#removed) | 403 |
 | `POST /api/maintenance/remove-missing` | Remove the records of every missing archive (editors), as *Remove* does for a selection: archives gone from monitored folders are marked missing, and this clears them out. The archive files are not touched. |  | 200 [Removed](#removed) | 403 |
+| `GET /api/maintenance/removed` | The restore packages kept (newest first). Packages older than 30 days are deleted. |  | 200 [RemovedPackage](#removedpackage)[] | 403 |
+| `DELETE /api/maintenance/removed/{id}` | Delete a restore package (its records can no longer be restored). | path `id`: string | 204 | 403, 404 |
+| `POST /api/maintenance/removed/{id}/restore` | Put a package's records back: their fields, tags, images and file lists, as new models. | path `id`: string | 200 [RestoredModels](#restoredmodels) | 403, 404 |
 
 ### Backups
 
@@ -1411,6 +1414,26 @@ A remote as the API shows it (without its token).
 |---|---|---|
 | `pruned` | map of integer | Lookup rows no model uses any more, deleted with them: `{table: rows}`. |
 | `removed` | integer |  |
+| `restore` (optional) | string \| null | The restore package holding the removed records (`/api/maintenance/removed/{id}/restore`). |
+
+### RemovedModels
+
+| Field | Type | Description |
+|---|---|---|
+| `models` | integer | How many of the listed models existed (and were removed). |
+| `restore` (optional) | string \| null | The restore package holding them (`/api/maintenance/removed/{id}/restore`), kept 30 days. |
+
+### RemovedPackage
+
+A restore package: records removed together.
+
+| Field | Type | Description |
+|---|---|---|
+| `created` | integer | When they were removed (seconds since 1970, UTC). |
+| `id` | string |  |
+| `models` | integer | The records it holds. |
+| `sample` | string[] | Some of their titles or paths. |
+| `user` | string | Who removed them. |
 
 ### Rename
 
@@ -1423,6 +1446,13 @@ A remote as the API shows it (without its token).
 | Field | Type | Description |
 |---|---|---|
 | `ids` | integer[] |  |
+
+### RestoredModels
+
+| Field | Type | Description |
+|---|---|---|
+| `restored` | integer[] | The models put back (new ids). |
+| `skipped` | string[] | Archive paths in the library again (a crawl found them) or whose library is gone: not restored; they stay in the package. |
 
 ### Role
 

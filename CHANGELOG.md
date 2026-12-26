@@ -168,6 +168,13 @@
   public http(s) addresses (checked on every connection, redirects included), with size and time limits; for a
   site that refuses it, paste the page's source. New routes: `POST /api/web-page`, `/api/web-page/preview`,
   `/api/models/{id}/images/web` (editors).
+- **Restore removed records:** *Remove from library* (and *Remove missing archives*, *Remove* in the record list)
+  first keeps the removed records — fields, lookups, tags, scales, images with their thumbnails, file lists — in a
+  package in the data directory's `removed/` folder for 30 days. *Restore* in the notice that follows, or in
+  *Settings → Maintenance → Removed records*, puts them back as new records (lookups pruned meanwhile are made
+  again); one whose archive a crawl added again stays in the package. New routes:
+  `GET /api/maintenance/removed`, `POST /api/maintenance/removed/{id}/restore`, `DELETE /api/maintenance/removed/{id}`;
+  `/api/models/delete` and `/api/maintenance/remove` return the package id (`restore`).
 
 ## 2026.50.3 — 2026-12-13
 

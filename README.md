@@ -98,6 +98,9 @@ Version: 2026.51.2
 - **From web page** — in the model editor, paste a model page's address (Cults3D, CGTrader, Gambody, or any page
   with OpenGraph / schema.org data): tick the fields and pictures to take; the server fetches only public
   addresses, and a page's pasted source works for sites that refuse it
+- **Restore removed records** — *Remove from library* and *Remove missing archives* keep what they remove for 30
+  days: *Restore* (in the notice, or *Settings → Maintenance → Removed records*) puts the records back with their
+  fields, tags and images
 - **Excluded folders** — folders inside a library that crawls and monitoring skip; excluding one removes the
   records of its archives (the files stay)
 - **Monitored folders** — crawled automatically when their archives change (checked by size

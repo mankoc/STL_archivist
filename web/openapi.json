@@ -2504,6 +2504,137 @@
         }
       }
     },
+    "/api/maintenance/removed": {
+      "get": {
+        "tags": [
+          "maintenance"
+        ],
+        "summary": "The restore packages kept (newest first). Packages older than 30 days are deleted.",
+        "operationId": "get_maintenance_removed",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RemovedPackage"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/removed/{id}": {
+      "delete": {
+        "tags": [
+          "maintenance"
+        ],
+        "summary": "Delete a restore package (its records can no longer be restored).",
+        "operationId": "delete_maintenance_removed_by_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Package id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/removed/{id}/restore": {
+      "post": {
+        "tags": [
+          "maintenance"
+        ],
+        "summary": "Put a package's records back: their fields, tags, images and file lists, as new models.",
+        "operationId": "post_maintenance_removed_by_id_restore",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Package id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoredModels"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/me/settings": {
       "get": {
         "tags": [
@@ -2733,7 +2864,7 @@
         "tags": [
           "editing"
         ],
-        "summary": "Remove models from the library (their images and thumbnails too). The\narchive files are not touched.",
+        "summary": "Remove models from the library (their images and thumbnails too). The\narchive files are not touched. Their records are first written to a restore package.",
         "operationId": "post_models_delete",
         "requestBody": {
           "content": {
@@ -2751,7 +2882,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Changed"
+                  "$ref": "#/components/schemas/RemovedModels"
                 }
               }
             }
@@ -10001,6 +10132,70 @@
           "removed": {
             "type": "integer",
             "minimum": 0
+          },
+          "restore": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The restore package holding the removed records (`/api/maintenance/removed/{id}/restore`)."
+          }
+        }
+      },
+      "RemovedModels": {
+        "type": "object",
+        "required": [
+          "models"
+        ],
+        "properties": {
+          "models": {
+            "type": "integer",
+            "description": "How many of the listed models existed (and were removed).",
+            "minimum": 0
+          },
+          "restore": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The restore package holding them (`/api/maintenance/removed/{id}/restore`), kept 30 days."
+          }
+        }
+      },
+      "RemovedPackage": {
+        "type": "object",
+        "description": "A restore package: records removed together.",
+        "required": [
+          "id",
+          "created",
+          "user",
+          "models",
+          "sample"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When they were removed (seconds since 1970, UTC)."
+          },
+          "id": {
+            "type": "string"
+          },
+          "models": {
+            "type": "integer",
+            "description": "The records it holds.",
+            "minimum": 0
+          },
+          "sample": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Some of their titles or paths."
+          },
+          "user": {
+            "type": "string",
+            "description": "Who removed them."
           }
         }
       },
@@ -10031,6 +10226,30 @@
           }
         },
         "additionalProperties": false
+      },
+      "RestoredModels": {
+        "type": "object",
+        "required": [
+          "restored",
+          "skipped"
+        ],
+        "properties": {
+          "restored": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The models put back (new ids)."
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Archive paths in the library again (a crawl found them) or whose library is gone:\nnot restored; they stay in the package."
+          }
+        }
       },
       "Role": {
         "type": "string",

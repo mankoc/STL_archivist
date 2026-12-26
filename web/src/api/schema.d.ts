@@ -936,6 +936,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/maintenance/removed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The restore packages kept (newest first). Packages older than 30 days are deleted. */
+        get: operations["get_maintenance_removed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/removed/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a restore package (its records can no longer be restored). */
+        delete: operations["delete_maintenance_removed_by_id"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/removed/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put a package's records back: their fields, tags, images and file lists, as new models. */
+        post: operations["post_maintenance_removed_by_id_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/settings": {
         parameters: {
             query?: never;
@@ -1042,7 +1093,7 @@ export interface paths {
         put?: never;
         /**
          * Remove models from the library (their images and thumbnails too). The
-         *     archive files are not touched.
+         *     archive files are not touched. Their records are first written to a restore package.
          */
         post: operations["post_models_delete"];
         delete?: never;
@@ -3459,12 +3510,44 @@ export interface components {
                 [key: string]: number;
             };
             removed: number;
+            /** @description The restore package holding the removed records (`/api/maintenance/removed/{id}/restore`). */
+            restore?: string | null;
+        };
+        RemovedModels: {
+            /** @description How many of the listed models existed (and were removed). */
+            models: number;
+            /** @description The restore package holding them (`/api/maintenance/removed/{id}/restore`), kept 30 days. */
+            restore?: string | null;
+        };
+        /** @description A restore package: records removed together. */
+        RemovedPackage: {
+            /**
+             * Format: int64
+             * @description When they were removed (seconds since 1970, UTC).
+             */
+            created: number;
+            id: string;
+            /** @description The records it holds. */
+            models: number;
+            /** @description Some of their titles or paths. */
+            sample: string[];
+            /** @description Who removed them. */
+            user: string;
         };
         Rename: {
             name: string;
         };
         RenameRequest: {
             ids: number[];
+        };
+        RestoredModels: {
+            /** @description The models put back (new ids). */
+            restored: number[];
+            /**
+             * @description Archive paths in the library again (a crawl found them) or whose library is gone:
+             *     not restored; they stay in the package.
+             */
+            skipped: string[];
         };
         /**
          * @description What a user may do. Ordered: each role includes the ones before it.
@@ -5885,6 +5968,107 @@ export interface operations {
             };
         };
     };
+    get_maintenance_removed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovedPackage"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_maintenance_removed_by_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Package id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_maintenance_removed_by_id_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Package id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoredModels"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_me_settings: {
         parameters: {
             query?: never;
@@ -6077,7 +6261,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Changed"];
+                    "application/json": components["schemas"]["RemovedModels"];
                 };
             };
             403: {
