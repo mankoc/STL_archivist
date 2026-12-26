@@ -20,6 +20,11 @@
 - **Crawls no longer delete a new image's thumbnail:** after removing records (archives gone from disk, or found moved),
   a crawl deleted the thumbnails of their images without checking that no new image had taken one of the freed ids
   meanwhile. It now checks first, as every other removal does. A thumbnail store that fails to delete is logged.
+- **Moving files never replaces one:** *Sort files*, *Rename to match pattern* and *Delete files* (to the trash folder)
+  checked their targets before moving, then moved with an operation that replaces an existing file, so a file that
+  appeared at a target meanwhile could be overwritten. Each move now refuses an existing target, and the archive takes
+  the next free name. Moves to another drive keep the file's modification time, and a sort that fails and is rolled
+  back removes the folders it made.
 
 ## 2026.50.3 — 2026-12-13
 

@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::types::Value;
 
+use crate::fsmove;
 use crate::path_pattern;
 use crate::storage::model_files::SortSource;
 use crate::storage::names;
@@ -297,22 +298,34 @@ fn unique_target(path: &Path, taken: &HashSet<String>) -> PathBuf {
     (1..).map(|n| parent.join(format!("{stem}_{n}{ext}"))).find(|p| free(p)).expect("a free name")
 }
 
-fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
-    if std::fs::rename(from, to).is_err() {
-        // Another drive: copy, then remove (or drop the copy, so that the file is in one place).
-        std::fs::copy(from, to)?;
-        if let Err(e) = std::fs::remove_file(from) {
-            let _ = std::fs::remove_file(to);
-            return Err(e);
+/// Create `dir` and the parents it lacks; returns the folders made, deepest first.
+fn create_dirs(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let missing: Vec<PathBuf> = dir.ancestors().take_while(|d| !d.as_os_str().is_empty() && !d.exists()).map(Path::to_path_buf).collect();
+    std::fs::create_dir_all(dir)?;
+    Ok(missing)
+}
+
+/// Move `src` to `dst`, never over a file: one that appeared at `dst` since it was
+/// planned stays, and `src` takes the next free name for `wanted` (`dst` changes).
+fn move_to_free_name(src: &Path, dst: &mut PathBuf, wanted: &Path, taken: &mut HashSet<String>) -> std::io::Result<()> {
+    for _ in 0..100 {
+        match fsmove::move_no_replace(src, dst) {
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                taken.insert(path_key(dst));
+                *dst = unique_target(wanted, taken);
+            }
+            other => return other,
         }
     }
-    Ok(())
+    Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "no free name found"))
 }
 
 /// `_do_move`: move every planned file (to a free name), or none. Returns
 /// `(model id, new path)` of the archives for the database, then removes source
-/// folders left empty (or holding only their sidecar, whose models all left). On a failure the moved files go back and the error says what
-/// happened (including any file that could not be moved back).
+/// folders left empty (or holding only their sidecar, whose models all left). No
+/// move replaces a file, not even one that appeared after the plan was made. On a
+/// failure the moved files go back, the folders made for them go, and the error says
+/// what happened (including any file that could not be moved back).
 pub fn execute(rows: &[PlanRow]) -> Result<Vec<(i64, String)>, String> {
     let mut plan = Vec::new();
     let mut taken = HashSet::new();
@@ -321,22 +334,26 @@ pub fn execute(rows: &[PlanRow]) -> Result<Vec<(i64, String)>, String> {
         if !src.exists() {
             return Err(format!("source file no longer exists: {}; no files were moved", src.display()));
         }
-        let to = Path::new(&r.to);
+        let to = PathBuf::from(&r.to);
         // An archive already where the pattern puts it stays there.
-        let dst = if path_key(&src) == path_key(to) { src.clone() } else { unique_target(to, &taken) };
+        let dst = if path_key(&src) == path_key(&to) { src.clone() } else { unique_target(&to, &taken) };
         taken.insert(path_key(&dst));
-        plan.push((src, dst, r.id));
+        plan.push((src, dst, r.id, to));
     }
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let mut made: Vec<PathBuf> = Vec::new();
     let mut error = None;
-    for (src, dst, _) in plan.iter().filter(|(src, dst, _)| src != dst) {
-        if let Some(dir) = dst.parent()
-            && let Err(e) = std::fs::create_dir_all(dir)
-        {
-            error = Some(format!("cannot create {}: {e}", dir.display()));
-            break;
+    for (src, dst, _, to) in plan.iter_mut().filter(|(src, dst, _, _)| src != dst) {
+        if let Some(dir) = dst.parent() {
+            match create_dirs(dir) {
+                Ok(m) => made.extend(m),
+                Err(e) => {
+                    error = Some(format!("cannot create {}: {e}", dir.display()));
+                    break;
+                }
+            }
         }
-        match move_file(src, dst) {
+        match move_to_free_name(src, dst, to, &mut taken) {
             Ok(()) => moved.push((src.clone(), dst.clone())),
             Err(e) => {
                 error = Some(format!("move failed {} → {}: {e}", src.display(), dst.display()));
@@ -348,15 +365,20 @@ pub fn execute(rows: &[PlanRow]) -> Result<Vec<(i64, String)>, String> {
         let failed: Vec<String> = moved
             .iter()
             .rev()
-            .filter_map(|(src, dst)| move_file(dst, src).err().map(|x| format!("{} → {}: {x}", dst.display(), src.display())))
+            .filter_map(|(src, dst)| fsmove::move_no_replace(dst, src).err().map(|x| format!("{} → {}: {x}", dst.display(), src.display())))
             .collect();
+        // The folders made for the moves, deepest first: those still holding something stay.
+        made.sort_by_key(|d| std::cmp::Reverse(d.components().count()));
+        for d in &made {
+            let _ = std::fs::remove_dir(d);
+        }
         return Err(if failed.is_empty() {
             format!("{e}; every move was rolled back and nothing changed")
         } else {
             format!("{e}; these files could not be moved back: {}", failed.join("; "))
         });
     }
-    let mut dirs: Vec<PathBuf> = plan.iter().filter(|(s, d, _)| s != d).filter_map(|(s, _, _)| s.parent().map(Path::to_path_buf)).collect();
+    let mut dirs: Vec<PathBuf> = plan.iter().filter(|(s, d, _, _)| s != d).filter_map(|(s, _, _, _)| s.parent().map(Path::to_path_buf)).collect();
     dirs.sort_by(|a, b| b.components().count().cmp(&a.components().count()).then_with(|| a.cmp(b)));
     dirs.dedup();
     for d in dirs {
@@ -373,7 +395,7 @@ pub fn execute(rows: &[PlanRow]) -> Result<Vec<(i64, String)>, String> {
         }
         let _ = std::fs::remove_dir(&d);
     }
-    Ok(plan.into_iter().filter(|(_, _, id)| *id > 0).map(|(_, dst, id)| (id, dst.to_string_lossy().into_owned())).collect())
+    Ok(plan.into_iter().filter(|(_, _, id, _)| *id > 0).map(|(_, dst, id, _)| (id, dst.to_string_lossy().into_owned())).collect())
 }
 
 #[cfg(test)]
@@ -424,6 +446,40 @@ mod tests {
         assert_eq!(contents(&base), ["first", "second"]);
         assert_eq!(moved[0].1, base.join("Dragon.zip").to_string_lossy());
         assert_eq!(moved[1].1, base.join("Dragon_1.zip").to_string_lossy(), "the database gets the name used");
+    }
+
+    /// A file that appears at a target once the moves have started stays, and the
+    /// archive takes the next free name.
+    #[test]
+    fn a_file_that_appears_at_the_target_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = PathBuf::from(file(&dir.path().join("a"), "Dragon.zip", "moving"));
+        let wanted = dir.path().join("sorted").join("Dragon.zip");
+        let mut taken = HashSet::new();
+        let mut dst = unique_target(&wanted, &taken);
+        file(&dir.path().join("sorted"), "Dragon.zip", "arrived meanwhile");
+        move_to_free_name(&src, &mut dst, &wanted, &mut taken).unwrap();
+        assert_eq!(dst, dir.path().join("sorted").join("Dragon_1.zip"));
+        assert_eq!(std::fs::read_to_string(&wanted).unwrap(), "arrived meanwhile");
+        assert_eq!(std::fs::read_to_string(&dst).unwrap(), "moving");
+        assert!(!src.exists());
+    }
+
+    /// A failed sort puts the files back and removes the folders it made for them.
+    #[test]
+    fn a_rollback_leaves_no_new_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let (one, two) = (file(&dir.path().join("a"), "One.zip", "one"), file(&dir.path().join("b"), "Two.zip", "two"));
+        let base = dir.path().join("sorted");
+        let sources = [source(1, &one, Some("One"), Some("Studio")), source(2, &two, Some("Two"), Some("Other"))];
+        let rows = preview(&sources, &[1, 2], &base, "{creator}/{title}", UNKNOWN, &|_| None);
+        // A file where the second archive's folder goes: that folder cannot be made.
+        file(&base, "Other", "in the way");
+        let e = execute(&rows).unwrap_err();
+        assert!(e.contains("rolled back"), "{e}");
+        assert_eq!(std::fs::read_to_string(&one).unwrap(), "one", "moved back");
+        assert!(!base.join("Studio").exists(), "the folder made for the first archive is gone");
+        assert!(base.join("Other").is_file());
     }
 
     #[test]

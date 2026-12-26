@@ -14,6 +14,7 @@ pub mod crawler;
 pub mod dhash;
 pub mod embedding;
 pub mod fingerprint;
+pub mod fsmove;
 pub mod fuzzy;
 pub mod hamming;
 pub mod image_pairs;

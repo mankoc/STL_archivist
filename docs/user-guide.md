@@ -339,7 +339,8 @@ Select models, then open **Archives** above the table (or right-click a row or i
   `{collection}/{creator}/{title}` under a target folder. **Preview** shows every move first
   (*COLLISION* means a file of that name exists or another move goes there, and a numbered name
   is used; *MISS* means the archive is not on disk). **Move** moves all of them or none: if one move fails, the others
-  are put back. The menus show it only with *Allow Sort files and Rename to match pattern* on in the library settings. A folder with a [path pattern](#path-patterns)
+  are put back, and the folders made for them go. No move replaces a file: one that appears at a target
+  while the files move stays, and the archive takes a numbered name. The menus show it only with *Allow Sort files and Rename to match pattern* on in the library settings. A folder with a [path pattern](#path-patterns)
   of its own names the files sorted into it by that pattern's last part, whatever you typed (the preview
   says so); the other folders keep the pattern you typed for later crawls and the file name check, or
   only its file name part when crawls would read other values from the folders (`{creator:1}`). The
@@ -352,7 +353,7 @@ Select models, then open **Archives** above the table (or right-click a row or i
   name that is taken. All files are renamed, or none. Shown with the same setting as *Sort files*.
 - **Delete files…** deletes the archive files and removes their records. With a trash folder
   set in the library settings, the files are moved there with a small note (`.json`) for
-  recovery. Shown only with *allow file delete* on in the library settings.
+  recovery; a file of the same name already there stays, and a number is added to the new one. Shown only with *allow file delete* on in the library settings.
 
 These run as jobs: follow them on the Jobs page.
 
