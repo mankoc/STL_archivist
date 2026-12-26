@@ -6,7 +6,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 
 ## Conventions
 
-- Every route except `/api/auth/status`, `/api/auth/setup`, `/api/auth/login` and this document needs a session: `Authorization: Bearer <token>` or the `stl_session` cookie set at sign-in.
+- Every route except `/api/auth/status`, `/api/auth/setup`, `/api/auth/login`, `/api/auth/local` and this document needs a session: `Authorization: Bearer <token>` or the `stl_session` cookie set at sign-in.
 - Requests and responses are JSON. Request bodies refuse unknown fields (422).
 - **Roles:** every signed-in user may read (viewer). Routes marked *editors* need the
   editor role, *administrators* the admin role; otherwise the answer is 403.
@@ -18,9 +18,9 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
   or `GET /api/jobs/{id}`.
 - Writes that change the library are announced on `/api/events` as `library_changed`.
 
-## Endpoints (117)
+## Endpoints (118)
 
-- [Sign-in and sessions](#sign-in-and-sessions) (6)
+- [Sign-in and sessions](#sign-in-and-sessions) (7)
 - [Users and preferences](#users-and-preferences) (7)
 - [System](#system) (1)
 - [Browsing the library](#browsing-the-library) (13)
@@ -45,6 +45,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 
 | Endpoint | Description | Request | Response | Errors |
 |---|---|---|---|---|
+| `GET /api/auth/local` | The desktop app's local library: trade the one-time secret it started the server with for a session of the local administrator (`local`, made on first use), then go to the web client. Only once per server start, from this machine (a loopback address, no proxy, a loopback `Host`), and only when the server was started with a secret. | query `secret`: string |  | 303, 403 |
 | `POST /api/auth/login` | Sign in. After five failures from one address, a name is locked out there for 15 minutes; past five failures from anywhere, its sign-ins are spaced out (up to a few seconds apart), except from addresses where it signed in before. | body: [Credentials](#credentials) | 200 [Session](#session) | 401, 429 |
 | `POST /api/auth/logout` | End this session. |  | 204 |  |
 | `POST /api/auth/logout-others` | Sign out everywhere else: your sessions in other browsers and desktop apps end; this one stays. Compute workers' sessions stay too (`DELETE /api/workers/tokens/{id}` ends them; a password change ends them all). |  | 200 [SessionsEnded](#sessionsended) |  |

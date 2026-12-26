@@ -323,6 +323,7 @@ the command line (later wins).
 | `compute` | `STL_COMPUTE` | | `local` | `workers`: CLIP and the AI tagger run only on compute workers, see below |
 | `trusted_proxies` | `STL_TRUSTED_PROXIES` (comma-separated) | | none | Reverse proxies (addresses, or ranges such as `172.16.0.0/12`) whose forwarded client address counts for sign-in limits, see *HTTPS and remote access* |
 | | `STL_LOG` | | `info` | Log detail (`error`, `warn`, `info`, `debug`) |
+| | `STL_LOCAL_SECRET` | | none | Set by the desktop app for its local server: a one-time secret (32+ characters) that `/api/auth/local` trades, from the server's own machine only, for a session as the administrator `local`. Leave it unset |
 
 ¹ Windows `%LOCALAPPDATA%\stlLibrary`, Linux `$XDG_DATA_HOME/stlLibrary` (usually
 `~/.local/share/stlLibrary`), macOS `~/Library/Application Support/stlLibrary`.

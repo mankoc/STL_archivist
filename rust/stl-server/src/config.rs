@@ -42,7 +42,23 @@ pub struct Config {
     pub compute: Compute,
     /// Reverse proxies whose forwarded client addresses count (see `peer`).
     pub trusted_proxies: Vec<crate::peer::IpRange>,
+    /// `STL_LOCAL_SECRET`: the desktop app's one-time secret for signing in to its local
+    /// library without an account (`GET /api/auth/local`).
+    pub local_secret: Option<Secret>,
 }
+
+/// A secret that `Debug` (logs, error messages) does not show.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Secret(pub String);
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secret(…)")
+    }
+}
+
+/// The shortest secret taken: the desktop sends 64 hex digits (32 random bytes).
+pub const LOCAL_SECRET_MIN: usize = 32;
 
 /// `server.json` → `"compute"` (or `STL_COMPUTE`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -172,6 +188,7 @@ impl Config {
             components_mirror: file.components_mirror,
             compute,
             trusted_proxies,
+            local_secret: env("STL_LOCAL_SECRET").map(|s| s.trim().to_string()).filter(|s| s.len() >= LOCAL_SECRET_MIN).map(Secret),
         })
     }
 }

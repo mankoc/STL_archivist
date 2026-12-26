@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-local-accounts"
+description = "Enables the set_local_accounts command without any pre-configured scope."
+commands.allow = ["set_local_accounts"]
+
+[[permission]]
+identifier = "deny-set-local-accounts"
+description = "Denies the set_local_accounts command without any pre-configured scope."
+commands.deny = ["set_local_accounts"]

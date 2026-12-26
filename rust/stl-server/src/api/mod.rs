@@ -42,11 +42,12 @@ pub const DOWNLOAD_CHUNK: usize = 256 * 1024;
 #[derive(OpenApi)]
 #[openapi(
     info(title = "StlArchivist API", description = "The StlArchivist server's HTTP API. Every route except \
-        `/api/auth/status`, `/api/auth/setup`, `/api/auth/login` and this document needs a session: \
+        `/api/auth/status`, `/api/auth/setup`, `/api/auth/login`, `/api/auth/local` and this document needs a session: \
         `Authorization: Bearer <token>` or the `stl_session` cookie set at sign-in."),
     paths(
         auth::status,
         auth::setup,
+        auth::local,
         auth::login,
         auth::logout,
         auth::logout_others,
@@ -204,6 +205,7 @@ pub fn router(state: AppState) -> Router<AppState> {
     Router::new()
         .route("/api/auth/status", get(auth::status))
         .route("/api/auth/setup", post(auth::setup))
+        .route("/api/auth/local", get(auth::local))
         .route("/api/auth/login", post(auth::login))
         .route("/api/auth/logout", post(auth::logout))
         .route("/api/auth/logout-others", post(auth::logout_others))

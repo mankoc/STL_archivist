@@ -88,6 +88,14 @@ pub fn loopback_host(headers: &HeaderMap, uri: &Uri) -> bool {
         || name.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
+/// Whether `given` is `secret`, in a time that does not depend on where they differ
+/// (both are hashed first, so their lengths do not show either).
+pub fn same_secret(secret: &str, given: &str) -> bool {
+    use sha2::{Digest, Sha256};
+    let (a, b) = (Sha256::digest(secret.as_bytes()), Sha256::digest(given.as_bytes()));
+    a.iter().zip(b.iter()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
 /// Whether a reverse proxy forwarded the request (its peer address is then
 /// the proxy's, not the client's).
 pub fn proxied(headers: &HeaderMap) -> bool {

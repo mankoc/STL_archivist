@@ -49,6 +49,9 @@ pub struct Library {
     pub thumbs: ThumbStore,
     /// `server.db`: users, sessions, per-user settings.
     pub accounts: Pool,
+    /// The desktop app's secret for signing in without an account, until it is used
+    /// (`api::auth::local`): once per start.
+    pub local_secret: std::sync::Mutex<Option<config::Secret>>,
     pub logins: auth::LoginThrottle,
     pub sidecars: sidecars::SidecarQueue,
     pub jobs: jobs::Jobs,
@@ -146,6 +149,7 @@ impl Library {
             db: Pool::new(&config.db_path()),
             thumbs,
             accounts,
+            local_secret: std::sync::Mutex::new(config.local_secret.clone()),
             logins: auth::LoginThrottle::default(),
             sidecars: sidecars::SidecarQueue::default(),
             jobs: jobs::Jobs::default(),
