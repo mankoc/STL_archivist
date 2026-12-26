@@ -45,7 +45,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 
 | Endpoint | Description | Request | Response | Errors |
 |---|---|---|---|---|
-| `POST /api/auth/login` | Sign in. After five failures a name is locked out for 15 minutes. | body: [Credentials](#credentials) | 200 [Session](#session) | 401, 429 |
+| `POST /api/auth/login` | Sign in. After five failures from one address, a name is locked out there for 15 minutes; past five failures from anywhere, its sign-ins are spaced out (up to a few seconds apart), except from addresses where it signed in before. | body: [Credentials](#credentials) | 200 [Session](#session) | 401, 429 |
 | `POST /api/auth/logout` | End this session. |  | 204 |  |
 | `PUT /api/auth/password` | Change your own password. Ends all your sessions, this one included. | body: [PasswordChange](#passwordchange) | 204 | 400, 429 |
 | `POST /api/auth/setup` | Create the first administrator and sign in. Only while no user exists, and only from the server's own machine (not through a proxy), at a loopback address (`localhost`, `127.0.0.1`, `[::1]`): a page of another site whose name resolves to this machine (DNS rebinding) is refused. | body: [Credentials](#credentials) | 200 [Session](#session) | 403, 409 |

@@ -299,6 +299,7 @@ line:
 | `web_dir` | `STL_WEB_DIR` | The built web client |
 | `ai.url` | `STL_AI_URL` | A running OpenAI-compatible model server for the AI tagger |
 | `ai.openrouter_url` | | OpenRouter's API base for the AI tagger (default `https://openrouter.ai/api`; for a proxy) |
+| `trusted_proxies` | `STL_TRUSTED_PROXIES` | Reverse proxies (addresses or ranges) whose forwarded client address counts for sign-in limits |
 
 Library settings (thumbnails per model and size, crawler warnings, sidecars, file deletion
 and sorting, AI temperature, …) live in `<data dir>/settings.json` and are edited on the

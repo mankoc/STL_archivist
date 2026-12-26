@@ -38,3 +38,6 @@ services:
       # STL_AI_URL: http://192.168.0.20:8080
       # Let compute workers (other PCs) do the embeddings instead of this server:
       # STL_COMPUTE: workers
+      # Behind a reverse proxy (its address, or its Docker network's range), so that
+      # sign-in limits count each client's address instead of the proxy's:
+      # STL_TRUSTED_PROXIES: 172.16.0.0/12

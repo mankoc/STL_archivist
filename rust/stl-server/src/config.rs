@@ -40,6 +40,8 @@ pub struct Config {
     pub components_mirror: Option<String>,
     /// Where CLIP embeddings and the AI tagger run (see `workers`).
     pub compute: Compute,
+    /// Reverse proxies whose forwarded client addresses count (see `peer`).
+    pub trusted_proxies: Vec<crate::peer::IpRange>,
 }
 
 /// `server.json` → `"compute"` (or `STL_COMPUTE`).
@@ -80,6 +82,8 @@ struct FileSettings {
     components_mirror: Option<String>,
     #[serde(default)]
     compute: Compute,
+    #[serde(default)]
+    trusted_proxies: Vec<crate::peer::IpRange>,
 }
 
 impl Config {
@@ -151,6 +155,10 @@ impl Config {
             Some("workers") => Compute::Workers,
             Some(other) => return Err(format!("STL_COMPUTE={other:?}: use local or workers")),
         };
+        let trusted_proxies = match env("STL_TRUSTED_PROXIES").filter(|v| !v.trim().is_empty()) {
+            Some(v) => v.split(',').map(str::parse).collect::<Result<_, _>>().map_err(|e| format!("STL_TRUSTED_PROXIES: {e}"))?,
+            None => file.trusted_proxies,
+        };
         Ok(Config {
             data_dir,
             bind,
@@ -163,6 +171,7 @@ impl Config {
             ai,
             components_mirror: file.components_mirror,
             compute,
+            trusted_proxies,
         })
     }
 }
@@ -253,5 +262,23 @@ mod tests {
         assert!(Config::resolve(&args(&["--data-dir", d, "--frobnicate"]), |_| None).is_err());
         std::fs::write(dir.path().join(SETTINGS_FILE), r#"{"bnid": "x"}"#).unwrap();
         assert!(Config::resolve(&args(&["--data-dir", d]), |_| None).is_err(), "unknown keys are refused");
+        std::fs::write(dir.path().join(SETTINGS_FILE), r#"{"trusted_proxies": ["proxy.lan"]}"#).unwrap();
+        let err = Config::resolve(&args(&["--data-dir", d]), |_| None).unwrap_err();
+        assert!(err.contains("proxy.lan"), "{err}");
+    }
+
+    #[test]
+    fn trusted_proxies() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path().to_str().unwrap();
+        assert!(Config::resolve(&args(&["--data-dir", d]), |_| None).unwrap().trusted_proxies.is_empty(), "none by default");
+        std::fs::write(dir.path().join(SETTINGS_FILE), r#"{"trusted_proxies": ["127.0.0.1", "172.16.0.0/12"]}"#).unwrap();
+        let c = Config::resolve(&args(&["--data-dir", d]), |_| None).unwrap();
+        assert_eq!(c.trusted_proxies, ["127.0.0.1".parse().unwrap(), "172.16.0.0/12".parse().unwrap()]);
+        let env = |k: &str| (k == "STL_TRUSTED_PROXIES").then(|| " ::1 , 10.0.0.0/8".to_string());
+        let c = Config::resolve(&args(&["--data-dir", d]), env).unwrap();
+        assert_eq!(c.trusted_proxies, ["::1".parse().unwrap(), "10.0.0.0/8".parse().unwrap()], "the environment wins");
+        let bad = |k: &str| (k == "STL_TRUSTED_PROXIES").then(|| "10.0.0.0/40".to_string());
+        assert!(Config::resolve(&args(&["--data-dir", d]), bad).unwrap_err().starts_with("STL_TRUSTED_PROXIES"));
     }
 }
