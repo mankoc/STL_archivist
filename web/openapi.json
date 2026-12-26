@@ -228,7 +228,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "Sign in. After five failures a name is locked out for 15 minutes.",
+        "summary": "Sign in. After five failures from one address, a name is locked out there for\n15 minutes; past five failures from anywhere, its sign-ins are spaced out (up\nto a few seconds apart), except from addresses where it signed in before.",
         "operationId": "post_auth_login",
         "requestBody": {
           "content": {

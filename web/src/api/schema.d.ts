@@ -86,7 +86,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sign in. After five failures a name is locked out for 15 minutes. */
+        /**
+         * Sign in. After five failures from one address, a name is locked out there for
+         *     15 minutes; past five failures from anywhere, its sign-ins are spaced out (up
+         *     to a few seconds apart), except from addresses where it signed in before.
+         */
         post: operations["post_auth_login"];
         delete?: never;
         options?: never;

@@ -20,6 +20,7 @@ pub mod library_settings;
 pub mod maint;
 pub mod monitor;
 mod names;
+pub mod peer;
 pub mod sidecars;
 pub mod sync;
 pub mod tools;

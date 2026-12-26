@@ -3,7 +3,9 @@
 //! login throttling.
 
 use std::collections::HashMap;
+use std::net::IpAddr;
 use std::sync::Mutex;
+use std::time::Duration;
 
 use axum::extract::FromRequestParts;
 use axum::extract::ws::WebSocketUpgrade;
@@ -16,9 +18,22 @@ use crate::{ApiError, AppState};
 
 pub const COOKIE: &str = "stl_session";
 
-/// Failed logins per name before the name is locked out for a while.
+/// Failed sign-ins of a name from one address before the name is locked out
+/// there for [`LOCKOUT_MS`]; from any address, before its checks are spaced out.
 const MAX_FAILURES: u32 = 5;
-const LOCKOUT_SECS: i64 = 15 * 60;
+/// How long failures count after the last one.
+const LOCKOUT_MS: i64 = 15 * 60 * 1000;
+/// The spacing of a name's checks once it has failed [`MAX_FAILURES`] times: it
+/// doubles with each failure from this, up to [`MAX_SPACING_MS`].
+const FIRST_SPACING_MS: i64 = 250;
+const MAX_SPACING_MS: i64 = 4000;
+/// The longest wait for a turn; beyond it an attempt is refused.
+const MAX_WAIT_MS: i64 = 10_000;
+/// How long a name skips the spacing at an address where it signed in.
+const KNOWN_MS: i64 = 30 * 24 * 3600 * 1000;
+/// The most names, or names with addresses, each table keeps: beyond it, the
+/// oldest go.
+const MAX_ENTRIES: usize = 100_000;
 
 /// The token a request carries, if any: `Authorization: Bearer` first, then the cookie.
 pub fn request_token(headers: &HeaderMap) -> Option<String> {
@@ -237,30 +252,214 @@ impl FromRequestParts<AppState> for Admin {
     }
 }
 
-/// Failed logins per (lower-cased) name: `(failures, time of the last one)`.
+/// Milliseconds since the Unix epoch: the throttle's clock.
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+}
+
+/// Password checks (sign-ins, and the current password of a password change)
+/// and their failures, which count for [`LOCKOUT_MS`] after the last one:
+///
+/// - per name and client address ([`crate::peer::throttle_key`]): after
+///   [`MAX_FAILURES`], the name is locked out at that address, so that nobody
+///   else can lock its owner out;
+/// - per name from any address: past [`MAX_FAILURES`] (checks under way
+///   included), its checks start a growing spacing apart (up to a few seconds),
+///   so that guesses from many addresses come no faster than that; an attempt
+///   whose turn is more than [`MAX_WAIT_MS`] away is refused. An address where
+///   the name signed in during the last [`KNOWN_MS`] skips this, so that guesses
+///   from elsewhere cannot keep its owner out.
 #[derive(Default)]
 pub struct LoginThrottle {
-    failures: Mutex<HashMap<String, (u32, i64)>>,
+    state: Mutex<Throttled>,
+}
+
+#[derive(Default)]
+struct Throttled {
+    clients: HashMap<(String, IpAddr), Tally>,
+    names: HashMap<String, Tally>,
+    /// Where each name signed in, and when last.
+    known: HashMap<(String, IpAddr), i64>,
+    /// When entries that no longer count were last dropped.
+    pruned_ms: i64,
+}
+
+#[derive(Default)]
+struct Tally {
+    failures: u32,
+    /// The last failure.
+    last_ms: i64,
+    /// Checks under way.
+    running: u32,
+    /// When the next check may start (names only).
+    next_ms: i64,
+}
+
+impl Tally {
+    /// The failures that still count.
+    fn counted(&self, now_ms: i64) -> u32 {
+        if now_ms - self.last_ms < LOCKOUT_MS { self.failures } else { 0 }
+    }
+
+    fn idle(&self) -> bool {
+        self.running == 0
+    }
+}
+
+impl Throttled {
+    /// Drop the entries that no longer count: at most once a minute, as it reads
+    /// them all.
+    fn prune(&mut self, now_ms: i64) {
+        if now_ms - self.pruned_ms < 60_000 {
+            return;
+        }
+        self.pruned_ms = now_ms;
+        let gone = |t: &Tally| t.idle() && t.counted(now_ms) == 0;
+        self.clients.retain(|_, t| !gone(t));
+        self.names.retain(|_, t| !gone(t));
+        self.known.retain(|_, &mut at| now_ms - at < KNOWN_MS);
+    }
+}
+
+/// Why a password check may not run now.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The name is locked out at this address, for so many more seconds.
+    Locked(i64),
+    /// [`MAX_FAILURES`] checks of the name from this address are under way.
+    Busy,
+    /// The name's next turn is too far away: try again in so many seconds.
+    Wait(i64),
+}
+
+/// A password check under way: it no longer counts as one once dropped.
+pub struct Attempt<'a> {
+    throttle: &'a LoginThrottle,
+    name: String,
+    client: IpAddr,
+}
+
+impl Drop for Attempt<'_> {
+    fn drop(&mut self) {
+        let mut st = self.throttle.lock();
+        let key = (self.name.clone(), self.client);
+        if let Some(t) = st.clients.get_mut(&key) {
+            t.running = t.running.saturating_sub(1);
+            if t.idle() && t.failures == 0 {
+                st.clients.remove(&key);
+            }
+        }
+        if let Some(t) = st.names.get_mut(&self.name) {
+            t.running = t.running.saturating_sub(1);
+            if t.idle() && t.failures == 0 {
+                st.names.remove(&self.name);
+            }
+        }
+    }
+}
+
+/// The spacing of a name's checks after `n` failures (or checks under way).
+fn spacing(n: u32) -> i64 {
+    match n.checked_sub(MAX_FAILURES) {
+        None => 0,
+        Some(past) => (FIRST_SPACING_MS << past.min(5)).min(MAX_SPACING_MS),
+    }
+}
+
+/// Milliseconds as whole seconds, rounded up.
+fn secs(ms: i64) -> i64 {
+    (ms + 999) / 1000
+}
+
+/// A name as failures count against it.
+fn name_key(name: &str) -> String {
+    name.trim().to_lowercase()
+}
+
+/// Make room for one more key in `map` when it holds `max`: the entry with the
+/// smallest `age` among those that may go (`idle`) goes.
+fn make_room<K: Clone + Eq + std::hash::Hash, V>(map: &mut HashMap<K, V>, max: usize, idle: impl Fn(&V) -> bool, age: impl Fn(&V) -> i64) {
+    if map.len() >= max
+        && let Some(k) = map.iter().filter(|(_, v)| idle(v)).min_by_key(|(_, v)| age(v)).map(|(k, _)| k.clone())
+    {
+        map.remove(&k);
+    }
 }
 
 impl LoginThrottle {
-    /// Seconds until `name` may try again, when it is locked out.
-    pub fn locked_for(&self, name: &str, now: i64) -> Option<i64> {
-        let map = self.failures.lock().unwrap_or_else(|e| e.into_inner());
-        let &(n, last) = map.get(&name.trim().to_lowercase())?;
-        let left = last + LOCKOUT_SECS - now;
-        (n >= MAX_FAILURES && left > 0).then_some(left)
+    fn lock(&self) -> std::sync::MutexGuard<'_, Throttled> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn failed(&self, name: &str, now: i64) {
-        let mut map = self.failures.lock().unwrap_or_else(|e| e.into_inner());
-        map.retain(|_, &mut (_, last)| now - last < LOCKOUT_SECS);
-        let e = map.entry(name.trim().to_lowercase()).or_insert((0, now));
-        *e = (e.0 + 1, now);
+    /// Start a check of `name`'s password from `client`: how long to wait for its
+    /// turn, and the attempt, which counts as under way until dropped.
+    pub fn begin(&self, name: &str, client: IpAddr, now_ms: i64) -> Result<(Duration, Attempt<'_>), Refusal> {
+        let (name, client) = (name_key(name), crate::peer::throttle_key(client));
+        let key = (name.clone(), client);
+        let mut st = self.lock();
+        if let Some(t) = st.clients.get(&key) {
+            let failures = t.counted(now_ms);
+            if failures >= MAX_FAILURES {
+                return Err(Refusal::Locked(secs(t.last_ms + LOCKOUT_MS - now_ms)));
+            }
+            if failures + t.running >= MAX_FAILURES {
+                return Err(Refusal::Busy);
+            }
+        }
+        let known = st.known.get(&key).is_some_and(|&at| now_ms - at < KNOWN_MS);
+        let t = st.names.entry(name.clone()).or_default();
+        let wait = if known {
+            0
+        } else {
+            let slot = t.next_ms.max(now_ms);
+            if slot - now_ms > MAX_WAIT_MS {
+                return Err(Refusal::Wait(secs(slot - now_ms)));
+            }
+            t.next_ms = slot + spacing(t.counted(now_ms) + t.running);
+            slot - now_ms
+        };
+        t.running += 1;
+        st.clients.entry(key).or_default().running += 1;
+        Ok((Duration::from_millis(wait as u64), Attempt { throttle: self, name, client }))
     }
 
-    pub fn succeeded(&self, name: &str) {
-        self.failures.lock().unwrap_or_else(|e| e.into_inner()).remove(&name.trim().to_lowercase());
+    /// Seconds until `name` may be tried again from `client`, when it is locked
+    /// out there.
+    pub fn locked_for(&self, name: &str, client: IpAddr, now_ms: i64) -> Option<i64> {
+        let st = self.lock();
+        let t = st.clients.get(&(name_key(name), crate::peer::throttle_key(client)))?;
+        (t.counted(now_ms) >= MAX_FAILURES).then(|| secs(t.last_ms + LOCKOUT_MS - now_ms))
+    }
+
+    pub fn failed(&self, name: &str, client: IpAddr, now_ms: i64) {
+        let (name, client) = (name_key(name), crate::peer::throttle_key(client));
+        let mut st = self.lock();
+        st.prune(now_ms);
+        make_room(&mut st.clients, MAX_ENTRIES, Tally::idle, |t| t.last_ms);
+        make_room(&mut st.names, MAX_ENTRIES, Tally::idle, |t| t.last_ms);
+        let bump = |t: &mut Tally| {
+            t.failures = t.counted(now_ms) + 1;
+            t.last_ms = now_ms;
+        };
+        bump(st.clients.entry((name.clone(), client)).or_default());
+        bump(st.names.entry(name).or_default());
+    }
+
+    /// `name` signed in from `client`: its failures there end, and so does the
+    /// spacing of its checks; that address now skips the spacing.
+    pub fn succeeded(&self, name: &str, client: IpAddr, now_ms: i64) {
+        let (name, client) = (name_key(name), crate::peer::throttle_key(client));
+        let mut st = self.lock();
+        st.prune(now_ms);
+        if let Some(t) = st.clients.get_mut(&(name.clone(), client)) {
+            t.failures = 0;
+        }
+        if let Some(t) = st.names.get_mut(&name) {
+            t.failures = 0;
+            t.next_ms = 0;
+        }
+        make_room(&mut st.known, MAX_ENTRIES, |_| true, |&at| at);
+        st.known.insert((name, client), now_ms);
     }
 }
 
@@ -333,17 +532,132 @@ mod tests {
         assert!(!same_origin(&h, &Uri::from_static("/api/events")));
     }
 
+    fn ip(s: &str) -> IpAddr {
+        s.parse().unwrap()
+    }
+
+    /// Fail `name`'s password from `client` at `now`.
+    fn fail(t: &LoginThrottle, name: &str, client: IpAddr, now: i64) {
+        let (_, _attempt) = t.begin(name, client, now).expect("a turn");
+        t.failed(name, client, now);
+    }
+
     #[test]
-    fn throttle_locks_after_repeated_failures() {
+    fn repeated_failures_lock_a_name_out_at_their_address_only() {
         let t = LoginThrottle::default();
+        let (a, b) = (ip("198.51.100.1"), ip("198.51.100.2"));
         for i in 0..MAX_FAILURES {
-            assert_eq!(t.locked_for("Bob", 100), None, "after {i} failures");
-            t.failed("bob ", 100);
+            assert_eq!(t.locked_for("Bob", a, 100), None, "after {i} failures");
+            fail(&t, "bob ", a, 100);
         }
-        assert_eq!(t.locked_for("BOB", 100), Some(LOCKOUT_SECS));
-        assert_eq!(t.locked_for("bob", 100 + LOCKOUT_SECS), None, "the lockout ends");
-        t.succeeded("bob");
-        assert_eq!(t.locked_for("bob", 101), None);
+        let lockout = LOCKOUT_MS / 1000;
+        assert_eq!(t.locked_for("BOB", a, 100), Some(lockout));
+        assert_eq!(t.begin("bob", a, 100).err(), Some(Refusal::Locked(lockout)));
+        assert_eq!(t.locked_for("bob", a, 100 + LOCKOUT_MS), None, "the lockout ends");
+
+        // A second address signs in while the first is locked out.
+        assert_eq!(t.locked_for("bob", b, 100), None);
+        let (wait, attempt) = t.begin("bob", b, 100).expect("not locked out here");
+        assert_eq!(wait, Duration::ZERO, "the first check after the failures goes at once");
+        t.succeeded("bob", b, 100);
+        drop(attempt);
+        assert_eq!(t.locked_for("bob", a, 101), Some(lockout), "the address that failed stays locked out");
+
+        // An IPv6 network counts as one address.
+        for _ in 0..MAX_FAILURES {
+            fail(&t, "carol", ip("2001:db8:0:1::1"), 100);
+        }
+        assert!(t.locked_for("carol", ip("2001:db8:0:1::ffff"), 100).is_some());
+        assert_eq!(t.locked_for("carol", ip("2001:db8:0:2::1"), 100), None);
+    }
+
+    #[test]
+    fn failures_from_many_addresses_space_a_names_checks_out() {
+        let t = LoginThrottle::default();
+        let addr = |i: u8| IpAddr::from([198, 51, 100, i]);
+        for i in 0..MAX_FAILURES as u8 {
+            fail(&t, "eve", addr(i), 0);
+        }
+        assert_eq!(t.locked_for("eve", addr(0), 0), None, "no address failed five times");
+        // Checks of the name now start further and further apart (those under way
+        // count), until a turn is too far away.
+        let mut waits = vec![];
+        let mut held = vec![];
+        let refusal = loop {
+            match t.begin("eve", addr(100 + held.len() as u8), 0) {
+                Ok((wait, attempt)) => {
+                    waits.push(wait.as_millis());
+                    held.push(attempt);
+                }
+                Err(r) => break r,
+            }
+        };
+        assert_eq!(waits, [0, 250, 750, 1750, 3750, 7750]);
+        assert_eq!(refusal, Refusal::Wait(12));
+        assert_eq!(spacing(MAX_FAILURES + 20), MAX_SPACING_MS);
+        drop(held);
+        // Once those turns have passed, the spacing is the failures' alone.
+        let (wait, _attempt) = t.begin("eve", addr(200), 20_000).unwrap();
+        assert_eq!(wait, Duration::ZERO);
+        // A sign-in ends it.
+        t.succeeded("eve", addr(200), 20_000);
+        assert_eq!(t.begin("eve", addr(201), 20_000).unwrap().0, Duration::ZERO);
+        assert_eq!(t.begin("eve", addr(202), 20_000).unwrap().0, Duration::ZERO);
+    }
+
+    #[test]
+    fn checks_sent_together_count_before_they_fail() {
+        let t = LoginThrottle::default();
+        let a = ip("198.51.100.1");
+        let held: Vec<_> = (0..MAX_FAILURES).map(|_| t.begin("dan", a, 0).expect("a turn").1).collect();
+        assert_eq!(t.begin("dan", a, 0).err(), Some(Refusal::Busy), "from one address");
+        // From many addresses at once, the spacing starts at once too.
+        let others: Vec<_> = (1..=3u8).map(|i| t.begin("dan", IpAddr::from([203, 0, 113, i]), 0).expect("a turn").0.as_millis()).collect();
+        assert_eq!(others, [0, 250, 500]);
+        drop(held);
+        assert!(t.begin("dan", a, 0).is_ok(), "they ended without failing");
+        let st = t.lock();
+        assert!(st.clients.is_empty() && st.names.is_empty(), "attempts that did not fail leave nothing behind");
+    }
+
+    #[test]
+    fn an_address_where_the_name_signed_in_skips_the_spacing() {
+        let t = LoginThrottle::default();
+        let home = ip("192.0.2.1");
+        drop(t.begin("ann", home, 0).unwrap());
+        t.succeeded("ann", home, 0);
+        let addr = |i: u8| IpAddr::from([198, 51, 100, i]);
+        for i in 0..MAX_FAILURES as u8 {
+            fail(&t, "ann", addr(i), 1000);
+        }
+        let mut held = vec![];
+        while let Ok((_, attempt)) = t.begin("ann", addr(100 + held.len() as u8), 1000) {
+            held.push(attempt);
+        }
+        assert!(matches!(t.begin("ann", addr(250), 1000).err(), Some(Refusal::Wait(_))), "others wait for a turn");
+        assert_eq!(t.begin("ann", home, 1000).unwrap().0, Duration::ZERO, "the owner's address goes at once");
+        // Thirty days on, the address is no longer known: it waits like the others.
+        let later = KNOWN_MS + 1;
+        let (_, _first) = t.begin("ann", addr(251), later).unwrap();
+        assert!(t.begin("ann", home, later).unwrap().0 > Duration::ZERO);
+    }
+
+    #[test]
+    fn tables_keep_the_newest_entries() {
+        let mut map: HashMap<&str, (bool, i64)> = HashMap::from([("old", (true, 1)), ("busy", (false, 0)), ("new", (true, 5))]);
+        make_room(&mut map, 3, |v| v.0, |v| v.1);
+        assert_eq!(map.len(), 2);
+        assert!(!map.contains_key("old"), "the oldest that may go");
+        make_room(&mut map, 3, |v| v.0, |v| v.1);
+        assert_eq!(map.len(), 2, "below the limit nothing goes");
+
+        let t = LoginThrottle::default();
+        fail(&t, "gone", ip("198.51.100.1"), 0);
+        fail(&t, "kept", ip("198.51.100.1"), LOCKOUT_MS - 1);
+        assert_eq!(t.lock().names.len(), 2, "both still count");
+        t.lock().prune(LOCKOUT_MS + 60_000);
+        let names: Vec<String> = t.lock().names.keys().cloned().collect();
+        assert_eq!(names, ["kept"], "failures that no longer count are dropped");
     }
 
     #[test]

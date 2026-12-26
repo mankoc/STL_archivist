@@ -1,6 +1,6 @@
 //! Sign-in: status, first-run setup, login, logout, own password.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use axum::Json;
 use axum::extract::{ConnectInfo, State};
@@ -100,26 +100,25 @@ pub async fn setup(
     Ok(signed_in(token, user, &headers))
 }
 
-/// Sign in. After five failures a name is locked out for 15 minutes.
+/// Sign in. After five failures from one address, a name is locked out there for
+/// 15 minutes; past five failures from anywhere, its sign-ins are spaced out (up
+/// to a few seconds apart), except from addresses where it signed in before.
 #[utoipa::path(post, path = "/api/auth/login", tag = "auth", request_body = Credentials,
     responses((status = 200, body = Session), (status = 401, body = crate::error::ErrorBody),
               (status = 429, body = crate::error::ErrorBody)))]
-pub async fn login(State(lib): State<AppState>, headers: HeaderMap, Json(c): Json<Credentials>) -> Result<Response, ApiError> {
+pub async fn login(
+    State(lib): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(c): Json<Credentials>,
+) -> Result<Response, ApiError> {
     // No account has such a name: neither hash anything for it nor remember it.
     if c.name.trim().chars().count() > accounts::MAX_NAME {
         return Err(ApiError::new(StatusCode::UNAUTHORIZED, "wrong name or password"));
     }
-    if let Some(e) = locked(&lib, &c.name) {
-        return Err(e);
-    }
     let name = c.name.clone();
-    // Each check takes about 19 MB, and anyone can ask for one.
-    let _permit = lib.password_checks.acquire().await.map_err(|e| ApiError::internal(e.to_string()))?;
-    // Again: attempts sent together all waited here, and the failures of those before
-    // them may have locked the name meanwhile.
-    if let Some(e) = locked(&lib, &name) {
-        return Err(e);
-    }
+    let client = client_addr(&lib, peer, &headers);
+    let (_attempt, _permit) = check_turn(&lib, &name, client).await?;
     let found = lib
         .run(move |lib| {
             Ok(lib.accounts.with(|db| {
@@ -130,22 +129,51 @@ pub async fn login(State(lib): State<AppState>, headers: HeaderMap, Json(c): Jso
         .await?;
     match found {
         Some((token, user)) => {
-            lib.logins.succeeded(&name);
+            lib.logins.succeeded(&name, client, auth::now_ms());
             Ok(signed_in(token, user, &headers))
         }
         None => {
-            lib.logins.failed(&name, accounts::now());
-            tracing::warn!(name = %name, "failed sign-in");
+            lib.logins.failed(&name, client, auth::now_ms());
+            tracing::warn!(name = %name, client = %client, "failed sign-in");
             Err(ApiError::new(StatusCode::UNAUTHORIZED, "wrong name or password"))
         }
     }
 }
 
-/// A 429 while `name` is locked out after failed password checks.
-fn locked(lib: &AppState, name: &str) -> Option<ApiError> {
-    lib.logins.locked_for(name, accounts::now()).map(|left| {
-        ApiError::new(StatusCode::TOO_MANY_REQUESTS, format!("too many failed sign-ins; try again in {} minutes", (left + 59) / 60))
-    })
+/// The address a request comes from (behind a trusted proxy, the one it forwarded).
+fn client_addr(lib: &AppState, peer: SocketAddr, headers: &HeaderMap) -> IpAddr {
+    crate::peer::client_ip(peer.ip(), headers, &lib.config.trusted_proxies)
+}
+
+/// Wait for a check of `name`'s password from `client`: its turn (see
+/// [`auth::LoginThrottle`]), then one of the checks that may run at once (each
+/// takes about 19 MB, and anyone can ask for one). Refused (429) while the name
+/// is locked out there, or when its turn is too far away.
+async fn check_turn<'a>(
+    lib: &'a AppState,
+    name: &str,
+    client: IpAddr,
+) -> Result<(auth::Attempt<'a>, tokio::sync::SemaphorePermit<'a>), ApiError> {
+    let (wait, attempt) = lib.logins.begin(name, client, auth::now_ms()).map_err(refused)?;
+    if !wait.is_zero() {
+        tokio::time::sleep(wait).await;
+    }
+    let permit = lib.password_checks.acquire().await.map_err(|e| ApiError::internal(e.to_string()))?;
+    // Again: the failures of the attempts that went before may have locked the name
+    // out meanwhile.
+    if let Some(left) = lib.logins.locked_for(name, client, auth::now_ms()) {
+        return Err(refused(auth::Refusal::Locked(left)));
+    }
+    Ok((attempt, permit))
+}
+
+fn refused(r: auth::Refusal) -> ApiError {
+    let message = match r {
+        auth::Refusal::Locked(secs) => format!("too many failed sign-ins; try again in {} minutes", (secs + 59) / 60),
+        auth::Refusal::Busy => "too many sign-ins at once; wait for them to finish".to_string(),
+        auth::Refusal::Wait(secs) => format!("too many failed sign-ins for this name; try again in {secs} seconds"),
+    };
+    ApiError::new(StatusCode::TOO_MANY_REQUESTS, message)
 }
 
 /// End this session.
@@ -167,25 +195,22 @@ pub struct PasswordChange {
     responses((status = 204), (status = 400, body = crate::error::ErrorBody), (status = 429, body = crate::error::ErrorBody)))]
 pub async fn change_password(
     State(lib): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     me: CurrentUser,
     Json(p): Json<PasswordChange>,
 ) -> Result<Response, ApiError> {
-    // Checked like a sign-in: the same memory bound, and the same lockout for guesses.
+    // Checked like a sign-in: the same memory bound, and the same limits for guesses.
     let name = me.user.name.clone();
-    if let Some(e) = locked(&lib, &name) {
-        return Err(e);
-    }
-    let _permit = lib.password_checks.acquire().await.map_err(|e| ApiError::internal(e.to_string()))?;
-    if let Some(e) = locked(&lib, &name) {
-        return Err(e);
-    }
+    let client = client_addr(&lib, peer, &headers);
+    let (_attempt, _permit) = check_turn(&lib, &name, client).await?;
     let id = me.user.id;
     let changed = lib.run(move |lib| Ok(lib.accounts.with(|c| accounts::change_own_password(c, id, &p.current, &p.new)))).await?;
     if let Err(accounts::AccountError::Invalid(m)) = &changed
         && m == accounts::WRONG_CURRENT
     {
-        lib.logins.failed(&name, accounts::now());
-        tracing::warn!(name = %name, "wrong current password");
+        lib.logins.failed(&name, client, auth::now_ms());
+        tracing::warn!(name = %name, client = %client, "wrong current password");
     }
     changed?;
     Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, auth::clear_cookie())]).into_response())

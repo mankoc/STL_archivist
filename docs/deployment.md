@@ -288,7 +288,20 @@ administrator on the server itself (in a browser on that machine, at `http://loc
 refused too, so that a web page whose name its owner points at this machine (DNS rebinding)
 cannot create it.
 
-After five failed sign-ins, an account name is locked out for 15 minutes.
+**Failed sign-ins:** after five failed sign-ins from one address, the name is locked out at
+that address for 15 minutes (an IPv6 address counts with its /64 network); from other
+addresses its owner still signs in. Past five failures from anywhere, sign-ins of that name
+are spaced out, up to 4 seconds apart, and one whose turn is more than 10 seconds away is
+refused for the moment; an address where the name signed in during the last 30 days (since
+the server started) skips this. A wrong current password when changing one's own password
+counts the same way.
+
+**Behind a reverse proxy** every client arrives from the proxy's address, so they would all
+share one lockout. List the proxy in `trusted_proxies` (`"trusted_proxies": ["127.0.0.1",
+"::1"]` in `server.json` for one on the same machine; a range such as `172.16.0.0/12` for a
+Docker network) and the client address it forwards counts instead (`X-Forwarded-For`, else
+`Forwarded`, else `X-Real-IP`; Caddy and the nginx example above send the first). List only
+your own proxies: from anywhere else a forwarded address is ignored, as anyone can write one.
 
 ## Configuration reference
 
@@ -308,6 +321,7 @@ the command line (later wins).
 | `web_dir` | `STL_WEB_DIR` | | `web/` beside the server | The built web client |
 | `ai` | `STL_AI_URL` (for `ai.url`) | | `<data dir>/ai` | AI tagger model server, see below |
 | `compute` | `STL_COMPUTE` | | `local` | `workers`: CLIP and the AI tagger run only on compute workers, see below |
+| `trusted_proxies` | `STL_TRUSTED_PROXIES` (comma-separated) | | none | Reverse proxies (addresses, or ranges such as `172.16.0.0/12`) whose forwarded client address counts for sign-in limits, see *HTTPS and remote access* |
 | | `STL_LOG` | | `info` | Log detail (`error`, `warn`, `info`, `debug`) |
 
 ¹ Windows `%LOCALAPPDATA%\stlLibrary`, Linux `$XDG_DATA_HOME/stlLibrary` (usually

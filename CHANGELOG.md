@@ -63,6 +63,13 @@
 - **The launcher keeps one entry per server:** adding a server again under another spelling of its address
   (`http://nas:8770` beside a remembered `http://nas:8770/`, another case, or a page's address) no longer
   leaves two entries: the new one replaces the old, and keeps its name unless you type another.
+- **Nobody can lock an account out from elsewhere:** failed sign-ins now count per name *and* address: five
+  from one address lock the name out there for 15 minutes (an IPv6 address counts with its /64), while its owner
+  still signs in from other addresses. Against guessing from many addresses, past five failures from anywhere a
+  name's sign-ins are spaced out (up to 4 seconds apart; one more than 10 seconds away is refused for the
+  moment), except from addresses where it signed in during the last 30 days. Behind a reverse proxy, list it in
+  the new `trusted_proxies` setting (`server.json`, or `STL_TRUSTED_PROXIES`) so that the client address it
+  forwards counts; without it, all its clients share the proxy's address, as before.
 
 ## 2026.50.3 — 2026-12-13
 

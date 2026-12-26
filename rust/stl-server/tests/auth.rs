@@ -3,7 +3,7 @@
 mod common;
 
 use axum::http::{StatusCode, header};
-use common::{LOCAL, REMOTE, call, empty_library, request, send_from};
+use common::{LOCAL, REMOTE, call, empty_library, library_with, request, send_from};
 use serde_json::json;
 use stl_server::accounts::Role;
 
@@ -76,6 +76,39 @@ async fn repeated_failures_lock_the_name_out() {
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "locked out even with the right password");
     let r = call(s, "POST", "/api/auth/login", None, Some(json!({"name": "nobody", "password": "password123"}))).await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED, "other names are unaffected");
+    // Only at that address: the name's owner still signs in from another one.
+    let r = send_from(s, REMOTE, request("POST", "/api/auth/login", None, Some(json!({"name": "bob", "password": "password123"})))).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
+    let r = call(s, "POST", "/api/auth/login", None, Some(json!({"name": "bob", "password": "password123"}))).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "still locked out where the failures came from");
+}
+
+/// Behind a trusted proxy, failures count against the client address it
+/// forwarded; a forwarded address from anyone else counts for nothing.
+#[tokio::test]
+async fn failures_count_per_forwarded_address_behind_a_trusted_proxy() {
+    let login = |password: &str, forwarded: &str| {
+        let mut req = request("POST", "/api/auth/login", None, Some(json!({"name": "bob", "password": password})));
+        req.headers_mut().insert("x-forwarded-for", forwarded.parse().unwrap());
+        req
+    };
+    let lib = library_with(|c| c.trusted_proxies = vec!["127.0.0.0/8".parse().unwrap()]);
+    lib.user("bob", Role::Viewer);
+    for _ in 0..5 {
+        assert_eq!(send_from(&lib.state, LOCAL, login("wrong-password", "198.51.100.1")).await.status, StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(send_from(&lib.state, LOCAL, login("password123", "198.51.100.1")).await.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(send_from(&lib.state, LOCAL, login("password123", "198.51.100.2")).await.status, StatusCode::OK, "another client of the proxy");
+    let r = send_from(&lib.state, REMOTE, login("password123", "198.51.100.1")).await;
+    assert_eq!(r.status, StatusCode::OK, "a peer that is no proxy counts as itself");
+
+    let lib = empty_library();
+    lib.user("bob", Role::Viewer);
+    for _ in 0..5 {
+        send_from(&lib.state, LOCAL, login("wrong-password", "198.51.100.1")).await;
+    }
+    let r = send_from(&lib.state, LOCAL, login("password123", "198.51.100.2")).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "no trusted proxy: the peer's address counts");
 }
 
 /// Attempts sent together all passed the lockout check before the first of them failed,
@@ -171,7 +204,7 @@ async fn own_password_and_settings() {
         last = call(s, "PUT", "/api/auth/password", Some(&token), Some(wrong.clone())).await.status;
     }
     assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
-    lib.state.logins.succeeded("carol");
+    lib.state.logins.succeeded("carol", "127.0.0.1".parse().unwrap(), stl_server::auth::now_ms());
     let ok = json!({"current": "password123", "new": "brand new password"});
     assert_eq!(call(s, "PUT", "/api/auth/password", Some(&token), Some(ok)).await.status, StatusCode::NO_CONTENT);
     assert_eq!(call(s, "GET", "/api/me/settings", Some(&token), None).await.status, StatusCode::UNAUTHORIZED, "sessions end");
