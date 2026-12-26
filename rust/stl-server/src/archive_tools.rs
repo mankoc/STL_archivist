@@ -155,21 +155,22 @@ fn trash(settings: &LibrarySettings) -> Option<PathBuf> {
     (settings.use_trash_folder() && !path.is_empty()).then(|| PathBuf::from(path))
 }
 
-/// `_move_to_trash`: move the archive into the trash folder (a free name) and
-/// write a JSON recovery note beside it.
+/// `_move_to_trash`: move the archive into the trash folder (a free name: a file
+/// already there is never replaced) and write a JSON recovery note beside it.
 fn move_to_trash(file: &Path, trash: &Path, title: Option<&str>, creator: Option<&str>, hash: Option<&str>) -> Result<(), String> {
     let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let suffix = file.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
     let mut dest = trash.join(file.file_name().ok_or("no file name")?);
     let mut n = 1;
-    while dest.exists() {
-        dest = trash.join(format!("{stem}_{n}{suffix}"));
-        n += 1;
-    }
-    if std::fs::rename(file, &dest).is_err() {
-        // Another drive: copy, then remove.
-        std::fs::copy(file, &dest).map_err(|e| e.to_string())?;
-        std::fs::remove_file(file).map_err(|e| e.to_string())?;
+    loop {
+        match stl_core::fsmove::move_no_replace(file, &dest) {
+            Ok(()) => break,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && n <= 10_000 => {
+                dest = trash.join(format!("{stem}_{n}{suffix}"));
+                n += 1;
+            }
+            Err(e) => return Err(e.to_string()),
+        }
     }
     let note = serde_json::json!({
         "original_path": file.to_string_lossy(),

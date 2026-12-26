@@ -170,6 +170,16 @@ async fn delete_files_to_the_trash() {
     assert!(note["original_path"].as_str().unwrap().ends_with("Dragon.zip"));
     assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM models"), 0);
 
+    // Another archive of that name keeps the first one in the trash.
+    write_zip(&root.join("Studio").join("Dragon.zip"), &[("dragon.stl", b"solid d2\nendsolid\n")]);
+    run(&lib, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy()})).await;
+    let again: i64 = scalar(&lib, "SELECT id FROM models");
+    let first = std::fs::read(trash.join("Dragon.zip")).unwrap();
+    run(&lib, &ed, json!({"kind": "delete_files", "ids": [again]})).await;
+    assert_eq!(std::fs::read(trash.join("Dragon.zip")).unwrap(), first, "the first one stays");
+    assert!(trash.join("Dragon_1.zip").is_file() && trash.join("Dragon_1.zip.json").is_file());
+    assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM models"), 0);
+
     // Nothing deleted: the job fails with the reason, and the record stays.
     write_zip(&root.join("Studio").join("Knight.zip"), &[("knight.stl", b"solid k\nendsolid\n")]);
     run(&lib, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy()})).await;
