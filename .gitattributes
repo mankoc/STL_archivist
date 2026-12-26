@@ -4,6 +4,7 @@ rust/stl-core/src/storage/schema_sql.rs text eol=lf
 docker/* text eol=lf
 # Shell scripts run on Linux / macOS.
 *.sh text eol=lf
+tools/hooks/* text eol=lf
 # Batch files run in cmd, which needs CRLF (labels and goto break with LF).
 *.bat text eol=crlf
 # Debian package files (maintainer scripts, the service, its settings) run on Linux.

@@ -3,10 +3,15 @@
 Run after `npm run gen:api` (which refreshes web/openapi.json from the server):
 
     python tools/api_doc.py
+
+`--check` writes nothing and exits 1 when docs/api.md is not what it would write
+(tools/check.ps1 and tools/check.sh run it).
 """
 
+import argparse
 import json
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -125,7 +130,8 @@ def anchor(title):
     return re.sub(r"[^a-z0-9 -]", "", title.lower()).replace(" ", "-")
 
 
-def main():
+def render():
+    """docs/api.md's text, and how many endpoints it lists."""
     doc = json.loads(SOURCE.read_text(encoding="utf-8"))
     info = doc["info"]
     ops = {}
@@ -203,9 +209,26 @@ def main():
             out.append("")
         else:
             out += [f"Type: {type_of(schema)}", ""]
-    TARGET.write_text("\n".join(out).rstrip() + "\n", encoding="utf-8", newline="\n")
-    print(f"{TARGET.relative_to(ROOT)}: {total} endpoints")
+    return "\n".join(out).rstrip() + "\n", total
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Write docs/api.md from web/openapi.json.")
+    parser.add_argument("--check", action="store_true", help="write nothing; exit 1 when docs/api.md is out of date")
+    args = parser.parse_args()
+    text, total = render()
+    name = TARGET.relative_to(ROOT).as_posix()
+    if args.check:
+        # Read in text mode: a checkout with CRLF line endings is as current as one with LF.
+        if TARGET.exists() and TARGET.read_text(encoding="utf-8") == text:
+            print(f"{name} is current ({total} endpoints)")
+            return 0
+        print(f"{name} is out of date: run `npm run gen:api` in web/, then `python tools/api_doc.py`")
+        return 1
+    TARGET.write_text(text, encoding="utf-8", newline="\n")
+    print(f"{name}: {total} endpoints")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

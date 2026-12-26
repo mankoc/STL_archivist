@@ -39,6 +39,9 @@ npm run gen:viewer   # after changing rust/stl-viewer or the MeshPeek tag: web/s
 # Checks (all must pass)
 cd rust && cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings
 cd web && npm test && npm run lint && npx tsc --noEmit -p .
+# ... or all of them in turn, with `python tools/api_doc.py --check`, and a summary for the PR:
+.\tools\check.ps1          # Windows (finds rc.exe when RC is unset); ./tools/check.sh elsewhere
+.\tools\check.ps1 web      # only some parts: rust, web, api
 ```
 
 `rust-toolchain.toml` pins the Rust version for development and CI; `RUST_VERSION` in

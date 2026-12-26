@@ -1,0 +1,13 @@
+#!/bin/sh
+# Optional: run every check (tools/check.sh) before a push. Turn it on for a clone with
+#
+#     git config core.hooksPath tools/hooks
+#
+# and off with `git config --unset core.hooksPath`; `git push --no-verify` skips it once.
+# A push that only deletes branches or tags is not checked.
+changes=no
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case $local_sha in *[!0]*) changes=yes ;; esac
+done
+[ "$changes" = yes ] || exit 0
+exec "$(git rev-parse --show-toplevel)/tools/check.sh" </dev/null

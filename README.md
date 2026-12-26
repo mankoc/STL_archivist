@@ -459,6 +459,14 @@ offered as updates.
 No workflow runs by itself: the checks (*Server, web client and desktop shell*), Debian packages
 and Nightly run only from *Actions*, and the nightly and MeshPeek schedules are disabled on GitHub.
 
+Before a pull request, run every check with `.\tools\check.ps1` (Windows) or `./tools/check.sh`:
+the Rust tests and clippy, the web client's tests, lint and type check, and whether
+`docs/api.md` is current, one after another. It ends with a summary to paste into the pull
+request and exits 1 when a check failed; `check.ps1 web` (or `rust`, `api`) runs only those
+parts. On Windows it finds Node.js, Python and the Windows SDK's `rc.exe` when they are not on
+`PATH`. To run it before every push: `git config core.hooksPath tools/hooks` (a push that only
+deletes branches is not checked; `git push --no-verify` skips it once).
+
 ## License
 
 This project is licensed under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License](https://creativecommons.org/licenses/by-nc-sa/4.0/) (CC BY-NC-SA 4.0).
