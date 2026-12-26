@@ -12,7 +12,7 @@ import { inDesktopShell } from "../desktop";
 import { ComponentsPanel } from "../jobs/ComponentsPanel";
 import { MaintenanceTab } from "../jobs/MaintenanceTab";
 import { BackupsTab, SidecarsTab, WorkersTab } from "../jobs/SettingsTabs";
-import { AccountSettings, MeshPeekSettings, PackerSettings } from "./AccountTab";
+import { AccountSettings, MeshPeekSettings, PackerSettings, SignInSettings } from "./AccountTab";
 import { LibrarySettingsForm } from "./LibraryTab";
 import { currentHash } from "../shell/route";
 import { settingsTab } from "./tabs";
@@ -65,6 +65,7 @@ export function SettingsPage() {
       <Tabs.Panel value="account">
         <Stack maw={520}>
           <AccountSettings />
+          <SignInSettings />
           {inDesktopShell() && <MeshPeekSettings />}
           {inDesktopShell() && <PackerSettings />}
         </Stack>

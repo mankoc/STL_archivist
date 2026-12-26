@@ -24,7 +24,8 @@ pub async fn list(State(lib): State<AppState>, _me: CurrentUser) -> Result<Json<
 pub struct WorkerToken {
     /// A new compute worker session of the signed-in user, for `stl-server worker`
     /// (`STL_WORKER_TOKEN`): it opens `/api/workers/connect` and no other route.
-    /// Signing out elsewhere does not end it; `DELETE /api/workers/tokens/{id}` does.
+    /// Signing out (here or everywhere else) does not end it; `DELETE
+    /// /api/workers/tokens/{id}` or a password change does.
     pub token: String,
 }
 

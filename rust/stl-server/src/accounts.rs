@@ -18,6 +18,9 @@ pub const DB_FILE: &str = "server.db";
 
 /// A session lasts this long after its last use.
 pub const SESSION_IDLE_SECS: i64 = 30 * 24 * 3600;
+/// A session ends this long after it began, used or not (compute workers'
+/// sessions, which open only their connection, end when idle only).
+pub const SESSION_MAX_SECS: i64 = 90 * 24 * 3600;
 /// `last_used` is refreshed at most this often.
 const TOUCH_SECS: i64 = 60;
 
@@ -242,12 +245,26 @@ pub fn delete_user(conn: &Connection, id: i64) -> Result<()> {
 /// What [`change_own_password`] answers to a wrong current password.
 pub const WRONG_CURRENT: &str = "the current password is wrong";
 
-pub fn change_own_password(conn: &Connection, id: i64, current: &str, new: &str) -> Result<()> {
+/// Change user `id`'s password, given the current one. Their other sessions end
+/// (a session may have leaked: that is why passwords change); `session`'s stays.
+pub fn change_own_password(conn: &Connection, id: i64, current: &str, new: &str, session: &str) -> Result<()> {
     let hash: String = conn.query_row("SELECT password_hash FROM users WHERE id = ?1", [id], |r| r.get(0))?;
     if !verify_password(current, &hash) {
         return Err(AccountError::Invalid(WRONG_CURRENT.into()));
     }
-    update_user(conn, id, None, None, Some(new)).map(|_| ())
+    check_password(new)?;
+    conn.execute("UPDATE users SET password_hash = ?2 WHERE id = ?1", params![id, hash_password(new)?])?;
+    end_other_sessions(conn, id, session, true)?;
+    Ok(())
+}
+
+/// End user `id`'s sessions other than `session`, and their compute workers'
+/// sessions when `workers`: how many ended.
+pub fn end_other_sessions(conn: &Connection, id: i64, session: &str, workers: bool) -> Result<usize> {
+    Ok(conn.execute(
+        "DELETE FROM sessions WHERE user_id = ?1 AND token_hash <> ?2 AND (?3 OR worker = 0)",
+        params![id, token_hash(session), workers],
+    )?)
 }
 
 /// The enabled user with these credentials, if any. Runs a hash check even for
@@ -301,7 +318,10 @@ fn new_session(conn: &Connection, user_id: i64, worker: bool) -> Result<String> 
     OsRng.fill_bytes(&mut bytes);
     let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
     let t = now();
-    conn.execute("DELETE FROM sessions WHERE last_used < ?1", [t - SESSION_IDLE_SECS])?;
+    conn.execute(
+        "DELETE FROM sessions WHERE last_used < ?1 OR (worker = 0 AND created_at < ?2)",
+        params![t - SESSION_IDLE_SECS, t - SESSION_MAX_SECS],
+    )?;
     conn.execute(
         "INSERT INTO sessions (token_hash, user_id, created_at, last_used, worker) VALUES (?1, ?2, ?3, ?3, ?4)",
         params![token_hash(&token), user_id, t, worker],
@@ -322,19 +342,19 @@ pub fn worker_session_user(conn: &Connection, token: &str) -> Result<Option<User
 fn live_session(conn: &Connection, token: &str, worker_ok: bool) -> Result<Option<User>> {
     let hash = token_hash(token);
     let t = now();
-    let row: Option<(User, i64, bool)> = conn
+    let row: Option<(User, i64, bool, i64)> = conn
         .query_row(
-            "SELECT u.id, u.name, u.role, u.disabled, s.last_used, s.worker FROM sessions s \
+            "SELECT u.id, u.name, u.role, u.disabled, s.last_used, s.worker, s.created_at FROM sessions s \
              JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?1",
             [&hash],
-            |r| Ok((user_from_row(r)?, r.get(4)?, r.get(5)?)),
+            |r| Ok((user_from_row(r)?, r.get(4)?, r.get(5)?, r.get(6)?)),
         )
         .optional()?;
-    let Some((user, last_used, worker)) = row else { return Ok(None) };
+    let Some((user, last_used, worker, created_at)) = row else { return Ok(None) };
     if worker && !worker_ok {
         return Ok(None);
     }
-    if t - last_used > SESSION_IDLE_SECS || user.disabled {
+    if t - last_used > SESSION_IDLE_SECS || (!worker && t - created_at > SESSION_MAX_SECS) || user.disabled {
         conn.execute("DELETE FROM sessions WHERE token_hash = ?1", [&hash])?;
         return Ok(None);
     }
@@ -492,14 +512,42 @@ mod tests {
         // A session idle for too long is gone.
         c.execute("UPDATE sessions SET last_used = last_used - ?1", [SESSION_IDLE_SECS + 1]).unwrap();
         assert_eq!(session_user(&c, &t).unwrap(), None);
+        // However much it is used, a session ends after its lifetime.
         let t = create_session(&c, u.id).unwrap();
-        assert!(matches!(change_own_password(&c, u.id, "wrong", "password2"), Err(AccountError::Invalid(_))));
-        change_own_password(&c, u.id, "password1", "password2").unwrap();
-        assert_eq!(session_user(&c, &t).unwrap(), None, "a password change ends sessions");
+        c.execute("UPDATE sessions SET created_at = created_at - ?1", [SESSION_MAX_SECS + 1]).unwrap();
+        assert_eq!(session_user(&c, &t).unwrap(), None);
+        // A password change ends the other sessions; the one it came from stays.
+        let (t, other, worker) = (create_session(&c, u.id).unwrap(), create_session(&c, u.id).unwrap(), create_worker_session(&c, u.id).unwrap());
+        assert!(matches!(change_own_password(&c, u.id, "wrong", "password2", &t), Err(AccountError::Invalid(_))));
+        assert!(matches!(change_own_password(&c, u.id, "password1", "short", &t), Err(AccountError::Invalid(_))));
+        assert_eq!(session_user(&c, &other).unwrap(), Some(u.clone()), "a refused change ends nothing");
+        change_own_password(&c, u.id, "password1", "password2", &t).unwrap();
+        assert_eq!(session_user(&c, &t).unwrap(), Some(u.clone()), "this session stays");
+        assert_eq!(session_user(&c, &other).unwrap(), None, "a password change ends the other sessions");
+        assert_eq!(worker_session_user(&c, &worker).unwrap(), None, "compute workers' too");
+        assert!(authenticate(&c, "u", "password2").unwrap().is_some());
+        let (other, worker) = (create_session(&c, u.id).unwrap(), create_worker_session(&c, u.id).unwrap());
+        assert_eq!(end_other_sessions(&c, u.id, &t, false).unwrap(), 1);
+        assert_eq!(session_user(&c, &other).unwrap(), None);
+        assert_eq!(worker_session_user(&c, &worker).unwrap(), Some(u.clone()), "compute workers keep theirs");
+        assert_eq!(end_other_sessions(&c, u.id, &t, true).unwrap(), 1);
+        assert_eq!(worker_session_user(&c, &worker).unwrap(), None);
+        assert_eq!(session_user(&c, &t).unwrap(), Some(u.clone()));
         let t = create_session(&c, u.id).unwrap();
         update_user(&c, u.id, None, Some(true), None).unwrap();
         assert_eq!(session_user(&c, &t).unwrap(), None, "disabling ends sessions");
         assert_eq!(authenticate(&c, "u", "password2").unwrap(), None, "disabled users cannot log in");
+    }
+
+    /// A compute worker stays connected for months: its session ends when idle only.
+    #[test]
+    fn worker_sessions_have_no_lifetime() {
+        let c = db();
+        let u = create_user(&c, "u", "password1", Role::Editor).unwrap();
+        let w = create_worker_session(&c, u.id).unwrap();
+        c.execute("UPDATE sessions SET created_at = created_at - ?1", [SESSION_MAX_SECS + 1]).unwrap();
+        create_session(&c, u.id).unwrap();
+        assert_eq!(worker_session_user(&c, &w).unwrap(), Some(u));
     }
 
     #[test]
@@ -526,11 +574,12 @@ mod tests {
     fn idle_sessions_go_when_another_starts() {
         let c = db();
         let u = create_user(&c, "u", "password1", Role::Editor).unwrap();
-        let (old, recent) = (create_session(&c, u.id).unwrap(), create_session(&c, u.id).unwrap());
+        let (old, recent, aged) = (create_session(&c, u.id).unwrap(), create_session(&c, u.id).unwrap(), create_session(&c, u.id).unwrap());
         c.execute("UPDATE sessions SET last_used = last_used - ?1 WHERE token_hash = ?2", params![SESSION_IDLE_SECS + 1, token_hash(&old)]).unwrap();
+        c.execute("UPDATE sessions SET created_at = created_at - ?1 WHERE token_hash = ?2", params![SESSION_MAX_SECS + 1, token_hash(&aged)]).unwrap();
         create_session(&c, u.id).unwrap();
         let count = |token: &str| -> i64 { c.query_row("SELECT count(*) FROM sessions WHERE token_hash = ?1", [token_hash(token)], |r| r.get(0)).unwrap() };
-        assert_eq!((count(&old), count(&recent)), (0, 1), "never presented again, the idle one is gone anyway");
+        assert_eq!((count(&old), count(&recent), count(&aged)), (0, 1, 0), "never presented again, idle or aged ones are gone anyway");
     }
 
     #[test]

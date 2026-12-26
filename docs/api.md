@@ -18,9 +18,9 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
   or `GET /api/jobs/{id}`.
 - Writes that change the library are announced on `/api/events` as `library_changed`.
 
-## Endpoints (111)
+## Endpoints (112)
 
-- [Sign-in and sessions](#sign-in-and-sessions) (5)
+- [Sign-in and sessions](#sign-in-and-sessions) (6)
 - [Users and preferences](#users-and-preferences) (7)
 - [System](#system) (1)
 - [Browsing the library](#browsing-the-library) (12)
@@ -47,7 +47,8 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 |---|---|---|---|---|
 | `POST /api/auth/login` | Sign in. After five failures from one address, a name is locked out there for 15 minutes; past five failures from anywhere, its sign-ins are spaced out (up to a few seconds apart), except from addresses where it signed in before. | body: [Credentials](#credentials) | 200 [Session](#session) | 401, 429 |
 | `POST /api/auth/logout` | End this session. |  | 204 |  |
-| `PUT /api/auth/password` | Change your own password. Ends all your sessions, this one included. | body: [PasswordChange](#passwordchange) | 204 | 400, 429 |
+| `POST /api/auth/logout-others` | Sign out everywhere else: your sessions in other browsers and desktop apps end; this one stays. Compute workers' sessions stay too (`DELETE /api/workers/tokens/{id}` ends them; a password change ends them all). |  | 200 [SessionsEnded](#sessionsended) |  |
+| `PUT /api/auth/password` | Change your own password. Ends your other sessions (compute workers' too); this one stays. | body: [PasswordChange](#passwordchange) | 204 | 400, 429 |
 | `POST /api/auth/setup` | Create the first administrator and sign in. Only while no user exists, and only from the server's own machine (not through a proxy), at a loopback address (`localhost`, `127.0.0.1`, `[::1]`): a page of another site whose name resolves to this machine (DNS rebinding) is refused. | body: [Credentials](#credentials) | 200 [Session](#session) | 403, 409 |
 | `GET /api/auth/status` | Whether setup is needed and who is signed in. Needs no session. |  | 200 [AuthStatus](#authstatus) |  |
 
@@ -1472,6 +1473,12 @@ One of:
 | `token` | string | For `Authorization: Bearer`; browsers can rely on the cookie instead. |
 | `user` | [User](#user) |  |
 
+### SessionsEnded
+
+| Field | Type | Description |
+|---|---|---|
+| `ended` | integer | How many sessions ended. |
+
 ### Settings
 
 The settings, with their effective values (defaults filled in).
@@ -1736,7 +1743,7 @@ A compute worker's session, as listed (never its token).
 
 | Field | Type | Description |
 |---|---|---|
-| `token` | string | A new compute worker session of the signed-in user, for `stl-server worker` (`STL_WORKER_TOKEN`): it opens `/api/workers/connect` and no other route. Signing out elsewhere does not end it; `DELETE /api/workers/tokens/{id}` does. |
+| `token` | string | A new compute worker session of the signed-in user, for `stl-server worker` (`STL_WORKER_TOKEN`): it opens `/api/workers/connect` and no other route. Signing out (here or everywhere else) does not end it; `DELETE /api/workers/tokens/{id}` or a password change does. |
 
 ### WorkersStatus
 

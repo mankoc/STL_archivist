@@ -1,14 +1,17 @@
-// Settings → Account: this user's appearance and preferences, and in the desktop
-// app the programs this computer opens models and archives with.
+// Settings → Account: this user's appearance, preferences and sign-ins, and in the
+// desktop app the programs this computer opens models and archives with.
 import { Button, Card, ColorSwatch, Group, SegmentedControl, Switch, Text, Title, Tooltip, useMantineColorScheme } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconCheck } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { type Accent, ACCENT_SETTING, ACCENTS, DEFAULT_ACCENT, isAccent, useSetAccent } from "../accent";
 import { api, unwrap } from "../api/client";
+import { ConfirmModal } from "../browser/ConfirmModal";
 import { HIGHLIGHT_WARNINGS } from "../browser/warnings";
 import { clearMeshPeek, clearPacker, meshpeekState, packerState, pickMeshPeek, pickPacker, type ProgramState } from "../desktop";
+import { count } from "../plural";
 import { CHECK_UPDATES } from "../shell/updates";
 
 function fail(err: unknown) {
@@ -108,6 +111,47 @@ export function AccountSettings() {
         onChange={(e) => chooseCheckUpdates(e.currentTarget.checked)}
         data-testid="check-updates"
       />
+    </Card>
+  );
+}
+
+/** How long a sign-in lasts, and signing out the others. */
+export function SignInSettings() {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const signOutOthers = async () => {
+    setAsking(false);
+    setBusy(true);
+    try {
+      const { ended } = unwrap(await api.POST("/api/auth/logout-others"));
+      notifications.show({ message: ended ? `Signed out ${count(ended, "other sign-in")}.` : "You were not signed in anywhere else." });
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card withBorder data-testid="sign-in-settings">
+      <Title order={5} mb="sm">
+        Sign-in
+      </Title>
+      <Text size="sm">
+        A sign-in ends when you sign out, after 30 days unused, or 90 days after you signed in. Changing your password
+        (in the menu at the top right) signs you out everywhere else.
+      </Text>
+      <Group mt="sm">
+        <Button size="xs" variant="light" color="red" loading={busy} onClick={() => setAsking(true)} data-testid="logout-others">
+          Sign out everywhere else
+        </Button>
+      </Group>
+      <ConfirmModal
+        opened={asking} title="Sign out everywhere else" confirm="Sign out" onCancel={() => setAsking(false)} onConfirm={signOutOthers}
+        testId="logout-others-confirm"
+      >
+        Other browsers and desktop apps signed in as you are signed out; this one stays. Compute workers keep
+        running: end their tokens under Workers.
+      </ConfirmModal>
     </Card>
   );
 }

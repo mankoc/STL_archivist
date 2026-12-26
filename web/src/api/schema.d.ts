@@ -115,6 +115,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/logout-others": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out everywhere else: your sessions in other browsers and desktop apps end;
+         *     this one stays. Compute workers' sessions stay too (`DELETE
+         *     /api/workers/tokens/{id}` ends them; a password change ends them all).
+         */
+        post: operations["post_auth_logout_others"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/password": {
         parameters: {
             query?: never;
@@ -123,7 +144,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Change your own password. Ends all your sessions, this one included. */
+        /**
+         * Change your own password. Ends your other sessions (compute workers' too);
+         *     this one stays.
+         */
         put: operations["put_auth_password"];
         post?: never;
         delete?: never;
@@ -3316,6 +3340,10 @@ export interface components {
             token: string;
             user: components["schemas"]["User"];
         };
+        SessionsEnded: {
+            /** @description How many sessions ended. */
+            ended: number;
+        };
         /** @description The settings, with their effective values (defaults filled in). */
         Settings: {
             ai_embeddings_during_crawl: boolean;
@@ -3640,7 +3668,8 @@ export interface components {
             /**
              * @description A new compute worker session of the signed-in user, for `stl-server worker`
              *     (`STL_WORKER_TOKEN`): it opens `/api/workers/connect` and no other route.
-             *     Signing out elsewhere does not end it; `DELETE /api/workers/tokens/{id}` does.
+             *     Signing out (here or everywhere else) does not end it; `DELETE
+             *     /api/workers/tokens/{id}` or a password change does.
              */
             token: string;
         };
@@ -3879,6 +3908,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    post_auth_logout_others: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionsEnded"];
+                };
             };
         };
     };

@@ -529,6 +529,7 @@ export const TOPICS: Topic[] = [
     blocks: [
       { list: [
         "**Account** — your colour scheme (light, dark, or follow the system) and accent colour (buttons, selections and highlights), and **Highlight models with warnings**: library table rows of unreadable archives turn red, rows with other warnings yellow, and **Check for updates** (off to start with): the server asks GitHub for a new release when you open StlArchivist and at most once a day, and a banner announces it, with **Download and install** in the desktop app on Windows; in the desktop app also the MeshPeek program **Open in MeshPeek** runs and the archive program **Open in packer** runs.",
+        "**Account → Sign-in** — a sign-in ends when you sign out, after 30 days unused, or 90 days after you signed in. **Sign out everywhere else** signs you out of other browsers and desktop apps; this one stays, and compute workers keep running (end their sessions under **Workers**). Changing your password signs you out everywhere else, compute workers included: start a worker again under **Settings → Workers**.",
         "**Library** (administrators change, everyone sees; once something is changed, a bar at the bottom offers **Save** and **Undo changes**):",
       ] },
       { table: { head: ["Section", "Settings"], rows: [
@@ -586,7 +587,7 @@ export const TOPICS: Topic[] = [
         "**Folder rules** (folders button): pair a folder here with the same folder there (`D:\\Minis` ⇄ `/library`); the folders below follow, both ways.",
         "**Pull…** makes this library a copy of the other server's; **Push…** makes the other server's a copy of this one. Check where each folder goes, type `REPLACE` and start.",
       ] },
-      { tip: "A sync replaces the whole receiving library (backed up first unless you turned that off): edit on one side at a time. Only the thumbnails the receiving side lacks are sent, and after the first sync only the database rows that changed. The backup before a sync is a tick box in its dialog (the import has one too). When the session there ends, use **Sign in again** (key button)." },
+      { tip: "A sync replaces the whole receiving library (backed up first unless you turned that off): edit on one side at a time. Only the thumbnails the receiving side lacks are sent, and after the first sync only the database rows that changed. The backup before a sync is a tick box in its dialog (the import has one too). When the session there ends (unused for 30 days, 90 days after signing in, or signed out there), use **Sign in again** (key button)." },
       { h: "Restoring offline" },
       { p: "Restoring is done on the server with the library closed (stop the server or close the desktop app):" },
       { p: "`stl-server restore <backup>.7z --data-dir <data dir>`" },

@@ -475,8 +475,8 @@ with a line saying what it does; **Sidecars**, **Backups** (administrators) and 
     all the talking, so the other one only has to be reachable from here.
     - **Add a server…** takes its name, address (`http://nas:8770`) and one of its
       administrators. This server signs in there once and keeps only the session, not the
-      password. When that session ends (unused for 30 days, or the password changed
-      there), use **Sign in again** (the key button).
+      password. When that session ends (unused for 30 days, 90 days after signing in, or
+      signed out there), use **Sign in again** (the key button).
     - **Folder rules** (the folders button) pair a folder here with the same folder there
       (`D:\Minis` ⇄ `/library`); the folders below follow, both ways. You can also choose
       whether the receiving side backs up first (on by default).
@@ -502,6 +502,11 @@ at the bottom of the page.
 - **Account** — your colour scheme (light, dark, or follow the system) and **accent colour**
   (buttons, selections and highlights: one of 13 colours, saved for your account); in the
   desktop app also the MeshPeek program **Open in MeshPeek** runs.
+  - *Sign-in* — a sign-in ends when you sign out, after 30 days unused, or 90 days after you
+    signed in. **Sign out everywhere else** signs you out of other browsers and desktop apps
+    (this one stays; compute workers keep running: end their sessions under *Workers*).
+    Changing your password (the menu under your name) signs you out everywhere else, compute
+    workers included: start a worker again under *Settings → Workers*.
 - **Library** (changed by administrators, shown to everyone; once something is changed, a bar at
   the bottom offers **Save** and **Undo changes**; *Save* stores only the settings you changed, so
   another administrator's changes to other settings stay, and when the settings were changed

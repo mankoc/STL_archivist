@@ -5,6 +5,7 @@ mod common;
 use axum::http::{StatusCode, header};
 use common::{LOCAL, REMOTE, call, empty_library, library_with, request, send_from};
 use serde_json::json;
+use stl_server::AppState;
 use stl_server::accounts::Role;
 
 #[tokio::test]
@@ -239,11 +240,44 @@ async fn own_password_and_settings() {
     }
     assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
     lib.state.logins.succeeded("carol", "127.0.0.1".parse().unwrap(), stl_server::auth::now_ms());
+    let elsewhere = sign_in(s, "carol", "password123").await;
     let ok = json!({"current": "password123", "new": "brand new password"});
-    assert_eq!(call(s, "PUT", "/api/auth/password", Some(&token), Some(ok)).await.status, StatusCode::NO_CONTENT);
-    assert_eq!(call(s, "GET", "/api/me/settings", Some(&token), None).await.status, StatusCode::UNAUTHORIZED, "sessions end");
-    let r = call(s, "POST", "/api/auth/login", None, Some(json!({"name": "carol", "password": "brand new password"}))).await;
+    let r = call(s, "PUT", "/api/auth/password", Some(&token), Some(ok)).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    assert!(!r.headers.contains_key(header::SET_COOKIE), "the cookie stays");
+    assert_eq!(call(s, "GET", "/api/me/settings", Some(&token), None).await.status, StatusCode::OK, "this session stays");
+    assert_eq!(call(s, "GET", "/api/me/settings", Some(&elsewhere), None).await.status, StatusCode::UNAUTHORIZED, "the others end");
+    assert_eq!(call(s, "GET", "/api/me/settings", Some(&other), None).await.status, StatusCode::OK, "another user's stay");
+    sign_in(s, "carol", "brand new password").await;
+}
+
+async fn sign_in(s: &AppState, name: &str, password: &str) -> String {
+    let r = call(s, "POST", "/api/auth/login", None, Some(json!({"name": name, "password": password}))).await;
     assert_eq!(r.status, StatusCode::OK);
+    r.json()["token"].as_str().unwrap().to_string()
+}
+
+/// "Sign out everywhere else" ends the user's other sign-ins and keeps the one
+/// that asked, and compute workers' sessions (they have their own list).
+#[tokio::test]
+async fn logout_others_keeps_this_session() {
+    use stl_server::accounts;
+    let lib = empty_library();
+    let s = &lib.state;
+    let token = lib.user("hana", Role::Editor);
+    let id = s.accounts.with(|c| accounts::session_user(c, &token)).unwrap().unwrap().id;
+    let (browser, worker) = (sign_in(s, "hana", "password123").await, s.accounts.with(|c| accounts::create_worker_session(c, id)).unwrap());
+    let other = lib.user("ivan", Role::Viewer);
+    assert_eq!(call(s, "POST", "/api/auth/logout-others", None, None).await.status, StatusCode::UNAUTHORIZED);
+
+    let r = call(s, "POST", "/api/auth/logout-others", Some(&token), None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json(), json!({"ended": 1}));
+    assert_eq!(call(s, "GET", "/api/me/settings", Some(&token), None).await.status, StatusCode::OK);
+    assert_eq!(call(s, "GET", "/api/me/settings", Some(&browser), None).await.status, StatusCode::UNAUTHORIZED);
+    assert!(s.accounts.with(|c| accounts::worker_session_user(c, &worker)).unwrap().is_some(), "compute workers stay");
+    assert_eq!(call(s, "GET", "/api/me/settings", Some(&other), None).await.status, StatusCode::OK, "another user's stays");
+    assert_eq!(call(s, "POST", "/api/auth/logout-others", Some(&token), None).await.json(), json!({"ended": 0}));
 }
 
 /// Long-lived connections check their session again: a demoted, disabled or

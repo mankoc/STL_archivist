@@ -190,7 +190,8 @@ pub struct PasswordChange {
     pub new: String,
 }
 
-/// Change your own password. Ends all your sessions, this one included.
+/// Change your own password. Ends your other sessions (compute workers' too);
+/// this one stays.
 #[utoipa::path(put, path = "/api/auth/password", tag = "auth", request_body = PasswordChange,
     responses((status = 204), (status = 400, body = crate::error::ErrorBody), (status = 429, body = crate::error::ErrorBody)))]
 pub async fn change_password(
@@ -204,8 +205,8 @@ pub async fn change_password(
     let name = me.user.name.clone();
     let client = client_addr(&lib, peer, &headers);
     let (_attempt, _permit) = check_turn(&lib, &name, client).await?;
-    let id = me.user.id;
-    let changed = lib.run(move |lib| Ok(lib.accounts.with(|c| accounts::change_own_password(c, id, &p.current, &p.new)))).await?;
+    let (id, session) = (me.user.id, me.token.clone());
+    let changed = lib.run(move |lib| Ok(lib.accounts.with_tx(|tx| accounts::change_own_password(tx, id, &p.current, &p.new, &session)))).await?;
     if let Err(accounts::AccountError::Invalid(m)) = &changed
         && m == accounts::WRONG_CURRENT
     {
@@ -213,5 +214,23 @@ pub async fn change_password(
         tracing::warn!(name = %name, client = %client, "wrong current password");
     }
     changed?;
-    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, auth::clear_cookie())]).into_response())
+    tracing::info!(name = %name, "password changed; other sessions ended");
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct SessionsEnded {
+    /// How many sessions ended.
+    pub ended: usize,
+}
+
+/// Sign out everywhere else: your sessions in other browsers and desktop apps end;
+/// this one stays. Compute workers' sessions stay too (`DELETE
+/// /api/workers/tokens/{id}` ends them; a password change ends them all).
+#[utoipa::path(post, path = "/api/auth/logout-others", tag = "auth", responses((status = 200, body = SessionsEnded)))]
+pub async fn logout_others(State(lib): State<AppState>, me: CurrentUser) -> Result<Json<SessionsEnded>, ApiError> {
+    let (id, session) = (me.user.id, me.token.clone());
+    let ended = lib.run(move |lib| Ok(lib.accounts.with(|c| accounts::end_other_sessions(c, id, &session, false))?)).await?;
+    tracing::info!(name = %me.user.name, ended, "signed out everywhere else");
+    Ok(Json(SessionsEnded { ended }))
 }

@@ -101,7 +101,9 @@ Version: 2026.51.2
   folder rules for both sides; after the first sync only the changed rows and new
   thumbnails travel
 - **Users** — viewer, editor and administrator roles; per-user preferences (up to 200 settings of
-  2 MB in all per user)
+  2 MB in all per user); a sign-in lasts 30 days unused and 90 days at most, a password change
+  signs the user out everywhere else, and *Settings → Account → Sign out everywhere else* does
+  it on request
 - **Statistics** — totals, rankings and the distribution of any column
 - **Model viewer** — the 3D models inside an archive (STL, OBJ, PLY, 3MF, Lychee, CHITUBOX, `.ags`)
   in the browser, with the renderer of [MeshPeek](https://github.com/mankoc/meshpeek)
@@ -351,7 +353,8 @@ and cuDNN 9 must be installed). To install by hand:
   choose. With `"compute": "workers"` (or `STL_COMPUTE=workers`) the server never
   runs the models itself and its jobs wait for a worker. A worker signs in with a session of
   its own that opens only the worker connection; *Settings → Workers → Worker sessions* lists
-  them (editors their own, administrators everyone's) and ends one. A worker re-encodes the images a
+  them (editors their own, administrators everyone's) and ends one (a password change ends the
+  user's: start the worker again). A worker re-encodes the images a
   server sends before its model sees them. See the deployment guide.
 
 ### Backups and restore
