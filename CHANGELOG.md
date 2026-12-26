@@ -135,6 +135,7 @@
 - **Resolve duplicates in one step:** *Resolve* in each Duplicates tab groups the results and marks one archive per group to keep (the largest, the newest, the one with the most images, or the one in a library). The others of a group, or of every group after a review, are deleted in one job.
 - **Saved views:** *Views* on the Library page keeps the current search, filters, sort and columns under a name, per user, and opens them again.
 - **No sign-in for the desktop's local library:** a library opened under *This computer* opens signed in, as the administrator `local` (made the first time). The app gives its server a one-time secret in the environment (`STL_LOCAL_SECRET`), which `GET /api/auth/local` trades for a session only from the server's own machine. *Ask for an account in the local library* on the start page keeps the sign-in page.
+- **Security headers:** every response of the server carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY` and a `Content-Security-Policy` (the server's own scripts, styles, images and connections, WebAssembly for the viewer, OpenRouter's model list and the desktop's IPC; no framing).
 
 ## 2026.50.3 — 2026-12-13
 

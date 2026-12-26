@@ -282,6 +282,13 @@ server {
 }
 ```
 
+**Security headers:** every response carries `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: same-origin`, `X-Frame-Options: DENY` and a `Content-Security-Policy` that
+allows only the server's own scripts, styles, images and connections (plus WebAssembly for
+the model viewer, `https://openrouter.ai` for the AI settings' model list, and the desktop
+app's IPC) and forbids framing the app. A proxy should pass them on; one that adds its own
+`Content-Security-Policy` must allow at least as much, or pages stop working.
+
 **First-run setup is refused through a proxy** and from other machines: create the first
 administrator on the server itself (in a browser on that machine, at `http://localhost:8770` or
 `http://127.0.0.1:8770`, or with `stl-server create-admin`). Another name for the machine is
