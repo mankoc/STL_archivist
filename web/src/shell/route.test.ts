@@ -21,5 +21,7 @@ describe("pages from the hash", () => {
     expect(pageFromHash("#/lookups")).toBe("settings");
     expect(currentHash("#/settings/library")).toBe("#/settings/library");
     expect(currentHash("")).toBe("");
+    expect(currentHash("#/folders"), "the Folders page became the Library's Folders tab").toBe("#/library?tab=folders");
+    expect(pageFromHash("#/folders")).toBe("library");
   });
 });

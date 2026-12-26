@@ -23,8 +23,6 @@ export const LIBRARY_KEYS = [
   "folder-patterns",
   "name-check",
   "grid",
-  "folders",
-  "folder-cells",
   "stats",
 ] as const;
 

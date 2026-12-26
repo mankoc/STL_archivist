@@ -6042,7 +6042,7 @@
       },
       "FilterSpecDto": {
         "type": "object",
-        "description": "Include/exclude values per facet (`creator`, `tag`, `path`, `date`,\n`sculptor`, …), has-value / no-value groups and an optional id list.\nLookup facets take ids, `date` takes `{year, month}`, the others text.",
+        "description": "Include/exclude values per facet (`creator`, `tag`, `path`, `date`,\n`sculptor`, …; `folder`: archives directly in a folder, not below it),\nhas-value / no-value groups and an optional id list.\nLookup facets take ids, `date` takes `{year, month}`, the others text.",
         "properties": {
           "exclude": {
             "type": "object",

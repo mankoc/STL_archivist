@@ -1,4 +1,4 @@
-import { NONE, click, contextClick, coverage, prune, selectAll } from "./selection";
+import { NONE, click, contextClick, coverage, prune, pruneTo, selectAll } from "./selection";
 
 const order = [10, 20, 30, 40, 50];
 const plain = { ctrl: false, shift: false };
@@ -77,5 +77,21 @@ describe("selection", () => {
     expect(outside.ids).toEqual([30]);
     expect([...outside.selection.ids]).toEqual([30]);
     expect(outside.selection.current).toBe(30);
+  });
+});
+
+describe("after an edit takes the open model out of the list", () => {
+  const one = (id: number) => ({ ids: new Set([id]), anchor: id, current: id });
+  it("opens the next model instead of closing", () => {
+    expect(pruneTo(one(30), [10, 20, 40, 50], order)).toEqual(one(40));
+    expect(pruneTo(one(50), [10, 20, 30, 40], order), "the last: the one before").toEqual(one(40));
+    expect(pruneTo(one(30), [], order), "nothing left").toEqual({ ids: new Set(), anchor: null, current: null });
+  });
+  it("leaves a model still in the list, and a selection of several, as prune does", () => {
+    const s = one(20);
+    expect(pruneTo(s, [10, 20], order)).toBe(s);
+    const several = { ids: new Set([20, 30]), anchor: 20, current: 30 };
+    expect(pruneTo(several, [10, 20, 40], order)).toEqual(prune(several, [10, 20, 40]));
+    expect(pruneTo(one(99), [10], order), "unknown before").toEqual(prune(one(99), [10]));
   });
 });

@@ -13,7 +13,9 @@ import { SMALL_SCREEN } from "../shell/screen";
 import type { JobRequest } from "../jobs/jobs";
 import { DetailPane } from "./DetailPane";
 import { EditorDrawer } from "./EditorDrawer";
-import { FilterPane, type OpenRequest } from "./FilterPane";
+import { FilterPane, FoldersTree, type OpenRequest } from "./FilterPane";
+import { FolderBar } from "./FolderBar";
+import { inFolder } from "./folders";
 import { FilterChips } from "./FilterChips";
 import { activeSections, chipsOf } from "./chips";
 import { SelectionSummary } from "./SelectionSummary";
@@ -23,7 +25,7 @@ import { GridView } from "./GridView";
 import { usePaneWidths } from "./usePaneWidths";
 import { ColumnsMenu } from "./ColumnsMenu";
 import { ConfirmModal } from "./ConfirmModal";
-import { FolderMenu, type FolderMenuAt } from "./FolderMenu";
+import { FolderMenu, type FolderMenuAt, FolderPatternModal } from "./FolderMenu";
 import { SETTINGS_QUERY } from "../settings/librarySettings";
 import { RenameModal } from "./RenameModal";
 import { SortModal } from "./SortModal";
@@ -37,7 +39,7 @@ import { choiceFrom, COLUMN_ORDER_KEY, moveColumn } from "./columns";
 import { COLUMNS, ModelTable, type Sort, useModelIds } from "./ModelTable";
 import { loadOptions, saveOptions, type SearchOptions } from "./search";
 import { SearchBox } from "./SearchBox";
-import { NONE, click, contextClick, coverage, prune, selectAll, type Selection } from "./selection";
+import { NONE, click, contextClick, coverage, prune, pruneTo, selectAll, type Selection } from "./selection";
 import { HIGHLIGHT_WARNINGS } from "./warnings";
 import { RELATIVE_PATHS } from "./cells";
 import { type ModelActionHandlers, ModelActionItems } from "./ModelActions";
@@ -90,11 +92,17 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     saveOptions(o);
   };
   const [sort, setSort] = useState<Sort | null>(initial.sort);
+  // The side pane's tab; in the Folders tab, the folder whose archives show (directly in it, or with its subfolders).
+  const [tab, setTab] = useState<"filters" | "folders">(initial.tab);
+  const [folder, setFolder] = useState<string | null>(initial.folder);
+  const [subfolders, setSubfolders] = useState(initial.subfolders);
+  // *Set pattern…* from the Folders tab's bar.
+  const [patternFor, setPatternFor] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection>(() => opened(NONE, initial.model));
   // The address follows the state: replaced while typing or filtering, a new entry when a model
   // opens (Back closes it). Another address for the Library (Back, a link, another page's
   // link into it) sets the state.
-  const address = encodeLibrary({ filter, search, sort, model: selection.current });
+  const address = encodeLibrary({ filter, search, sort, model: selection.current, tab, folder, subfolders });
   const written = useRef<string | null>(null);
   useEffect(() => {
     if (!active) return;
@@ -118,6 +126,9 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
       setSearchText(s.search);
       setSearchBox((k) => k + 1);
       setSort(s.sort);
+      setTab(s.tab);
+      setFolder(s.folder);
+      setSubfolders(s.subfolders);
       setSelection((sel) => opened(sel, s.model));
     };
     window.addEventListener("hashchange", follow);
@@ -174,6 +185,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     setEditing(null);
     setMassEdit(false);
     setApplying(null);
+    setPatternFor(null);
     setAiTagger(false);
     setConfirmRemove(false);
     setConfirmDelete(false);
@@ -194,14 +206,24 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   const user = useUser();
   const editor = hasRole(user, "editor");
   const queryClient = useQueryClient();
-  const query = { filter, search, searchFields: searchOptions.fields, fuzzy: searchOptions.fuzzy, sort };
+  // The Folders tab narrows the list to its folder; the filter pane's tree and chips keep the filters alone.
+  const listed = tab === "folders" ? inFolder(filter, folder, subfolders) : filter;
+  const query = { filter: listed, search, searchFields: searchOptions.fields, fuzzy: searchOptions.fuzzy, sort };
   const ids = useModelIds(query);
   const libraries = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
   const order = ids.data ?? NO_IDS;
   // Only against a real list: while loading, or after an error (no placeholder then), nothing is pruned.
+  // The same query giving a new list means an edit took models out of it: the next model opens
+  // in place of the one that left (pruneTo); other filters just drop it.
+  const queryKey = JSON.stringify(query);
+  const lastList = useRef<{ key: string; order: number[] } | null>(null);
   useEffect(() => {
-    if (ids.data) setSelection((s) => prune(s, ids.data));
-  }, [ids.data]);
+    if (!ids.data || ids.isPlaceholderData) return;
+    const before = lastList.current;
+    const now = ids.data;
+    setSelection((s) => (before != null && before.key === queryKey ? pruneTo(s, now, before.order) : prune(s, now)));
+    lastList.current = { key: queryKey, order: now };
+  }, [ids.data, ids.isPlaceholderData, queryKey]);
   // The selected models in table order, worked out again only when either changes
   // (the table can hold every model of the library).
   const selected = useMemo(() => order.filter((i) => selection.ids.has(i)), [order, selection.ids]);
@@ -306,10 +328,17 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
 
   const filterBody = (
     <>
-      <Group justify="space-between" px="xs" py={6} className={classes.toolbar}>
-        <Text size="sm" fw={600}>
-          Filter
-        </Text>
+      <Group justify="space-between" px="xs" py={6} className={classes.toolbar} wrap="nowrap">
+        <SegmentedControl
+          size="xs"
+          value={tab}
+          onChange={(v) => setTab(v as "filters" | "folders")}
+          data={[
+            { value: "filters", label: "Filters" },
+            { value: "folders", label: "Folders" },
+          ]}
+          data-testid="pane-tab"
+        />
         <Group gap={4} wrap="nowrap">
           <Button
             size="compact-xs"
@@ -323,7 +352,18 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
           {small && <CloseButton size="sm" onClick={() => setFiltersOpen(false)} aria-label="Close the filters" />}
         </Group>
       </Group>
-      {tree.data ? (
+      {tree.data && tab === "folders" ? (
+        <FoldersTree
+          tree={tree.data}
+          spec={filter}
+          chosen={folder}
+          onChoose={(f) => {
+            setFolder(f);
+            if (small) setFiltersOpen(false);
+          }}
+          onFolderMenu={editor ? (f, e) => setFolderMenu({ x: e.clientX, y: e.clientY, folder: f }) : undefined}
+        />
+      ) : tree.data ? (
         <FilterPane
           tree={tree.data}
           spec={filter}
@@ -419,6 +459,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
           onOpen={(c) => {
             if (!c.section) return searchRef.current?.focus();
             if (small) setFiltersOpen(true);
+            setTab("filters");
             setOpenRequest({ section: c.section, n: Date.now() });
           }}
           onClearAll={() => {
@@ -426,8 +467,25 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
             setSearchBoxText("");
           }}
         />
+        {tab === "folders" && (
+          <FolderBar
+            folder={folder}
+            archives={folder != null ? ids.data?.length : undefined}
+            selected={selected.length}
+            subfolders={subfolders}
+            editor={editor}
+            onSubfolders={setSubfolders}
+            onSelectAll={() => selectEvery(true)}
+            onSetPattern={() => setPatternFor(folder)}
+            onRescan={() => void queueJob({ kind: "rescan", ids: some ? selected : order }, "Rescan")}
+            onMassEdit={() => {
+              if (!some) selectEvery(true);
+              setMassEdit(true);
+            }}
+          />
+        )}
         <Box className={classes.tableBody}>
-          {ids.data?.length === 0 ? (
+          {ids.data?.length === 0 && !(tab === "folders" && folder != null) ? (
             <EmptyState
               kind={emptyKind(libraries.data?.length, !isEmpty(filter) || search.trim() !== "")}
               editor={editor}
@@ -514,6 +572,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
       </Menu>
       {/* Only while shown: leaving the page drops a half-typed pattern crawl. */}
       {active && <FolderMenu at={folderMenu} onClose={() => setFolderMenu(null)} queueJob={queueJob} onApply={(ids, pattern) => setApplying({ ids, pattern })} />}
+      {active && <FolderPatternModal folder={patternFor} onClose={() => setPatternFor(null)} queueJob={queueJob} onApply={(ids, pattern) => setApplying({ ids, pattern })} />}
       {sorting && <SortModal ids={selected} opened onClose={() => setSorting(false)} />}
       {renaming && <RenameModal ids={selected} onClose={() => setRenaming(false)} />}
       <ConfirmModal

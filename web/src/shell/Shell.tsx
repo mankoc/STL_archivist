@@ -8,7 +8,6 @@ import {
   IconChartBar,
   IconChevronDown,
   IconCopy,
-  IconFolders,
   IconHelp,
   IconInfoCircle,
   IconKey,
@@ -42,7 +41,6 @@ const JobsPage = lazy(() => import("../jobs/JobsPage").then((m) => ({ default: m
 const LibrariesPage = lazy(() => import("../jobs/LibrariesPage").then((m) => ({ default: m.LibrariesPage })));
 const DuplicatesPage = lazy(() => import("../tools/DuplicatesPage").then((m) => ({ default: m.DuplicatesPage })));
 const FindByImagePage = lazy(() => import("../tools/FindByImagePage").then((m) => ({ default: m.FindByImagePage })));
-const FoldersPage = lazy(() => import("../tools/FoldersPage").then((m) => ({ default: m.FoldersPage })));
 const StatsPage = lazy(() => import("../tools/StatsPage").then((m) => ({ default: m.StatsPage })));
 const SettingsPage = lazy(() => import("../settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 
@@ -57,7 +55,6 @@ const PAGE_BUTTONS: PageButton[] = [
 
 /** The pages of the Tools menu (Alt+4 opens it). */
 const TOOLS: PageButton[] = [
-  { value: "folders", label: "Folders", icon: IconFolders },
   { value: "find", label: "Find by Image", icon: IconPhotoSearch },
   { value: "duplicates", label: "Duplicates", icon: IconCopy },
   { value: "stats", label: "Statistics", icon: IconChartBar },
@@ -243,8 +240,6 @@ export function Shell({ user }: { user: Schemas["User"] }) {
             <SettingsPage />
           ) : page === "stats" ? (
             <StatsPage />
-          ) : page === "folders" ? (
-            <FoldersPage />
           ) : page === "duplicates" ? (
             <DuplicatesPage />
           ) : page === "find" ? (
