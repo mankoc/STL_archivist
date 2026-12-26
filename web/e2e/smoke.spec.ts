@@ -8,6 +8,7 @@ import { ADMIN, MODELS, PASSWORD } from "./fixtures";
 const HEADERS = { "X-Requested-With": "stl-web" };
 
 test.describe.configure({ mode: "serial" });
+test.skip(!!process.env.E2E_DATA_DIR, "a given data directory is for large.spec.ts");
 
 let page: Page;
 
