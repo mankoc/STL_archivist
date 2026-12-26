@@ -104,7 +104,8 @@ pub fn open(path: &Path) -> Result<Connection> {
 /// (a folder: the root). NULL in, NULL out, and NULL for a `rel` that could
 /// name something outside the root ([`crate::relpath::is_valid`]): every
 /// archive path comes from here, so a row from another server or a backup
-/// that climbs out of its library names no file at all.
+/// that climbs out of its library names no file at all. `path_join` names
+/// only archives ([`crate::rules::is_archive_name`]), whatever the root.
 /// Also `fuzzy_match(text, query)` ([`crate::fuzzy::matches`]; NULL text: 0).
 pub fn add_path_functions(conn: &Connection) -> Result<()> {
     use crate::relpath::is_valid;
@@ -112,7 +113,7 @@ pub fn add_path_functions(conn: &Connection) -> Result<()> {
     let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
     conn.create_scalar_function("path_join", 2, flags, |ctx| {
         let root: Option<String> = ctx.get(0)?;
-        let rel = ctx.get::<Option<String>>(1)?.filter(|r| is_valid(r));
+        let rel = ctx.get::<Option<String>>(1)?.filter(|r| is_valid(r) && crate::rules::is_archive_name(r));
         Ok(root.zip(rel).map(|(root, rel)| crate::relpath::join(&root, &rel)))
     })?;
     conn.create_scalar_function("posix_join", 2, flags, |ctx| {
@@ -481,7 +482,10 @@ mod tests {
         assert_eq!(join("posix_join", "Studio/a.zip").as_deref(), Some("/srv/stl/Studio/a.zip"));
         assert_eq!(join("posix_join", "").as_deref(), Some("/srv/stl"), "a folder: the root");
         assert!(join("path_join", "Studio/a.zip").is_some());
+        assert!(join("path_join", "Studio/A.RAR").is_some());
         assert_eq!(join("path_join", ""), None, "an archive is never the root");
+        assert_eq!(join("path_join", "server.db"), None, "an archive path names only archives");
+        assert!(join("posix_join", "Studio.zip/folder").is_some(), "a folder is any folder");
         for bad in ["../server.db", "Studio/../../x", "/etc/passwd", "C:/Windows/x", "a//b"] {
             assert_eq!((join("path_join", bad), join("posix_join", bad)), (None, None), "{bad}");
         }

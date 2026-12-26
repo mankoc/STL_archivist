@@ -734,7 +734,8 @@ pub fn rebase(root: &str, from: &str, to: &str) -> Option<String> {
 }
 
 /// The first stored relative path of `conn` that could name something outside
-/// its library folder ([`relpath::is_valid`]; `''` is a folder's root): a
+/// its library folder ([`relpath::is_valid`]; `''` is a folder's root), or a
+/// model's that names no archive ([`crate::rules::is_archive_name`]): a
 /// model's `rel_path`, or the `rel_folder` of a model, a folder pattern or an
 /// excluded folder. An import or a sync refuses a database that has one.
 pub fn outside_path(conn: &Connection) -> Result<Option<String>> {
@@ -745,7 +746,8 @@ pub fn outside_path(conn: &Connection) -> Result<Option<String>> {
         while let Some(r) = rows.next()? {
             let v: Value = r.get(0)?;
             let ok = match &v {
-                Value::Text(s) => (column == "rel_folder" && s.is_empty()) || relpath::is_valid(s),
+                Value::Text(s) if column == "rel_path" => relpath::is_valid(s) && crate::rules::is_archive_name(s),
+                Value::Text(s) => s.is_empty() || relpath::is_valid(s),
                 _ => false,
             };
             if !ok {
@@ -1468,6 +1470,7 @@ mod tests {
         assert_eq!(outside_path(&conn).unwrap(), None);
         for (sql, found) in [
             ("UPDATE models SET rel_path = '../../server.db' WHERE rel_path = 'Dragon.zip'", r#"models.rel_path "../../server.db""#),
+            ("UPDATE models SET rel_path = 'server.db' WHERE rel_path = 'Dragon.zip'", r#"models.rel_path "server.db""#),
             ("UPDATE models SET rel_folder = 'Studio/..' WHERE rel_path = 'Studio/Knight.zip'", r#"models.rel_folder "Studio/..""#),
             ("UPDATE excluded_folders SET rel_folder = '/etc'", r#"excluded_folders.rel_folder "/etc""#),
             ("UPDATE models SET rel_path = X'2E2E' WHERE rel_path = 'Dragon.zip'", "models.rel_path Blob([46, 46])"),

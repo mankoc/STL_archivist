@@ -360,7 +360,8 @@ To copy a library to another server (from the desktop app to a Docker server, sa
 *Export library* there and *Import library…* on the other server (*Settings → Backups &
 transfer*). The import shows the package's folders and checks each at the root you give it
 on that server. It then replaces that server's library while it runs, after backing it up;
-user accounts stay. A package whose records point outside their library folders is refused.
+user accounts stay. A package whose records point outside their library folders, or at anything
+but an archive, is refused.
 
 To keep two servers alike, use *Sync with other servers* on the same tab instead.
 

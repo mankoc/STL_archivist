@@ -17,6 +17,14 @@ use fancy_regex::{Regex, RegexBuilder};
 
 pub const IMAGE_SUFFIXES: &[&str] = &[".jpg", ".jpeg", ".jfif", ".png", ".webp", ".bmp", ".avif", ".gif"];
 pub const ARCHIVE_SUFFIXES: &[&str] = &[".7z", ".zip", ".rar"];
+
+/// Whether `name` (a file name or path) ends in one of [`ARCHIVE_SUFFIXES`],
+/// in any case: the only files the catalog records.
+pub fn is_archive_name(name: &str) -> bool {
+    let n = name.as_bytes();
+    ARCHIVE_SUFFIXES.iter().any(|s| n.len() >= s.len() && n[n.len() - s.len()..].eq_ignore_ascii_case(s.as_bytes()))
+}
+
 const PRINTABLE_SUFFIXES: &[&str] = &[".stl", ".obj", ".lys", ".lyt", ".chitubox", ".ctp", ".ags"];
 
 pub const DEFAULT_PRESUPPORT_PATTERNS: &[&str] = &[
@@ -307,6 +315,16 @@ pub fn detect_scale<S: AsRef<str>>(names: &[S]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn archive_names() {
+        for yes in ["a.zip", "Studio/Dragon.7Z", "B\u{00fc}ste.RaR", "x.part1.rar"] {
+            assert!(is_archive_name(yes), "{yes}");
+        }
+        for no in ["server.db", "a.zip.txt", "zip", "a.z", "", "B\u{00fc}ste.7"] {
+            assert!(!is_archive_name(no), "{no}");
+        }
+    }
 
     #[test]
     fn member_path_matches_windows_pathlib() {

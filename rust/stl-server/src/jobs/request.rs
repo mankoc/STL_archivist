@@ -108,7 +108,8 @@ pub enum JobRequest {
     /// replaces it with the package, the folders at their new roots; user
     /// accounts stay. `rules` (path starts) map the folders `roots` does not
     /// name; `backup_first: false` skips the backup (a sync's choice). A
-    /// package whose records point outside their folders is refused.
+    /// package whose records point outside their folders, or at anything but
+    /// an archive, is refused.
     ImportLibrary {
         name: String,
         #[serde(default)]
