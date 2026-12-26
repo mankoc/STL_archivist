@@ -46,16 +46,21 @@ async function waitFor(url: string, server: ChildProcess) {
 export default async function globalSetup() {
   if (!existsSync(join(web, "dist", "index.html"))) throw new Error("web/dist not found: run npm run build first");
   const exe = serverProgram();
-  const root = mkdtempSync(join(tmpdir(), "stl-e2e-"));
-  const data = join(root, "data");
+  // E2E_DATA_DIR: an existing data directory (tools/large_library.py make) for large.spec.ts,
+  // kept afterwards; otherwise a new one with the fixtures, for smoke.spec.ts.
+  const given = process.env.E2E_DATA_DIR;
+  const root = given ?? mkdtempSync(join(tmpdir(), "stl-e2e-"));
+  const data = given ?? join(root, "data");
   const archives = join(root, "archives");
-  mkdirSync(data);
-  for (const m of MODELS) {
-    const path = join(archives, ...m.path.split("/"));
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, zip(m.members));
+  if (!given) {
+    mkdirSync(data);
+    for (const m of MODELS) {
+      const path = join(archives, ...m.path.split("/"));
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, zip(m.members));
+    }
+    execFileSync(exe, ["create-admin", ADMIN, "--data-dir", data], { env: { ...process.env, STL_ADMIN_PASSWORD: PASSWORD }, stdio: "pipe" });
   }
-  execFileSync(exe, ["create-admin", ADMIN, "--data-dir", data], { env: { ...process.env, STL_ADMIN_PASSWORD: PASSWORD }, stdio: "pipe" });
   const port = await freePort();
   const server = spawn(exe, ["--data-dir", data, "--bind", `127.0.0.1:${port}`], {
     env: { ...process.env, STL_WEB_DIR: join(web, "dist"), STL_LOG: "warn" },
@@ -68,6 +73,6 @@ export default async function globalSetup() {
   return async () => {
     server.kill();
     await new Promise((r) => server.once("exit", r));
-    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    if (!given) rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   };
 }

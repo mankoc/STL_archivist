@@ -502,6 +502,9 @@ deletes branches is not checked; `git push --no-verify` skips it once).
 A browser smoke suite runs by hand: `npm run build` and `cargo build -p stl-server`, then
 `npm run e2e` in `web/` (Playwright, in the installed Edge or Chrome): a server on a temporary data
 directory with fixture archives — sign in, crawl, search, filter, mass edit, the model viewer, a setting.
+For a large library, `python tools/large_library.py make DIR` builds a synthetic one (50 000 models,
+200 000 images by default) and `python tools/large_library.py measure DIR` times the server's answers to
+the Library page against targets; `E2E_DATA_DIR=DIR npm run e2e -- large` times the page itself.
 
 ## License
 

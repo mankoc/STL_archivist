@@ -763,11 +763,42 @@ fn rstrip_id(kind: &str) -> &str {
 }
 
 fn add_ancestors(out: &mut HashMap<String, i64>, direct: &HashMap<String, i64>) {
+    // As if each folder added its count to every one of its ancestors, but each ancestor is
+    // made once: a folder adds to its nearest ancestor, and the sums go up from the deepest.
+    // (Tens of thousands of folders below a deep root made millions of path strings.)
+    let mut sums: HashMap<String, i64> = HashMap::new();
+    let mut parent_of: HashMap<String, Option<String>> = HashMap::new();
     for (folder, &c) in direct {
         *out.entry(folder.clone()).or_default() += c;
-        for a in WinPath::new(folder).ancestors() {
-            *out.entry(a).or_default() += c;
+        let mut cur = WinPath::new(folder);
+        let mut first = true;
+        loop {
+            let p = cur.parent();
+            if p == cur {
+                break;
+            }
+            let key = p.as_posix();
+            if first {
+                *sums.entry(key.clone()).or_default() += c;
+                first = false;
+            }
+            if parent_of.contains_key(&key) {
+                break;
+            }
+            let up = p.parent();
+            parent_of.insert(key, (up != p).then(|| up.as_posix()));
+            cur = p;
         }
+    }
+    // A parent's text is shorter than its child's: longest first is deepest first.
+    let mut nodes: Vec<&String> = parent_of.keys().collect();
+    nodes.sort_by_key(|k| std::cmp::Reverse(k.len()));
+    for node in nodes {
+        let sum = sums.get(node).copied().unwrap_or(0);
+        if let Some(Some(parent)) = parent_of.get(node) {
+            *sums.entry(parent.clone()).or_default() += sum;
+        }
+        *out.entry(node.clone()).or_default() += sum;
     }
 }
 
@@ -1524,6 +1555,40 @@ fn column_ints(conn: &Connection, sql: &str, params: &[Value]) -> Result<Vec<i64
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The folder counts give every ancestor the sum below it, as adding each folder's count
+    /// to each of its ancestors does — folders inside others, several roots, Windows paths.
+    #[test]
+    fn folder_counts_reach_every_ancestor() {
+        let mut rng = 7u64;
+        let mut next = |n: u64| {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng % n
+        };
+        let mut direct: HashMap<String, i64> = HashMap::new();
+        for _ in 0..400 {
+            let root = ["C:/lib", "D:\\Models\\Big", "//nas/share/3d", "/srv/lib"][next(4) as usize];
+            let depth = next(5);
+            let mut f = root.to_string();
+            for _ in 0..depth {
+                f.push_str(&format!("/d{}", next(4)));
+            }
+            *direct.entry(f).or_default() += 1 + next(9) as i64;
+        }
+        let mut slow: HashMap<String, i64> = HashMap::new();
+        for (folder, &c) in &direct {
+            *slow.entry(folder.clone()).or_default() += c;
+            for a in WinPath::new(folder).ancestors() {
+                *slow.entry(a).or_default() += c;
+            }
+        }
+        let mut fast = HashMap::new();
+        add_ancestors(&mut fast, &direct);
+        assert_eq!(fast, slow);
+        assert!(fast.len() > direct.len());
+    }
 
     #[test]
     fn unknown_groups_reach_no_sql() {

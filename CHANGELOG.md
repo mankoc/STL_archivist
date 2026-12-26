@@ -190,6 +190,10 @@
   starts the debug server on a temporary data directory with fixture archives and an administrator from
   `stl-server create-admin`, then signs in, crawls, searches, filters, mass edits, opens the model viewer and
   saves a setting.
+- **Faster filter tree on large libraries:** the folder counts gave each ancestor folder its sums one folder
+  at a time; they are now added once per ancestor (50 000 models in 43 000 folders: the Folders section
+  in half the time). `tools/large_library.py` builds a synthetic large library and times the Library page's
+  requests against targets; an opt-in Playwright spec times the page itself.
 
 ## 2026.50.3 — 2026-12-13
 
