@@ -9,6 +9,29 @@ export const UNREADABLE = "Unreadable archive";
 
 export type Tone = "unreadable" | "warning";
 
+/** `stl_core::storage::warnings::CODES`: the warning filter's values, in its order, and their names. */
+export const WARNING_LABELS: Record<string, string> = {
+  presupported: "Models with presupported stl",
+  no_images: "Archive without images",
+  nested: "Nested archives",
+  no_printable: "Archive without printable files",
+  low_compression: "Archive with low compression rate",
+  unreadable: "Unreadable archive",
+  name_mismatch: "File name does not match the pattern",
+  name_needs: "File name pattern needs fields",
+};
+
+/** A warning filter value's name: a code's, or the value (a filter saved before codes). */
+export function warningLabel(value: string): string {
+  return WARNING_LABELS[value] ?? value;
+}
+
+/** The warning filter's values: the known codes in their order, then any other the tree has. */
+export function warningCodes(counted: string[]): string[] {
+  const known = Object.keys(WARNING_LABELS);
+  return [...known.filter((c) => counted.includes(c)), ...counted.filter((c) => !known.includes(c)).sort()];
+}
+
 /** A row's colour from its warnings (one per line): red for an unreadable archive, else yellow. */
 export function rowTone(warning: string | null | undefined): Tone | null {
   const lines = warningLines(warning);

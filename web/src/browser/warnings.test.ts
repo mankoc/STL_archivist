@@ -1,4 +1,12 @@
-import { rowTone, warningLines, warningsByFile, whyText } from "./warnings";
+import { rowTone, warningCodes, warningLabel, warningLines, warningsByFile, whyText } from "./warnings";
+
+describe("warning codes", () => {
+  it("names codes and keeps older values", () => {
+    expect(warningLabel("no_images")).toBe("Archive without images");
+    expect(warningLabel("Archive with supports")).toBe("Archive with supports");
+    expect(warningCodes(["zzz", "unreadable", "presupported"])).toEqual(["presupported", "unreadable", "zzz"]);
+  });
+});
 
 describe("rowTone", () => {
   it("colours rows by their warnings", () => {

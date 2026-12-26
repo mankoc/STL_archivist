@@ -2395,7 +2395,9 @@ export interface components {
          * @description Include/exclude values per facet (`creator`, `tag`, `path`, `date`,
          *     `sculptor`, …; `folder`: archives directly in a folder, not below it),
          *     has-value / no-value groups and an optional id list.
-         *     Lookup facets take ids, `date` takes `{year, month}`, the others text.
+         *     Lookup facets take ids, `date` takes `{year, month}`, `warning` takes codes (`presupported`,
+         *     `no_images`, `nested`, `no_printable`, `low_compression`, `unreadable`, `name_mismatch`,
+         *     `name_needs`; the text of a warning line also works), the others text.
          */
         FilterSpecDto: {
             /** @default {} */

@@ -8,7 +8,7 @@ describe("statistics tiles", () => {
     expect(statFilter("total_models")?.spec).toEqual(EMPTY);
     expect(statFilter("with_warnings")?.spec).toEqual({ ...EMPTY, has_value: ["warning"] });
     expect(statFilter("presupported")?.spec).toEqual({ ...EMPTY, has_value: ["presupports"], exclude: { presupports: ["No"] } });
-    expect(statFilter("no_images")?.spec.include).toEqual({ warning: ["Archive without images"] });
+    expect(statFilter("no_images")?.spec.include).toEqual({ warning: ["no_images"] });
     expect(statFilter("total_categories")).toEqual({ spec: { ...EMPTY, has_value: ["category"] }, hint: "Show the models with a category" });
   });
   it("leave sizes, images and links alone", () => {

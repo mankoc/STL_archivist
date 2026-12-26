@@ -25,7 +25,7 @@ export function statFilter(key: string): { spec: FilterSpec; hint: string } | nu
     case "with_warnings":
       return { spec: has("warning"), hint: "Show the models with warnings" };
     case "no_images":
-      return { spec: { ...EMPTY, include: { warning: ["Archive without images"] } }, hint: "Show the archives without images" };
+      return { spec: { ...EMPTY, include: { warning: ["no_images"] } }, hint: "Show the archives without images" };
     default:
       return null;
   }

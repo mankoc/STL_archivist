@@ -23,7 +23,7 @@ pub const WARNING_MISMATCH: &str = "File name does not match the pattern";
 pub const WARNING_NEEDS: &str = "File name pattern needs: ";
 
 /// SQL: rows whose warning may hold a line of this check ([`is_name_line`] decides).
-const MAY_HAVE_LINE: &str = "m.warning LIKE '%File name%'";
+const MAY_HAVE_LINE: &str = "m.id IN (SELECT model_id FROM model_warnings WHERE code IN ('name_mismatch', 'name_needs'))";
 
 fn is_name_line(line: &str) -> bool {
     line == WARNING_MISMATCH || line.starts_with(WARNING_NEEDS)
