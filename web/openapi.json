@@ -3428,6 +3428,79 @@
         }
       }
     },
+    "/api/models/{id}/images/web": {
+      "post": {
+        "tags": [
+          "editing"
+        ],
+        "summary": "Fetch pictures from the web and add them to a model, as uploads are. Addresses that\ncannot be fetched or read as pictures are listed in `failed`.",
+        "operationId": "post_models_by_id_images_web",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Model id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebImages"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddedImages"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/models/{id}/view": {
       "post": {
         "tags": [
@@ -4878,6 +4951,104 @@
             }
           },
           "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/web-page": {
+      "post": {
+        "tags": [
+          "editing"
+        ],
+        "summary": "Read a model's web page (fetched, or the source given) for its title, creator,\ndescription, tags and pictures. Nothing is stored. Editors only.",
+        "operationId": "post_web_page",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebPageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/web-page/preview": {
+      "post": {
+        "tags": [
+          "editing"
+        ],
+        "summary": "A small JPEG of a picture on the web, for choosing which to add: the page shows only\npictures of its own server (its content security policy).",
+        "operationId": "post_web_page_preview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebPicture"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "JPEG bytes",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
             "description": "",
             "content": {
               "application/json": {
@@ -11238,6 +11409,108 @@
             "type": "string"
           }
         }
+      },
+      "WebImages": {
+        "type": "object",
+        "required": [
+          "urls"
+        ],
+        "properties": {
+          "urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Picture addresses (http or https, at most 30)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "WebPage": {
+        "type": "object",
+        "description": "What a page says about its model; empty fields: the page did not say.",
+        "required": [
+          "url",
+          "tags",
+          "images"
+        ],
+        "properties": {
+          "creator": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Picture addresses, absolute."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The site's name."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "The page's address, after redirects."
+          }
+        }
+      },
+      "WebPageRequest": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "html": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The page's source, when the browser has it (a site that refuses the server):\nread instead of fetching the address."
+          },
+          "url": {
+            "type": "string",
+            "description": "The model page's address."
+          }
+        },
+        "additionalProperties": false
+      },
+      "WebPicture": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The picture's address (http or https)."
+          }
+        },
+        "additionalProperties": false
       },
       "WorkerInfo": {
         "type": "object",

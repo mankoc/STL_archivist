@@ -18,13 +18,13 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
   or `GET /api/jobs/{id}`.
 - Writes that change the library are announced on `/api/events` as `library_changed`.
 
-## Endpoints (118)
+## Endpoints (121)
 
 - [Sign-in and sessions](#sign-in-and-sessions) (7)
 - [Users and preferences](#users-and-preferences) (7)
 - [System](#system) (1)
 - [Browsing the library](#browsing-the-library) (13)
-- [Editing models](#editing-models) (17)
+- [Editing models](#editing-models) (20)
 - [Lookups (sculptors, collections, tags…)](#lookups-sculptors-collections-tags) (13)
 - [Thumbnails and images](#thumbnails-and-images) (3)
 - [Files and folders](#files-and-folders) (3)
@@ -108,8 +108,11 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 | `PUT /api/models/{id}/editor` | Save the editor's form for one model. | path `id`: integer<br>body: [EditorSave](#editorsave) | 204 | 400, 404 |
 | `POST /api/models/{id}/images` | Add images to a model (multipart form, one file per part). Each becomes a thumbnail (resized to the library's thumbnail size, or its view capture size with `view`); the original is not kept. | path `id`: integer<br>query `view`?: boolean<br>body: `multipart/form-data` | 200 [AddedImages](#addedimages) | 404, 413 |
 | `PUT /api/models/{id}/images/order` | Reorder a model's images (and so choose its cover, the first). | path `id`: integer<br>body: [ImageOrder](#imageorder) | 204 | 403, 404 |
+| `POST /api/models/{id}/images/web` | Fetch pictures from the web and add them to a model, as uploads are. Addresses that cannot be fetched or read as pictures are listed in `failed`. | path `id`: integer<br>body: [WebImages](#webimages) | 200 [AddedImages](#addedimages) | 400, 403, 404 |
 | `POST /api/sort/preview` | Where the archives would go (nothing is moved). A destination folder with a path pattern of its own names its files; the others keep the pattern given once the archives are there. | body: [SortRequest](#sortrequest) | 200 [SortRow](#sortrow)[] | 403 |
 | `POST /api/sort/rename-preview` | The names the archives would get from the path patterns of their folders, each staying in its folder (nothing is renamed). Rows that are not renamed say why in `to`. | body: [RenameRequest](#renamerequest) | 200 [SortRow](#sortrow)[] | 403 |
+| `POST /api/web-page` | Read a model's web page (fetched, or the source given) for its title, creator, description, tags and pictures. Nothing is stored. Editors only. | body: [WebPageRequest](#webpagerequest) | 200 [WebPage](#webpage) | 400, 403 |
+| `POST /api/web-page/preview` | A small JPEG of a picture on the web, for choosing which to add: the page shows only pictures of its own server (its content security policy). | body: [WebPicture](#webpicture) | 200 `image/jpeg` | 400, 403 |
 
 ### Lookups (sculptors, collections, tags…)
 
@@ -1790,6 +1793,39 @@ A model file inside an archive that the viewer can show.
 | `members` | [WarningMember](#warningmember)[] | The members that trigger it now (empty for warnings raised by an absence, or ones that no longer reproduce). |
 | `note` (optional) | string \| null | More about a warning that is not about the archive's files: the file name expected. |
 | `warning` | string |  |
+
+### WebImages
+
+| Field | Type | Description |
+|---|---|---|
+| `urls` | string[] | Picture addresses (http or https, at most 30). |
+
+### WebPage
+
+What a page says about its model; empty fields: the page did not say.
+
+| Field | Type | Description |
+|---|---|---|
+| `creator` (optional) | string \| null |  |
+| `description` (optional) | string \| null |  |
+| `images` | string[] | Picture addresses, absolute. |
+| `source` (optional) | string \| null | The site's name. |
+| `tags` | string[] |  |
+| `title` (optional) | string \| null |  |
+| `url` | string | The page's address, after redirects. |
+
+### WebPageRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `html` (optional) | string \| null | The page's source, when the browser has it (a site that refuses the server): read instead of fetching the address. |
+| `url` | string | The model page's address. |
+
+### WebPicture
+
+| Field | Type | Description |
+|---|---|---|
+| `url` | string | The picture's address (http or https). |
 
 ### WorkerInfo
 

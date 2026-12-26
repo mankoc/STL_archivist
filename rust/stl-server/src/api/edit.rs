@@ -605,47 +605,50 @@ pub async fn add_images(
         }
         files.push((name, data.to_vec()));
     }
-    let (result, path) = lib
-        .run(move |lib| {
-            let path = lib.db.with(|c| model_editor::archive_paths(c, &[id]))?.remove(&id);
-            let Some(path) = path else { return Err(ApiError::not_found(format!("no model {id}"))) };
-            let settings = LibrarySettings::load(&lib.config.data_dir);
-            let size = if q.view { settings.view_thumb_size() } else { settings.max_thumb_size() };
-            let mut thumbs = Vec::new();
-            let mut failed = Vec::new();
-            for (name, data) in files {
-                match stl_core::thumbnail::make_thumbnail(&data, size, true) {
-                    Ok(t) => thumbs.push((name, t)),
-                    Err(_) => failed.push(name),
-                }
-            }
-            let names: Vec<String> = thumbs.iter().map(|(n, _)| n.clone()).collect();
-            let ids = lib.db.with_tx(|tx| model_files::add_images(tx, id, &names))?;
-            let items: Vec<(u64, &[u8])> = ids.iter().zip(&thumbs).map(|(&i, (_, t))| (i as u64, t.as_slice())).collect();
-            if let Err(e) = lib.thumbs.put_many(&items) {
-                lib.db.with_tx(|tx| maintenance::delete_images(tx, &ids))?;
-                return Err(e.into());
-            }
-            let refs: Vec<(i64, String)> = ids.iter().map(|&i| (i, i.to_string())).collect();
-            lib.db.with_tx(|tx| {
-                model_files::set_image_thumbnails(tx, &refs)?;
-                // An image of its own: the model is no longer "without images".
-                if !ids.is_empty() {
-                    maintenance::clear_no_images(tx, id)?;
-                }
-                Ok::<_, rusqlite::Error>(())
-            })?;
-            let digests: HashMap<u64, Option<Vec<u8>>> =
-                lib.thumbs.digests(&ids.iter().map(|&i| i as u64).collect::<Vec<_>>())?.into_iter().collect();
-            let added = ids
-                .iter()
-                .map(|&i| ImageRef { id: i, thumbnail: digests.get(&(i as u64)).map(|d| thumbnail_url(i, d.as_deref())) })
-                .collect();
-            Ok((AddedImages { added, failed }, path))
-        })
-        .await?;
+    let (result, path) = lib.run(move |lib| store_images(lib, id, files, q.view)).await?;
     lib.schedule_sidecars([path]);
     Ok(Json(result))
+}
+
+/// Make thumbnails of `files` (name, bytes) and add them to model `id` as its last
+/// images; with `view`, at the size of the viewer's captures. Returns them and the
+/// model's archive path, whose sidecar the caller queues.
+pub fn store_images(lib: &Library, id: i64, files: Vec<(String, Vec<u8>)>, view: bool) -> Result<(AddedImages, String), ApiError> {
+    let path = lib.db.with(|c| model_editor::archive_paths(c, &[id]))?.remove(&id);
+    let Some(path) = path else { return Err(ApiError::not_found(format!("no model {id}"))) };
+    let settings = LibrarySettings::load(&lib.config.data_dir);
+    let size = if view { settings.view_thumb_size() } else { settings.max_thumb_size() };
+    let mut thumbs = Vec::new();
+    let mut failed = Vec::new();
+    for (name, data) in files {
+        match stl_core::thumbnail::make_thumbnail(&data, size, true) {
+            Ok(t) => thumbs.push((name, t)),
+            Err(_) => failed.push(name),
+        }
+    }
+    let names: Vec<String> = thumbs.iter().map(|(n, _)| n.clone()).collect();
+    let ids = lib.db.with_tx(|tx| model_files::add_images(tx, id, &names))?;
+    let items: Vec<(u64, &[u8])> = ids.iter().zip(&thumbs).map(|(&i, (_, t))| (i as u64, t.as_slice())).collect();
+    if let Err(e) = lib.thumbs.put_many(&items) {
+        lib.db.with_tx(|tx| maintenance::delete_images(tx, &ids))?;
+        return Err(e.into());
+    }
+    let refs: Vec<(i64, String)> = ids.iter().map(|&i| (i, i.to_string())).collect();
+    lib.db.with_tx(|tx| {
+        model_files::set_image_thumbnails(tx, &refs)?;
+        // An image of its own: the model is no longer "without images".
+        if !ids.is_empty() {
+            maintenance::clear_no_images(tx, id)?;
+        }
+        Ok::<_, rusqlite::Error>(())
+    })?;
+    let digests: HashMap<u64, Option<Vec<u8>>> =
+        lib.thumbs.digests(&ids.iter().map(|&i| i as u64).collect::<Vec<_>>())?.into_iter().collect();
+    let added = ids
+        .iter()
+        .map(|&i| ImageRef { id: i, thumbnail: digests.get(&(i as u64)).map(|d| thumbnail_url(i, d.as_deref())) })
+        .collect();
+    Ok((AddedImages { added, failed }, path))
 }
 
 /// The last part of an uploaded file's name. Browsers send no folders, and nothing

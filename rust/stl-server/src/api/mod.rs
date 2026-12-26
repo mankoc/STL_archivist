@@ -24,6 +24,7 @@ pub mod system;
 pub mod thumbs;
 pub mod users;
 pub mod workers;
+pub mod web_import;
 
 use axum::Json;
 use axum::Router;
@@ -81,6 +82,9 @@ pub const DOWNLOAD_CHUNK: usize = 256 * 1024;
         edit::set_check,
         edit::print_marks,
         edit::add_images,
+        web_import::add_web_images,
+        web_import::read_page,
+        web_import::preview,
         edit::delete_image,
         edit::order_images,
         lookups::list,
@@ -229,6 +233,9 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/models/check", post(edit::set_check))
         .route("/api/models/print", post(edit::print_marks))
         .route("/api/models/{id}/images", post(edit::add_images).layer(DefaultBodyLimit::max(edit::MAX_IMAGES_REQUEST_BYTES)))
+        .route("/api/models/{id}/images/web", post(web_import::add_web_images))
+        .route("/api/web-page/preview", post(web_import::preview))
+        .route("/api/web-page", post(web_import::read_page).layer(DefaultBodyLimit::max(web_import::MAX_REQUEST_BYTES)))
         .route("/api/models/{id}/images/order", put(edit::order_images))
         .route("/api/images/{id}", delete(edit::delete_image))
         .route("/api/editor/choices", get(edit::choices))

@@ -347,6 +347,14 @@ Editing needs the editor role.
 - **Model editor** — **Edit** in the details pane: every field with suggestions from the
   library (title, creator, type, date `YYYY-MM` or `YYYY`, sequence, sculptor, release,
   collection, subcollection, category, presupports, scales, tags, URL, description).
+- **From web page…** — in the model editor: paste the address of the model's page (Cults3D,
+  CGTrader, Gambody, MyMiniFactory, Printables, or any page that describes itself with
+  OpenGraph or schema.org data) and **Read**. The dialog lists the title, creator, type, URL,
+  description and new tags the page gives (fields the model leaves empty are ticked) and its
+  pictures; **Apply** fills the ticked fields into the editor for review (tags are added) and adds
+  the ticked pictures to the model at once (at most 30). The server reads the page itself, and
+  only public web addresses; for a site that refuses it (Cloudflare's checks), open the page in
+  your browser, view its source (**Ctrl+U**), copy all of it into **Page source** and **Read**.
 - **Images** — drop image files on the details pane (or click the drop area) to add them; the
   × on an image removes it.
 - **Printing** — the details pane rates a model (1 to 5 stars; × clears it), puts it in the

@@ -35,6 +35,7 @@ pub mod strings;
 pub mod thumbstore;
 pub mod thumbnail;
 pub mod view;
+pub mod webpage;
 pub mod winpath;
 
 /// Version of the core library.
