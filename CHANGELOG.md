@@ -133,6 +133,7 @@
 - **Scheduled backups:** *Settings → Backups* can back the library up daily or weekly at an hour, keeping the last few scheduled backups (older ones are deleted; backups made by hand stay).
 - **Export to CSV and JSON:** *Export* above the table (or *Export…* in the right-click menu) saves the selected models or every model listed, with the table's visible columns.
 - **Resolve duplicates in one step:** *Resolve* in each Duplicates tab groups the results and marks one archive per group to keep (the largest, the newest, the one with the most images, or the one in a library). The others of a group, or of every group after a review, are deleted in one job.
+- **Saved views:** *Views* on the Library page keeps the current search, filters, sort and columns under a name, per user, and opens them again.
 
 ## 2026.50.3 — 2026-12-13
 

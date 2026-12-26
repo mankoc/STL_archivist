@@ -43,6 +43,7 @@ import { EmptyState } from "./EmptyState";
 import { emptyKind } from "./empty";
 import { choiceFrom, COLUMN_ORDER_KEY, moveColumn, visible } from "./columns";
 import { ExportModal } from "./ExportModal";
+import { ViewsMenu } from "./ViewsMenu";
 import { exportFields } from "./exporting";
 import { COLUMNS, ModelTable, type Sort, useModelIds } from "./ModelTable";
 import { loadOptions, saveOptions, type SearchOptions } from "./search";
@@ -405,6 +406,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
               Filters
             </Button>
           )}
+          <ViewsMenu state={{ filter, search, sort, model: null, tab, folder, subfolders }} columns={choice} />
           <SearchBox key={searchBox} initial={searchText} inputRef={searchRef} options={searchOptions} onOptions={setSearchOptions} onSearch={setSearch} />
           <Group gap={4} wrap="nowrap">
             <Text size="xs" c="dimmed">
