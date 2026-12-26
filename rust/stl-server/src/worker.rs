@@ -65,7 +65,9 @@ impl Engines {
         &self.hello
     }
 
-    /// Answer one request (blocking).
+    /// Answer one request (blocking). What the server sends is not trusted: images
+    /// reach the model only as this worker's own JPEGs ([`chat_images`]), and the
+    /// tokens asked for are bounded.
     pub fn answer(&self, msg: ToWorker) -> Option<ToServer> {
         match msg {
             ToWorker::Welcome { .. } => None,
@@ -78,9 +80,9 @@ impl Engines {
                 }
             }),
             ToWorker::Chat { id, images, prompt, max_tokens, temperature } => {
-                let images: Vec<Vec<u8>> = images.iter().map(|s| unb64(s).unwrap_or_default()).collect();
+                let images = chat_images(&images);
                 let log = |line: String| tracing::info!("{line}");
-                let p = Prompt { images: &images, text: &prompt, max_tokens, temperature };
+                let p = Prompt { images: &images, text: &prompt, max_tokens: max_tokens.min(MAX_TOKENS), temperature };
                 Some(match self.ai.ask(&self.config, &Control::new(), &log, p) {
                     Ok(text) => ToServer::Text { id, text },
                     Err(message) => ToServer::Error { id, message },
@@ -88,6 +90,26 @@ impl Engines {
             }
         }
     }
+}
+
+/// The longest side of an image this worker gives its model.
+const CHAT_IMAGE_MAX: u32 = 2048;
+
+/// The most tokens a request may ask of the model (the tagger asks for a few hundred).
+const MAX_TOKENS: u32 = 1024;
+
+/// A chat's images as this worker's model gets them: each decoded by the Rust
+/// decoders, with their limits, and encoded again as a JPEG of at most
+/// [`CHAT_IMAGE_MAX`] pixels a side. `llama-server` decodes images in C, and any
+/// server the desktop app connects to can start a worker for itself, so only
+/// images this worker made reach it; the others (not base64, not an image that
+/// decodes) are left out.
+fn chat_images(images: &[String]) -> Vec<Vec<u8>> {
+    images
+        .iter()
+        .filter_map(|s| unb64(s).ok())
+        .filter_map(|raw| stl_core::thumbnail::make_thumbnail(&raw, CHAT_IMAGE_MAX, false).ok())
+        .collect()
 }
 
 /// `ws(s)://host/api/workers/connect` for a server's `http(s)://host/`.
@@ -280,11 +302,35 @@ mod tests {
         assert!(args(&["--server"]).is_err(), "and its value");
     }
 
+    /// A PNG of `w` by `h` pixels.
+    fn png(w: u32, h: u32) -> Vec<u8> {
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::RgbImage::from_pixel(w, h, image::Rgb([200, 30, 90])).write_to(&mut out, image::ImageFormat::Png).unwrap();
+        out.into_inner()
+    }
+
+    #[test]
+    fn only_images_this_worker_encoded_reach_the_model() {
+        let sent = [b64(&png(40, 30)), b64(b"img"), "not base64".into(), b64(&png(5000, 100))];
+        let images = chat_images(&sent);
+        assert_eq!(images.len(), 2, "what does not decode never reaches the prompt");
+        for (img, size) in images.iter().zip([(40, 30), (CHAT_IMAGE_MAX, 41)]) {
+            assert!(img.starts_with(&[0xff, 0xd8]), "a JPEG of the worker's own");
+            let mut jpeg = jpeg_decoder::Decoder::new(std::io::Cursor::new(img));
+            jpeg.decode().unwrap();
+            let info = jpeg.info().unwrap();
+            assert_eq!((u32::from(info.width), u32::from(info.height)), size);
+        }
+    }
+
     /// Without its components a worker refuses each request with an error; with a
-    /// model server (`ai.url`) it answers chats with the model's text.
+    /// model server (`ai.url`) it answers chats with the model's text, sent only
+    /// the images it encoded itself and at most [`MAX_TOKENS`].
     #[tokio::test(flavor = "multi_thread")]
     async fn answers() {
-        async fn completions() -> axum::Json<serde_json::Value> {
+        static ASKED: std::sync::Mutex<Vec<serde_json::Value>> = std::sync::Mutex::new(Vec::new());
+        async fn completions(axum::Json(body): axum::Json<serde_json::Value>) -> axum::Json<serde_json::Value> {
+            ASKED.lock().unwrap().push(body);
             axum::Json(serde_json::json!({"choices": [{"message": {"role": "assistant", "content": "a dragon"}}]}))
         }
         let app = axum::Router::new().route("/v1/chat/completions", axum::routing::post(completions));
@@ -294,7 +340,13 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let config = Config::resolve(&["--data-dir".into(), dir.path().to_string_lossy().into_owned()], |_| None).unwrap();
-        let chat = |id| ToWorker::Chat { id, images: vec![b64(b"img"), "not base64".into()], prompt: "tags?".into(), max_tokens: 50, temperature: 0.1 };
+        let chat = |id| ToWorker::Chat {
+            id,
+            images: vec![b64(b"img"), "not base64".into(), b64(&png(8, 8))],
+            prompt: "tags?".into(),
+            max_tokens: 100_000,
+            temperature: 0.1,
+        };
         let replies = tokio::task::spawn_blocking(move || {
             let bare = Engines::load(config.clone(), "pc".into());
             assert!(bare.hello().clip.is_none() && bare.hello().chat.is_none(), "nothing to offer");
@@ -310,5 +362,12 @@ mod tests {
         assert!(matches!(replies.0, Some(ToServer::Error { id: 1, message }) if message == "no CLIP encoder on this worker"));
         assert!(matches!(replies.1, Some(ToServer::Error { id: 2, .. })));
         assert!(matches!(replies.2, Some(ToServer::Text { id: 3, text }) if text == "a dragon"));
+        let asked = ASKED.lock().unwrap();
+        let [body] = asked.as_slice() else { panic!("{asked:?}") };
+        assert_eq!(body["max_tokens"], MAX_TOKENS);
+        let urls: Vec<&str> = body["messages"][0]["content"].as_array().unwrap().iter().filter_map(|c| c["image_url"]["url"].as_str()).collect();
+        assert_eq!(urls.len(), 1, "only the image that decodes");
+        let jpeg = unb64(urls[0].strip_prefix("data:image/jpeg;base64,").unwrap()).unwrap();
+        assert!(jpeg.starts_with(&[0xff, 0xd8]) && jpeg != png(8, 8));
     }
 }

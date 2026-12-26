@@ -22,10 +22,16 @@ fn py_round(x: f64) -> u32 {
     r.max(0.0) as u32
 }
 
+/// The longest side an image is decoded at for [`preprocess`]: eight times the
+/// model's input, so that up to an aspect of 4:1 the shorter side keeps twice the
+/// input. Larger images are decoded shrunk (a JPEG by its DCT scaling), not at
+/// full size.
+pub const DECODE_MAX: u32 = 8 * INPUT;
+
 /// The `(3, 224, 224)` float32 tensor (channel-major) for an image: shorter
 /// side scaled to 224 (bicubic), centre crop, CLIP-normalised RGB.
 pub fn preprocess(data: &[u8]) -> Result<Vec<f32>, ThumbError> {
-    let img = decode_fitted(data, u32::MAX)?;
+    let img = decode_fitted(data, DECODE_MAX)?;
     let (w, h) = (img.width, img.height);
     if w == 0 || h == 0 {
         return Err(ThumbError::Decode("empty image".into()));
@@ -85,5 +91,19 @@ mod tests {
         let mut v = vec![3.0, 4.0];
         normalize(&mut v);
         assert_eq!(v, vec![0.6, 0.8]);
+    }
+
+    /// A large image is decoded shrunk: the same tensor as from a smaller copy.
+    #[test]
+    fn large_images_are_decoded_shrunk() {
+        let png = |w, h| {
+            let mut out = std::io::Cursor::new(Vec::new());
+            image::RgbImage::from_pixel(w, h, image::Rgb([10, 200, 60])).write_to(&mut out, image::ImageFormat::Png).unwrap();
+            out.into_inner()
+        };
+        let small = preprocess(&png(DECODE_MAX, DECODE_MAX / 2)).unwrap();
+        let large = preprocess(&png(2 * DECODE_MAX, DECODE_MAX)).unwrap();
+        assert!(small.iter().zip(&large).all(|(a, b)| (a - b).abs() < 1e-4));
+        assert_eq!(decode_fitted(&png(2 * DECODE_MAX, 10), DECODE_MAX).unwrap().width, DECODE_MAX);
     }
 }

@@ -351,7 +351,8 @@ and cuDNN 9 must be installed). To install by hand:
   choose. With `"compute": "workers"` (or `STL_COMPUTE=workers`) the server never
   runs the models itself and its jobs wait for a worker. A worker signs in with a session of
   its own that opens only the worker connection; *Settings → Workers → Worker sessions* lists
-  them (editors their own, administrators everyone's) and ends one. See the deployment guide.
+  them (editors their own, administrators everyone's) and ends one. A worker re-encodes the images a
+  server sends before its model sees them. See the deployment guide.
 
 ### Backups and restore
 
