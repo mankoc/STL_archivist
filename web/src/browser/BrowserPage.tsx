@@ -4,7 +4,7 @@ import { useHotkeys, useMediaQuery } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { IconChevronDown, IconEdit, IconFilter, IconFilterOff, IconKeyboard, IconLayoutSidebarRight, IconPhoto, IconTable } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { api, unwrap } from "../api/client";
 import { hasRole, useUser } from "../auth/user";
@@ -27,7 +27,9 @@ import { GridView } from "./GridView";
 import { usePaneWidths } from "./usePaneWidths";
 import { ColumnsMenu } from "./ColumnsMenu";
 import { ConfirmModal } from "./ConfirmModal";
-import { FolderMenu, type FolderMenuAt, FolderPatternModal } from "./FolderMenu";
+import { FolderMenu, FolderPatternModal } from "./FolderMenu";
+import { editingId, type Overlay, type OverlayKind, overlayReducer, shown } from "./overlays";
+import { useLibraryAddress } from "./useLibraryAddress";
 import { SETTINGS_QUERY } from "../settings/librarySettings";
 import { RenameModal } from "./RenameModal";
 import { SortModal } from "./SortModal";
@@ -47,7 +49,7 @@ import { RELATIVE_PATHS } from "./cells";
 import { type ModelActionHandlers, ModelActionItems } from "./ModelActions";
 import classes from "./BrowserPage.module.css";
 import { count } from "../plural";
-import { decodeLibrary, EMPTY_STATE, encodeLibrary, type LibraryState, pushes, rememberLibraryHash } from "./urlState";
+import { decodeLibrary, EMPTY_STATE, type LibraryState } from "./urlState";
 
 /** `sel` with `model` open: unchanged when it already is, else that model alone (none: nothing). */
 function opened(sel: Selection, model: number | null): Selection {
@@ -83,7 +85,14 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   const searchRef = useRef<HTMLInputElement>(null);
   // A filter chip asks the filter pane to open its section.
   const [openRequest, setOpenRequest] = useState<OpenRequest | null>(null);
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // What floats over the page: one dialog, drawer or menu at a time (overlays.ts).
+  const [overlay, dispatch] = useReducer(overlayReducer, null);
+  const open = (o: Overlay) => dispatch({ type: "open", overlay: o });
+  const close = (kind: OverlayKind) => () => dispatch({ type: "close", kind });
+  const edit = (id: number) => dispatch({ type: "edit", id });
+  const menu = shown(overlay, "menu");
+  const applying = shown(overlay, "applyPattern");
+  const aiCheck = shown(overlay, "aiCheck");
   // Raised by the V key: the details pane opens the model viewer.
   const [viewRequest, setViewRequest] = useState(0);
   // With several models selected, the details of the last clicked one instead of the summary.
@@ -98,56 +107,18 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   const [tab, setTab] = useState<"filters" | "folders">(initial.tab);
   const [folder, setFolder] = useState<string | null>(initial.folder);
   const [subfolders, setSubfolders] = useState(initial.subfolders);
-  // *Set pattern…* from the Folders tab's bar.
-  const [patternFor, setPatternFor] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection>(() => opened(NONE, initial.model));
-  // The address follows the state: replaced while typing or filtering, a new entry when a model
-  // opens (Back closes it). Another address for the Library (Back, a link, another page's
-  // link into it) sets the state.
-  const address = encodeLibrary({ filter, search, sort, model: selection.current, tab, folder, subfolders });
-  const written = useRef<string | null>(null);
-  useEffect(() => {
-    if (!active) return;
-    rememberLibraryHash(address);
-    const now = currentHash(location.hash);
-    if (now !== address && pageFromHash(now) === "library") {
-      const before = written.current != null ? decodeLibrary(written.current) : null;
-      if (pushes(before, decodeLibrary(address))) history.pushState(null, "", address);
-      else history.replaceState(null, "", address);
-    }
-    written.current = address;
-  }, [active, address]);
-  useEffect(() => {
-    const follow = () => {
-      const hash = currentHash(location.hash);
-      if (pageFromHash(hash) !== "library" || hash === written.current) return;
-      const s = decodeLibrary(hash);
-      written.current = encodeLibrary(s);
-      setFilter(s.filter);
-      setSearch(s.search);
-      setSearchText(s.search);
-      setSearchBox((k) => k + 1);
-      setSort(s.sort);
-      setTab(s.tab);
-      setFolder(s.folder);
-      setSubfolders(s.subfolders);
-      setSelection((sel) => opened(sel, s.model));
-    };
-    window.addEventListener("hashchange", follow);
-    window.addEventListener("popstate", follow);
-    return () => {
-      window.removeEventListener("hashchange", follow);
-      window.removeEventListener("popstate", follow);
-    };
-  }, []);
-  const [editing, setEditing] = useState<number | null>(null);
-  const [confirmRemove, setConfirmRemove] = useState(false);
-  const [massEdit, setMassEdit] = useState(false);
-  // *Set pattern* → *Save and apply…*: Mass edit on the archives that use the new pattern.
-  const [applying, setApplying] = useState<{ ids: number[]; pattern: string } | null>(null);
-  const [aiTagger, setAiTagger] = useState(false);
-  // The models the AI check is about: the selection, or the right-clicked ones.
-  const [aiCheck, setAiCheck] = useState<number[] | null>(null);
+  // The address follows the state, and sets it when it changes (useLibraryAddress.ts).
+  useLibraryAddress(active, { filter, search, sort, model: selection.current, tab, folder, subfolders }, (st) => {
+    setFilter(st.filter);
+    setSearch(st.search);
+    setSearchBoxText(st.search);
+    setSort(st.sort);
+    setTab(st.tab);
+    setFolder(st.folder);
+    setSubfolders(st.subfolders);
+    setSelection((sel) => opened(sel, st.model));
+  });
   const [view, setView] = useState<"table" | "grid">("table");
   // The side panes' widths, dragged by their inner edges.
   const layoutRef = useRef<HTMLDivElement>(null);
@@ -169,13 +140,6 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     await api.PUT("/api/me/settings/{key}", { params: { path: { key: COLUMN_ORDER_KEY } }, body: order as never });
   };
   const relativePaths = prefs.data?.[RELATIVE_PATHS] === true;
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [sorting, setSorting] = useState(false);
-  const [renaming, setRenaming] = useState(false);
-  // The right-click menu: where, and the models it acts on.
-  const [menu, setMenu] = useState<{ x: number; y: number; ids: number[] } | null>(null);
-  // The Path section's right-click menu: where, and the folder.
-  const [folderMenu, setFolderMenu] = useState<FolderMenuAt | null>(null);
   // Leaving the page closes what floats over it (drawers, dialogs, menus): they are
   // portals, so hiding the page would leave them over the next one.
   useEffect(() => {
@@ -184,18 +148,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
       window.getSelection()?.removeAllRanges();
       return;
     }
-    setEditing(null);
-    setMassEdit(false);
-    setApplying(null);
-    setPatternFor(null);
-    setAiTagger(false);
-    setConfirmRemove(false);
-    setConfirmDelete(false);
-    setSorting(false);
-    setRenaming(false);
-    setMenu(null);
-    setFolderMenu(null);
-    setShortcutsOpen(false);
+    dispatch({ type: "reset" });
   }, [active]);
   const queueJob = async (body: JobRequest, what: string) => {
     try {
@@ -255,20 +208,20 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     clear: () => setSelection(NONE),
     search: () => searchRef.current?.focus(),
     searchAlt: () => searchRef.current?.focus(),
-    edit: () => editor && selection.current != null && setEditing(selection.current),
-    massEdit: () => editor && some && setMassEdit(true),
+    edit: () => editor && selection.current != null && edit(selection.current),
+    massEdit: () => editor && some && open({ kind: "massEdit" }),
     view: () => {
       if (selection.current == null) return;
       setShowCurrent(true);
       setViewRequest((n) => n + 1);
     },
-    rename: () => editor && moves && some && setRenaming(true),
-    sort: () => editor && moves && some && setSorting(true),
+    rename: () => editor && moves && some && open({ kind: "rename" }),
+    sort: () => editor && moves && some && open({ kind: "sort" }),
     rescan: () => editor && some && void queueJob({ kind: "rescan", ids: selected }, "Rescan"),
-    aiTagger: () => editor && some && setAiTagger(true),
-    aiCheck: () => editor && some && setAiCheck(selected),
-    remove: () => editor && some && setConfirmRemove(true),
-    deleteFiles: () => editor && deletes && some && setConfirmDelete(true),
+    aiTagger: () => editor && some && open({ kind: "aiTagger" }),
+    aiCheck: () => editor && some && open({ kind: "aiCheck", ids: selected }),
+    remove: () => editor && some && open({ kind: "confirmRemove" }),
+    deleteFiles: () => editor && deletes && some && open({ kind: "confirmDelete" }),
     printQueue: () => editor && some && void setPrintMarks(queryClient, selected, { queue: "toggle" }),
     printed: () => editor && some && void setPrintMarks(queryClient, selected, { printed_on: localDay() }),
     rate1: () => editor && some && void setPrintMarks(queryClient, selected, { rating: 1 }),
@@ -277,22 +230,20 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     rate4: () => editor && some && void setPrintMarks(queryClient, selected, { rating: 4 }),
     rate5: () => editor && some && void setPrintMarks(queryClient, selected, { rating: 5 }),
     rate0: () => editor && some && void setPrintMarks(queryClient, selected, { rating: 0 }),
-    help: () => setShortcutsOpen(true),
+    help: () => open({ kind: "shortcuts" }),
   };
-  const overlay = editing != null || massEdit || applying != null || aiTagger || aiCheck != null || confirmRemove || confirmDelete || sorting || renaming
-    || menu != null || folderMenu != null || shortcutsOpen;
   // A key that closed a dialog or menu (Esc) still reaches the page after it closed: not for the page.
   const fromPage = (fn: () => void) => (e: KeyboardEvent) => {
     if (e.target instanceof Element && e.target.closest("[role=dialog], [role=menu], [role=listbox]")) return;
     fn();
   };
-  useHotkeys(active && !overlay ? SHORTCUTS.map((s) => [s.hotkey, fromPage(keys[s.id])]) : []);
+  useHotkeys(active && overlay == null ? SHORTCUTS.map((s) => [s.hotkey, fromPage(keys[s.id])]) : []);
   // The right-click menu of a row or image: editors act on the selection it
   // makes, viewers on the clicked model (its archive).
   const openMenu = (id: number, e: React.MouseEvent) => {
     const r = contextClick(selection, order, id);
     setSelection(r.selection);
-    setMenu({ x: e.clientX, y: e.clientY, ids: editor ? r.ids : [id] });
+    open({ kind: "menu", x: e.clientX, y: e.clientY, ids: editor ? r.ids : [id] });
   };
 
   const clearWarnings = async (ids: number[]) => {
@@ -305,7 +256,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   };
 
   const remove = async () => {
-    setConfirmRemove(false);
+    dispatch({ type: "close", kind: "confirmRemove" });
     try {
       const r = unwrap(await api.POST("/api/models/delete", { body: { ids: [...selection.ids] } }));
       notifications.show({ message: `Removed ${count(r.models, "model")} from the library.` });
@@ -318,18 +269,18 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
 
   // The toolbar's Actions menu and the right-click menu (ModelActions.tsx).
   const actions: ModelActionHandlers = {
-    edit: setEditing,
-    massEdit: () => setMassEdit(true),
-    aiTagger: () => setAiTagger(true),
-    aiCheck: (ids) => setAiCheck(ids),
+    edit,
+    massEdit: () => open({ kind: "massEdit" }),
+    aiTagger: () => open({ kind: "aiTagger" }),
+    aiCheck: (ids) => open({ kind: "aiCheck", ids }),
     clearWarnings: (ids) => void clearWarnings(ids),
     setChecked: (ids, needsCheck) => void markChecked(queryClient, ids, needsCheck),
     print: (ids, change) => void setPrintMarks(queryClient, ids, change),
     queueJob: (body, what) => void queueJob(body, what),
-    sortFiles: () => setSorting(true),
-    renameFiles: () => setRenaming(true),
-    deleteFiles: () => setConfirmDelete(true),
-    remove: () => setConfirmRemove(true),
+    sortFiles: () => open({ kind: "sort" }),
+    renameFiles: () => open({ kind: "rename" }),
+    deleteFiles: () => open({ kind: "confirmDelete" }),
+    remove: () => open({ kind: "confirmRemove" }),
   };
 
   const tree = useQuery({
@@ -383,7 +334,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
               setFolder(f);
               if (small) setFiltersOpen(false);
             }}
-            onFolderMenu={editor ? (f, e) => setFolderMenu({ x: e.clientX, y: e.clientY, folder: f }) : undefined}
+            onFolderMenu={editor ? (f, e) => open({ kind: "folderMenu", at: { x: e.clientX, y: e.clientY, folder: f } }) : undefined}
           />
         </>
       ) : tree.data ? (
@@ -393,7 +344,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
           onChange={setFilter}
           active={activeSections(filter)}
           openRequest={openRequest}
-          onFolderMenu={editor ? (folder, e) => setFolderMenu({ x: e.clientX, y: e.clientY, folder }) : undefined}
+          onFolderMenu={editor ? (folder, e) => open({ kind: "folderMenu", at: { x: e.clientX, y: e.clientY, folder } }) : undefined}
         />
       ) : (
         <Center p="md">{tree.isError ? <Text c="red">{tree.error.message}</Text> : <Loader size="sm" />}</Center>
@@ -404,7 +355,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     selection.ids.size > 1 && !showCurrent ? (
       <SelectionSummary ids={selected} editor={editor} actions={actions} onShowCurrent={selection.current != null ? () => setShowCurrent(true) : undefined} />
     ) : (
-      <DetailPane id={selection.current} onEdit={setEditing} viewRequest={viewRequest} />
+      <DetailPane id={selection.current} onEdit={edit} viewRequest={viewRequest} />
     );
   const detailsOpen = small && selection.current != null && detailsClosed !== selection.current;
 
@@ -444,7 +395,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
           <Group gap="xs" ml="auto" wrap="nowrap">
             {editor && selection.ids.size > 0 && (
               <>
-                <Button size="compact-xs" variant="subtle" leftSection={<IconEdit size={14} />} onClick={() => setMassEdit(true)}>
+                <Button size="compact-xs" variant="subtle" leftSection={<IconEdit size={14} />} onClick={() => open({ kind: "massEdit" })}>
                   Mass edit
                 </Button>
                 <Menu position="bottom-end">
@@ -470,7 +421,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
               data-testid="view-toggle"
             />
             <Tooltip label="Keyboard shortcuts (?)">
-              <ActionIcon size="sm" variant="subtle" color="gray" onClick={() => setShortcutsOpen(true)} aria-label="Keyboard shortcuts" data-testid="shortcuts-button">
+              <ActionIcon size="sm" variant="subtle" color="gray" onClick={() => open({ kind: "shortcuts" })} aria-label="Keyboard shortcuts" data-testid="shortcuts-button">
                 <IconKeyboard size={16} />
               </ActionIcon>
             </Tooltip>
@@ -499,11 +450,11 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
             editor={editor}
             onSubfolders={setSubfolders}
             onSelectAll={() => selectEvery(true)}
-            onSetPattern={() => setPatternFor(folder)}
+            onSetPattern={() => folder != null && open({ kind: "setPattern", folder })}
             onRescan={() => void queueJob({ kind: "rescan", ids: some ? selected : order }, "Rescan")}
             onMassEdit={() => {
               if (!some) selectEvery(true);
-              setMassEdit(true);
+              open({ kind: "massEdit" });
             }}
             onChecked={() => void markChecked(queryClient, some ? selected : order)}
           />
@@ -580,13 +531,13 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
           </Modal>
         </>
       )}
-      <ShortcutsModal opened={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      <AiCheckDrawer ids={aiCheck ?? []} opened={aiCheck != null} onClose={() => setAiCheck(null)} onEdit={setEditing} />
-      <EditorDrawer id={editing} onClose={() => setEditing(null)} />
-      <MassEditDrawer ids={selected} opened={massEdit} onClose={() => setMassEdit(false)} />
-      <MassEditDrawer ids={applying?.ids ?? []} pattern={applying?.pattern} opened={applying != null} onClose={() => setApplying(null)} />
-      <AiTaggerDrawer ids={selected} opened={aiTagger} onClose={() => setAiTagger(false)} />
-      <Menu opened={menu != null} onChange={(o) => !o && setMenu(null)} position="bottom-start" withinPortal>
+      <ShortcutsModal opened={overlay?.kind === "shortcuts"} onClose={close("shortcuts")} />
+      <AiCheckDrawer ids={aiCheck?.ids ?? []} opened={aiCheck != null} onClose={close("aiCheck")} onEdit={edit} />
+      <EditorDrawer id={editingId(overlay)} onClose={close("editor")} />
+      <MassEditDrawer ids={selected} opened={overlay?.kind === "massEdit"} onClose={close("massEdit")} />
+      <MassEditDrawer ids={applying?.ids ?? []} pattern={applying?.pattern} opened={applying != null} onClose={close("applyPattern")} />
+      <AiTaggerDrawer ids={selected} opened={overlay?.kind === "aiTagger"} onClose={close("aiTagger")} />
+      <Menu opened={menu != null} onChange={(o) => !o && dispatch({ type: "close", kind: "menu" })} position="bottom-start" withinPortal>
         <Menu.Target>
           <div style={{ position: "fixed", left: menu?.x ?? 0, top: menu?.y ?? 0, width: 0, height: 0 }} />
         </Menu.Target>
@@ -595,25 +546,32 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
         </Menu.Dropdown>
       </Menu>
       {/* Only while shown: leaving the page drops a half-typed pattern crawl. */}
-      {active && <FolderMenu at={folderMenu} onClose={() => setFolderMenu(null)} queueJob={queueJob} onApply={(ids, pattern) => setApplying({ ids, pattern })} />}
-      {active && <FolderPatternModal folder={patternFor} onClose={() => setPatternFor(null)} queueJob={queueJob} onApply={(ids, pattern) => setApplying({ ids, pattern })} />}
-      {sorting && <SortModal ids={selected} opened onClose={() => setSorting(false)} />}
-      {renaming && <RenameModal ids={selected} onClose={() => setRenaming(false)} />}
+      {active && <FolderMenu at={shown(overlay, "folderMenu")?.at ?? null} onClose={close("folderMenu")} queueJob={queueJob} onSetPattern={(f) => open({ kind: "setPattern", folder: f })} />}
+      {active && (
+        <FolderPatternModal
+          folder={shown(overlay, "setPattern")?.folder ?? null}
+          onClose={close("setPattern")}
+          queueJob={queueJob}
+          onApply={(ids, pattern) => open({ kind: "applyPattern", ids, pattern })}
+        />
+      )}
+      {overlay?.kind === "sort" && <SortModal ids={selected} opened onClose={close("sort")} />}
+      {overlay?.kind === "rename" && <RenameModal ids={selected} onClose={close("rename")} />}
       <ConfirmModal
-        opened={confirmDelete}
+        opened={overlay?.kind === "confirmDelete"}
         title="Delete archive files"
         confirm="Delete files"
-        onCancel={() => setConfirmDelete(false)}
-        onConfirm={() => { setConfirmDelete(false); void queueJob({ kind: "delete_files", ids: selected }, "Deleting files"); }}
+        onCancel={close("confirmDelete")}
+        onConfirm={() => { dispatch({ type: "close", kind: "confirmDelete" }); void queueJob({ kind: "delete_files", ids: selected }, "Deleting files"); }}
       >
         Delete the archive files of {count(selection.ids.size, "model")} and remove them from the library? With a trash folder set in
         the library settings the files are moved there; otherwise they are deleted. Needs “allow file delete” in the settings.
       </ConfirmModal>
       <ConfirmModal
-        opened={confirmRemove}
+        opened={overlay?.kind === "confirmRemove"}
         title="Remove from library"
         confirm="Remove"
-        onCancel={() => setConfirmRemove(false)}
+        onCancel={close("confirmRemove")}
         onConfirm={remove}
         testId="confirm-remove"
       >
