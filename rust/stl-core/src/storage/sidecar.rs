@@ -737,23 +737,16 @@ fn insert_model(tx: &Transaction, p: Planned, folder: &str, thumb_writes: &mut V
 }
 
 /// Write the imported images' thumbnails to `store` in one transaction, and point
-/// the images at them; when the store refuses, those images are dropped.
+/// the images at them. When the store refuses, the import fails (its transaction is
+/// not committed): the crawl reports it and reads the archives themselves instead.
 fn store_thumbnails(tx: &Transaction, store: &ThumbStore, thumb_writes: &[(i64, Vec<u8>)]) -> SResult<()> {
     if thumb_writes.is_empty() {
         return Ok(());
     }
     let items: Vec<(u64, &[u8])> = thumb_writes.iter().map(|(id, b)| (*id as u64, b.as_slice())).collect();
-    match store.put_many(&items) {
-        Ok(()) => {
-            for (id, _) in thumb_writes {
-                tx.execute("UPDATE images SET thumbnail_path = ?1 WHERE id = ?2", params![id.to_string(), id])?;
-            }
-        }
-        Err(_) => {
-            for (id, _) in thumb_writes {
-                tx.execute("DELETE FROM images WHERE id = ?1", [id])?;
-            }
-        }
+    store.put_many(&items).map_err(|e| SidecarError::Store(format!("thumbnails: {e}")))?;
+    for (id, _) in thumb_writes {
+        tx.execute("UPDATE images SET thumbnail_path = ?1 WHERE id = ?2", params![id.to_string(), id])?;
     }
     Ok(())
 }
