@@ -46,7 +46,25 @@ pub(super) fn stage_package(lib: &Library, job: &Job, src: &std::path::Path, nam
         })?;
         lib.job_log(job, format!("Applied the changes: {} row(s) in {} block(s).", built.rows, built.blocks));
     }
-    let report = storage::migrate(&dir.join(backup::DB_FILE), &storage::Vectors::default()).map_err(|e| format!("the package's database: {e}"))?;
+    // The package's database is somebody else's file: checked before anything writes to it,
+    // and its schema made this version's before it can replace the live one.
+    let db = dir.join(backup::DB_FILE);
+    let discard = |e: String| {
+        let _ = std::fs::remove_dir_all(&staging);
+        e
+    };
+    storage::untrusted::check_before_migrate(&db).map_err(discard)?;
+    let report = storage::migrate(&db, &storage::Vectors::default()).map_err(|e| discard(format!("the package's database: {e}")))?;
+    let settled = storage::untrusted::settle_after_migrate(&db, &dir.join("reference.db")).map_err(discard)?;
+    if !settled.tables_dropped.is_empty() || !settled.indexes_dropped.is_empty() {
+        lib.job_log(
+            job,
+            format!(
+                "Left out of the package's database, as this version does not make them: table(s) {:?}, index(es) {:?}.",
+                settled.tables_dropped, settled.indexes_dropped
+            ),
+        );
+    }
     if let Some(p) = report.paths {
         lib.job_log(job, format!("The package is from before libraries: its archive paths were moved to {} librar(ies).", p.libraries));
         let ids: Vec<u64> = stl_core::storage::crawl::ref_ids(&p.thumbnail_refs);
@@ -80,6 +98,10 @@ pub(super) fn import_library(
     let src = crate::api::backups::package(&lib.config.data_dir, name).map_err(|e| e.message)?;
     let dir = stage_package(lib, job, &src, name)?;
     let db = dir.join(backup::DB_FILE);
+    // Its settings are checked as the settings route checks them, before anything changes.
+    if let Ok(bytes) = std::fs::read(dir.join(backup::SETTINGS_FILE)) {
+        crate::api::settings::imported(&bytes)?;
+    }
     let mut conn = storage::open(&db).map_err(db_err)?;
     // A crafted package (or a remote's) could point records anywhere on this server.
     if let Some(bad) = libraries::outside_path(&conn).map_err(db_err)? {
@@ -425,16 +447,13 @@ pub(super) fn prune_pre_import(data_dir: &std::path::Path) {
 /// trash folder, a path here.
 pub(super) fn import_settings(data_dir: &std::path::Path, staged: &std::path::Path) -> Result<(), String> {
     use serde_json::{Map, Value};
-    const TRASH: &str = "trash_folder_path";
     let file = stl_core::backup::SETTINGS_FILE;
-    let Ok(text) = std::fs::read_to_string(staged.join(file)) else { return Ok(()) };
-    let mut doc: Map<String, Value> = serde_json::from_str(&text).map_err(|e| format!("the package's settings: {e}"))?;
+    let Ok(bytes) = std::fs::read(staged.join(file)) else { return Ok(()) };
+    // Only the settings this server knows, checked; the rest of this server's file stays.
+    let fields = crate::api::settings::imported(&bytes)?;
     let path = data_dir.join(file);
-    let here = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Map<String, Value>>(&t).ok());
-    match here.and_then(|mut h| h.remove(TRASH)) {
-        Some(trash) => doc.insert(TRASH.into(), trash),
-        None => doc.remove(TRASH),
-    };
+    let mut doc = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Map<String, Value>>(&t).ok()).unwrap_or_default();
+    doc.extend(fields);
     // Write beside, then replace: a crash never leaves half a file.
     let tmp = path.with_extension("json.tmp");
     let text = serde_json::to_string_pretty(&doc).expect("json serialises");

@@ -534,7 +534,9 @@ with a line saying what it does; **Sidecars**, **Backups** (administrators) and 
     4. Type `REPLACE` and click **Import and replace this library**.
 
     The library here is backed up first (`…_pre_import.7z`). User accounts and the trash
-    folder setting stay; while the import runs, edits wait.
+    folder setting stay; while the import runs, edits wait. A package whose database is
+    damaged or was changed by hand (triggers, views, changed tables), or whose settings
+    are out of range, is refused and nothing changes.
   - **Sync with other servers** keeps this server and another one alike; this server does
     all the talking, so the other one only has to be reachable from here.
     - **Add a server…** takes its name, address (`http://nas:8770`) and one of its

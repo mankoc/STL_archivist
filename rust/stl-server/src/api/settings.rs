@@ -251,6 +251,20 @@ impl Settings {
     }
 }
 
+/// A package's settings (an import, a sync), as the fields to write over this server's:
+/// read as the server reads its own, checked as [`patch`] checks them. The trash folder is
+/// a folder of this server and stays.
+pub(crate) fn imported(bytes: &[u8]) -> Result<Map<String, Value>, String> {
+    serde_json::from_slice::<Map<String, Value>>(bytes).map_err(|e| format!("the package's settings: {e}"))?;
+    let settings = Settings::current(&LibrarySettings::parse(bytes));
+    settings.validate().map_err(|e| format!("the package's settings: {}; nothing was changed", e.message))?;
+    let Value::Object(mut fields) = serde_json::to_value(settings).expect("settings serialise") else {
+        unreachable!("a struct serialises to an object")
+    };
+    fields.remove("trash_folder_path");
+    Ok(fields)
+}
+
 /// The settings and their revision (`ETag`).
 type Revised = ([(HeaderName, String); 1], Json<Settings>);
 
