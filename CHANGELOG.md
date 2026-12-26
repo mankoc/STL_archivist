@@ -74,6 +74,12 @@
   patterns and the like; a setting still holds at most 64 KB), so that no account, a viewer's included, can make
   `server.db` grow without end. A change beyond the limit is refused with a message saying which; settings already
   kept can still change within it, and removing one makes room.
+- **UnRAR runs are contained:** a member whose name starts with `@` no longer goes on UnRAR's command line (UnRAR
+  read it as a list file to open, so an archive could make the server open a network path), and UnRAR's list
+  files are switched off (`-@`). As before for names with `*` or `?`, such members are read only when stored.
+  A run stops once it has printed the members asked for (plus 1 MB), and after a time limit (a minute, plus a
+  second for each 10 MB it decodes), so a broken or hostile archive can no longer flood the server's memory or
+  hold one of the image reads forever.
 
 ## 2026.50.3 — 2026-12-13
 

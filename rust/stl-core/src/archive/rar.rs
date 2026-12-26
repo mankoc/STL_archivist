@@ -15,6 +15,8 @@
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use super::{ArchiveError, ArchiveMember};
 
@@ -656,14 +658,55 @@ pub fn list_members(path: &Path) -> Result<Vec<ArchiveMember>, ArchiveError> {
 /// Members given to one UnRAR run: their names go on its command line.
 const UNRAR_BATCH: usize = 200;
 
-/// What UnRAR prints for `members`, one after the other in archive order.
-fn unrar_print(path: &Path, unrar: &str, members: &[&str]) -> Result<Vec<u8>, ArchiveError> {
+/// What an UnRAR run may print beyond the sizes of the members asked for.
+const UNRAR_MARGIN: u64 = 1 << 20;
+
+/// Whether a member's name can go on UnRAR's command line as a name: UnRAR reads
+/// `*` and `?` as wildcards (one name would print every member it matches), an
+/// argument starting with `@` as a list file to open (`-@` turns that off too)
+/// and one starting with `-` as a switch. Such names come from the archive, and so
+/// from anywhere.
+fn unrar_may_name(name: &str) -> bool {
+    !name.contains(['*', '?']) && !name.starts_with(['@', '-'])
+}
+
+/// How long one UnRAR run may take when it decodes `decoded` bytes (a solid
+/// archive is decoded from its start, so everything before the last member asked
+/// for counts): a minute, and a second for each 10 MiB.
+fn unrar_time_limit(decoded: u64) -> Duration {
+    Duration::from_secs(60 + decoded / (10 << 20))
+}
+
+/// What UnRAR prints for `members`, one after the other in archive order: at
+/// most `cap` bytes, and nothing when it takes longer than `limit` (an error).
+fn unrar_print(path: &Path, unrar: &str, members: &[&str], cap: u64, limit: Duration) -> Result<Vec<u8>, ArchiveError> {
     let names = members.iter().map(|m| m.replace('/', std::path::MAIN_SEPARATOR_STR));
-    let output = stl_proc::no_window(std::process::Command::new(unrar).args(["p", "-inul", "-p-", "--"]).arg(path).args(names))
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()?;
-    Ok(output.stdout)
+    let mut cmd = Command::new(unrar);
+    cmd.args(["p", "-inul", "-p-", "-@", "--"]).arg(path).args(names);
+    run_capped(stl_proc::no_window(&mut cmd), cap, limit)?.ok_or_else(|| {
+        let e = std::io::Error::new(std::io::ErrorKind::TimedOut, format!("UnRAR did not finish within {} s", limit.as_secs()));
+        ArchiveError::Io(e)
+    })
+}
+
+/// What `cmd` prints, at most `cap` bytes: the run ends there, or after `limit`
+/// (then `None`).
+fn run_capped(cmd: &mut Command, cap: u64, limit: Duration) -> std::io::Result<Option<Vec<u8>>> {
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
+    let stdout = child.stdout.take().expect("stdout is piped");
+    let (done, finished) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        let mut out = Vec::new();
+        let read = stdout.take(cap).read_to_end(&mut out);
+        let _ = done.send(());
+        read.map(|_| out)
+    });
+    let in_time = finished.recv_timeout(limit).is_ok();
+    // At the cap it may still be printing, and past the limit it may never stop.
+    let _ = child.kill();
+    let _ = child.wait();
+    let out = reader.join().map_err(|_| std::io::Error::other("reading UnRAR's output failed"))??;
+    Ok(in_time.then_some(out))
 }
 
 /// `RarFile.read(name)` for each name, as `_RarReader.read_batch` collects it:
@@ -695,26 +738,30 @@ pub fn read_members(path: &Path, names: &[String], unrar: &str) -> Result<Vec<(S
             }
         } else if unrar.is_empty() || !Path::new(unrar).is_file() {
             skipped = Some("no UnRAR tool configured");
-        } else if name.contains(['*', '?']) || name.starts_with('-') {
-            skipped = Some("member name UnRAR would read as a pattern");
+        } else if !unrar_may_name(name) {
+            skipped = Some("member name UnRAR would read as a pattern, a list file or a switch");
         } else {
             queue.push((at, name, e));
         }
     }
     queue.sort_by_key(|(at, ..)| *at);
     queue.dedup_by_key(|(at, ..)| *at);
+    // What a run decodes to reach the member at `at`: everything before it too.
+    let decoded = |at: usize| cat.entries[..=at].iter().map(|e| e.size).sum::<u64>();
     for batch in queue.chunks(UNRAR_BATCH) {
         let members: Vec<&str> = batch.iter().map(|(_, name, _)| *name).collect();
-        let output = unrar_print(path, unrar, &members)?;
+        let cap = batch.iter().map(|(_, _, e)| e.size).sum::<u64>() + UNRAR_MARGIN;
+        let last = batch.last().map_or(0, |(at, ..)| *at);
+        let output = unrar_print(path, unrar, &members, cap, unrar_time_limit(decoded(last)))?;
         let mut rest = output.as_slice();
-        for (_, name, e) in batch {
+        for (at, name, e) in batch {
             let (piece, after) = rest.split_at((e.size as usize).min(rest.len()));
             rest = after;
             if good(e, piece) {
                 read.insert(name, piece.to_vec());
             } else {
                 // rarfile raises on a short read or bad CRC; read_batch skips it.
-                let alone = unrar_print(path, unrar, &[name])?;
+                let alone = unrar_print(path, unrar, &[name], e.size + UNRAR_MARGIN, unrar_time_limit(decoded(*at)))?;
                 if good(e, &alone) {
                     read.insert(name, alone);
                 }
@@ -746,5 +793,57 @@ mod tests {
         assert_eq!(cp1252_replace(b"\x80\x81\xe9"), "\u{20ac}\u{fffd}é");
         assert_eq!(utf16le_replace(b"a\x00\x00\xd8"), "a\u{fffd}");
         assert_eq!(vint(&[0x81, 0x01], 0), Some((129, 2)));
+    }
+
+    #[test]
+    fn names_unrar_would_read_otherwise_stay_off_its_command_line() {
+        for ok in ["model.stl", "images/front.png", "a-b/c@d.png", "x - y.jpg", "été/ü.png"] {
+            assert!(unrar_may_name(ok), "{ok}");
+        }
+        for bad in ["*.png", "img?.png", "dir/*", "@list.txt", "@\\\\host\\share\\x.png", "-ep", "-@"] {
+            assert!(!unrar_may_name(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn unrar_runs_get_time_for_what_they_decode() {
+        assert_eq!(unrar_time_limit(0), Duration::from_secs(60));
+        assert_eq!(unrar_time_limit(10 << 30), Duration::from_secs(60 + 1024), "10 GiB");
+    }
+
+    /// A stand-in for UnRAR: a shell command (one process, so stopping it ends its output).
+    fn shell(script: &str) -> Command {
+        if cfg!(windows) {
+            let mut c = Command::new("cmd");
+            c.args(["/d", "/c", script]);
+            c
+        } else {
+            let mut c = Command::new("sh");
+            c.args(["-c", script]);
+            c
+        }
+    }
+
+    #[test]
+    fn a_run_that_floods_its_output_is_stopped_at_the_cap() {
+        let flood = if cfg!(windows) { "for /l %i in (0,0,1) do @echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" } else { "yes xxxxxxxxxxxxxxxxxxxxxxxx" };
+        let started = std::time::Instant::now();
+        let out = run_capped(&mut shell(flood), 100_000, Duration::from_secs(60)).unwrap().expect("in time");
+        assert_eq!(out.len(), 100_000);
+        assert!(started.elapsed() < Duration::from_secs(30), "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_run_that_hangs_is_stopped_after_its_time() {
+        let hang = if cfg!(windows) { "for /l %i in (0,0,1) do @rem" } else { "sleep 60" };
+        let started = std::time::Instant::now();
+        assert_eq!(run_capped(&mut shell(hang), 1000, Duration::from_millis(500)).unwrap(), None);
+        assert!(started.elapsed() < Duration::from_secs(30), "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_run_that_ends_gives_all_it_printed() {
+        let out = run_capped(&mut shell("echo hello"), 1000, Duration::from_secs(60)).unwrap().expect("in time");
+        assert!(out.starts_with(b"hello"), "{out:?}");
     }
 }
