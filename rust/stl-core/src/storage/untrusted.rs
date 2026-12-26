@@ -51,7 +51,7 @@ fn harden(conn: &Connection) -> rusqlite::Result<()> {
 }
 
 /// Check the database at `path` as it came, before anything opens it for writing: its pages
-/// (`quick_check`), and no trigger, no view but the library's and no virtual table but
+/// (`quick_check`), and no trigger or view but the library's and no virtual table but
 /// sqlite-vec's.
 pub fn check_before_migrate(path: &Path) -> Result<(), String> {
     let conn = open_untrusted(path).map_err(|e| format!("the package's database cannot be read: {e}"))?;
@@ -65,7 +65,7 @@ pub fn check_before_migrate(path: &Path) -> Result<(), String> {
     for o in objects(&conn).map_err(|e| e.to_string())? {
         let sql = o.sql.as_deref().unwrap_or_default();
         match o.kind.as_str() {
-            "trigger" => return Err(refused("a trigger", &o.name)),
+            "trigger" if !super::warnings::is_ours(&o.name, sql) => return Err(refused("a trigger", &o.name)),
             "view" if o.name != "models_view" => return Err(refused("a view", &o.name)),
             "table" if is_virtual(sql) && !sql.contains("USING vec0(") => return Err(refused("a virtual table", &o.name)),
             _ => {}
@@ -158,7 +158,11 @@ fn settle(conn: &Connection, reference: &Connection) -> rusqlite::Result<Result<
         let sql = o.sql.clone().unwrap_or_default();
         let mine = ours.get(&(o.kind.clone(), o.name.clone()));
         match o.kind.as_str() {
-            "trigger" => return Ok(Err(refused("a trigger", &o.name))),
+            "trigger" => {
+                if mine.and_then(|m| m.sql.as_deref()) != Some(sql.as_str()) {
+                    return Ok(Err(refused("a trigger", &o.name)));
+                }
+            }
             "view" => {
                 if mine.and_then(|m| m.sql.as_deref()) != Some(sql.as_str()) {
                     return Ok(Err(refused("a view", &o.name)));
@@ -267,6 +271,9 @@ mod tests {
     fn triggers_views_and_virtual_tables_are_refused() {
         for sql in [
             "CREATE TRIGGER t AFTER UPDATE ON models BEGIN UPDATE models SET rel_path = '../x' WHERE id = new.id; END;",
+            // One of the library's triggers, made otherwise.
+            "DROP TRIGGER model_warnings_update;
+             CREATE TRIGGER model_warnings_update AFTER UPDATE ON models BEGIN UPDATE models SET rel_path = '../x' WHERE id = new.id; END;",
             "CREATE VIEW v AS SELECT 1;",
             "CREATE VIRTUAL TABLE f USING fts5(a);",
         ] {

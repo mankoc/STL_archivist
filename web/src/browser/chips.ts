@@ -2,6 +2,7 @@
 // "has a value / has none" section, and the search. Each chip removes itself.
 import { type FilterSpec, type FilterTree, type FilterValue, type GroupMark } from "./filters";
 import { stars } from "./printing";
+import { warningLabel } from "./warnings";
 
 export type ChipTone = "include" | "exclude" | "group" | "search";
 
@@ -85,6 +86,7 @@ export function valueLabel(tree: FilterTree | undefined, facet: string, v: Filte
   const text = String(v);
   // A folder: its last two parts (the whole path on hover).
   if (facet === "path") return text.split("/").filter(Boolean).slice(-2).join(" › ") || text;
+  if (facet === "warning") return warningLabel(text);
   return text;
 }
 

@@ -41,6 +41,7 @@ import {
   VALUE_GROUPS,
 } from "./filters";
 import { stars } from "./printing";
+import { warningCodes, warningLabel } from "./warnings";
 import classes from "./FilterPane.module.css";
 
 interface Props {
@@ -358,7 +359,10 @@ export function FilterPane({ tree, spec, onChange, onFolderMenu, active, openReq
         }
       </Section>
       <Section title="Warnings" group="warning" {...common}>
-        {(s) => texts("warning", Object.keys(tree.counts.warning ?? {}).sort(), s)}
+        {(s) =>
+          warningCodes(Object.keys(tree.counts.warning ?? {}))
+            .filter((c) => matches(warningLabel(c), s))
+            .map((c) => value("warning", c, warningLabel(c), "warning", c))}
       </Section>
       <Section title="File Type" name="filetype" {...common}>
         {(s) => texts("filetype", tree.filetypes, s)}

@@ -61,6 +61,9 @@ fn fixture() -> (TestLib, String) {
 async fn an_exclusion_keeps_models_without_a_value() {
     let (lib, ed) = fixture();
     assert_eq!(titles(&lib, &ed, json!({"exclude": {"warning": ["Nested archives"]}})).await, ["clean", "no images", "shouting"]);
+    // A code, as the client sends it; the line's text (above) is a filter saved before codes.
+    assert_eq!(titles(&lib, &ed, json!({"exclude": {"warning": ["nested"]}})).await, ["clean", "no images", "shouting"]);
+    assert_eq!(titles(&lib, &ed, json!({"include": {"warning": ["no_images"]}})).await, ["no images"]);
     assert_eq!(titles(&lib, &ed, json!({"exclude": {"creator": ["Alice"]}})).await, ["clean", "no images", "shouting"]);
     assert_eq!(titles(&lib, &ed, json!({"exclude": {"date": [{"year": 2024}]}})).await, ["clean", "no images"]);
 }
@@ -161,8 +164,8 @@ async fn scoped_counts_of_scales_warnings_and_archive_types() {
     let c = scoped_counts(&lib, &ed, json!({"exclude": {"tag": ["dragon"]}})).await;
     assert_eq!(c["scale"], json!({"2": 1}));
     assert_eq!(c["group"]["scale"], 1, "models with a scale");
-    assert_eq!(c["warning"]["Nested archives"], 1);
-    assert_eq!(c["warning"]["Archive without images"], 0);
+    assert_eq!(c["warning"]["nested"], 1);
+    assert_eq!(c["warning"]["no_images"], 0);
     assert_eq!(c["group"]["warning"], 1, "models with a warning");
     assert_eq!(c["filetype"], json!({".7z": 1, ".rar": 1}));
     assert_eq!(c["group"]["filetype"], 2);

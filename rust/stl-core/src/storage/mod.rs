@@ -41,6 +41,7 @@ pub mod names;
 pub mod printing;
 pub mod untrusted;
 pub mod removed;
+pub mod warnings;
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -168,6 +169,8 @@ pub struct MigrateReport {
     /// Folders that became a library of their own (folders from before
     /// libraries could have several).
     pub library_groups_made: usize,
+    /// `Some(rows)` when `model_warnings` was filled from `models.warning`.
+    pub warning_codes: Option<usize>,
 }
 
 fn tables(conn: &Connection) -> Result<HashSet<String>> {
@@ -297,6 +300,7 @@ pub fn migrate(path: &Path, vectors: &Vectors) -> Result<MigrateReport> {
     let tx = conn.transaction()?;
     tx.execute_batch("DROP VIEW IF EXISTS models_view")?;
     tx.execute_batch(&strip_cr(schema_sql::MODELS_VIEW))?;
+    report.warning_codes = warnings::ensure(&tx)?;
     tx.commit()?;
 
     conn.close().map_err(|(_, e)| e)?;

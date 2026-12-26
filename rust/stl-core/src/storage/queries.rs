@@ -291,15 +291,29 @@ fn date_condition(t: &str, values: &[FilterValue], exclude: bool) -> Sql {
     Sql::with(text, params)
 }
 
-/// The warning text holds one of `values` (with `exclude`, none of them).
+/// The model has a warning of one of `values` (with `exclude`, of none of them): codes of
+/// `model_warnings`, or the text of their lines (filters saved before codes); any other
+/// value is looked for in the warning's text.
 fn warning_condition(t: &str, values: &[FilterValue], exclude: bool) -> Sql {
-    let p = escaped(text_values(FilterSpec::texts(values)));
-    let (part, join) = if exclude {
-        (format!("({t}.warning LIKE '%' || ? || '%' ESCAPE '!') IS NOT TRUE"), " AND ")
-    } else {
-        (format!("{t}.warning LIKE '%' || ? || '%' ESCAPE '!'"), " OR ")
-    };
-    Sql::with(format!("({})", vec![part; p.len()].join(join)), p)
+    let (mut codes, mut texts) = (Vec::new(), Vec::new());
+    for v in FilterSpec::texts(values) {
+        match super::warnings::code_of(v) {
+            Some(code) if !codes.contains(&code) => codes.push(code),
+            Some(_) => {}
+            None => texts.push(v),
+        }
+    }
+    let mut parts = Vec::new();
+    let mut params = text_values(codes.iter().copied());
+    if !codes.is_empty() {
+        parts.push(format!("{t}.id IN (SELECT model_id FROM model_warnings WHERE code IN ({}))", placeholders(codes.len())));
+    }
+    for _ in &texts {
+        parts.push(format!("{t}.warning LIKE '%' || ? || '%' ESCAPE '!'"));
+    }
+    params.extend(escaped(text_values(texts.into_iter())));
+    let joined = parts.join(" OR ");
+    Sql::with(if exclude { format!("({joined}) IS NOT TRUE") } else { format!("({joined})") }, params)
 }
 
 /// The archive's name ends with one of the suffixes in `values` (with `exclude`, none of them).
@@ -734,14 +748,6 @@ impl Show {
     }
 }
 
-const WARNINGS_ALL: &[&str] = &[
-    "Models with presupported stl",
-    "Archive without images",
-    "Nested archives",
-    "Archive without printable files",
-    super::crawl::WARNING_LOW_COMPRESSION,
-    "Unreadable archive",
-];
 const PATH_TEMP: &str = "_native_filter_path_ids";
 
 fn rows_i64_text(conn: &Connection, sql: &str, params: &[Value]) -> Result<Vec<(Value, i64)>> {
@@ -1163,11 +1169,12 @@ fn marks_section(conn: &Connection, _: &Scopes, _: &Show, counts: bool, ft: &mut
 
 fn warning_section(conn: &Connection, _: &Scopes, _: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
     if counts {
-        let warnings = column_texts(conn, "SELECT models.warning FROM models WHERE models.warning IS NOT NULL", &[])?;
-        for wt in WARNINGS_ALL {
-            ft.counts.insert(Key::Text("warning".into(), wt.to_string()), warnings.iter().filter(|w| w.contains(wt)).count() as i64);
+        let by_code = warning_counts(conn, &Sql::with("1".to_string(), vec![]))?;
+        for (code, _) in super::warnings::CODES {
+            ft.counts.insert(Key::Text("warning".into(), code.to_string()), by_code.get(*code).copied().unwrap_or(0));
         }
-        ft.counts.insert(Key::Group("warning".into()), warnings.iter().filter(|w| !w.is_empty()).count() as i64);
+        let warned: i64 = conn.query_row("SELECT count(*) FROM models WHERE coalesce(warning, '') <> ''", [], |r| r.get(0))?;
+        ft.counts.insert(Key::Group("warning".into()), warned);
     }
     Ok(())
 }
@@ -1409,19 +1416,25 @@ fn scoped_date_counts(conn: &Connection, sc: &Sql, ft: &mut FilterTree) -> Resul
     Ok(())
 }
 
+/// Models with each warning code, of the models `cond` (on `w.model_id`) keeps.
+fn warning_counts(conn: &Connection, cond: &Sql) -> Result<HashMap<String, i64>> {
+    let mut st = conn.prepare(&format!("SELECT w.code, count(*) FROM model_warnings w WHERE {} GROUP BY w.code", cond.text))?;
+    st.query_map(params_from_iter(cond.params.iter()), |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+}
+
 fn scoped_warning_counts(conn: &Connection, sc: &Sql, ft: &mut FilterTree) -> Result<()> {
-    let cond = in_scope("models.id", sc);
-    let warnings = column_texts(
-        conn,
-        &format!("SELECT models.warning FROM models WHERE {} AND models.warning IS NOT NULL", cond.text),
-        &cond.params,
-    )?;
-    // Every warning but "Unreadable archive", which has no scoped count.
-    for wt in WARNINGS_ALL.iter().filter(|w| **w != super::crawl::WARNING_UNREADABLE) {
-        ft.scoped_counts
-            .insert(Key::Text("warning".into(), wt.to_string()), warnings.iter().filter(|w| w.contains(wt)).count() as i64);
+    let by_code = warning_counts(conn, &in_scope("w.model_id", sc))?;
+    // Every warning but an unreadable archive, which has no scoped count.
+    for (code, _) in super::warnings::CODES.iter().filter(|(c, _)| *c != super::warnings::UNREADABLE) {
+        ft.scoped_counts.insert(Key::Text("warning".into(), code.to_string()), by_code.get(*code).copied().unwrap_or(0));
     }
-    ft.scoped_counts.insert(Key::Group("warning".into()), warnings.iter().filter(|w| !w.is_empty()).count() as i64);
+    let cond = in_scope("models.id", sc);
+    let warned: i64 = conn.query_row(
+        &format!("SELECT count(*) FROM models WHERE {} AND coalesce(models.warning, '') <> ''", cond.text),
+        params_from_iter(cond.params.iter()),
+        |r| r.get(0),
+    )?;
+    ft.scoped_counts.insert(Key::Group("warning".into()), warned);
     Ok(())
 }
 
@@ -1743,8 +1756,8 @@ mod tests {
         let tree = scoped_tree(&pool, &by_folder, &all, true).unwrap();
         assert!(tree.scoped && tree.counts.is_empty() && !tree.scoped_counts.is_empty(), "{tree:?}");
         let tree = filter_tree_parallel(&pool, &all, true).unwrap();
-        assert_eq!(tree.counts[&Key::Text("warning".into(), "Nested archives".into())], 2);
-        assert_eq!(tree.counts[&Key::Text("warning".into(), super::super::crawl::WARNING_LOW_COMPRESSION.into())], 1);
+        assert_eq!(tree.counts[&Key::Text("warning".into(), super::super::warnings::NESTED.into())], 2);
+        assert_eq!(tree.counts[&Key::Text("warning".into(), super::super::warnings::LOW_COMPRESSION.into())], 1);
         assert!(tree.creators.contains(&"Ann".to_string()) && tree.creators.contains(&"Ben".to_string()), "{:?}", tree.creators);
         assert_eq!(tree.path_counts.as_ref().unwrap()["F:/lib/A"], 2);
     }

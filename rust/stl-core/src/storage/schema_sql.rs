@@ -345,6 +345,22 @@ CREATE TABLE archive_files (
             r#"CREATE INDEX ix_archive_files_crc ON archive_files (crc, size)"#,
         ],
     },
+    TableDdl {
+        name: "model_warnings",
+        create: r#"
+CREATE TABLE model_warnings (
+	model_id INTEGER NOT NULL,
+	code VARCHAR(32) NOT NULL,
+	detail TEXT,
+	FOREIGN KEY(model_id) REFERENCES models (id) ON DELETE CASCADE
+)
+
+"#,
+        indexes: &[
+            r#"CREATE INDEX ix_model_warnings_model ON model_warnings (model_id)"#,
+            r#"CREATE INDEX ix_model_warnings_code ON model_warnings (code, model_id)"#,
+        ],
+    },
 ];
 
 /// `(table, column, ddl)`.
