@@ -1,4 +1,4 @@
-import { CARD_WIDTH, cardLayout, clampCard, columnsFor, GRID_CARD_KEY, infoLines, loadCardInfo, loadCardWidth, pagesFor, saveCardInfo, saveCardWidth } from "./grid";
+import { CARD_WIDTH, cardLayout, cardMark, clickMods, clampCard, columnsFor, GRID_CARD_KEY, infoLines, loadCardInfo, loadCardWidth, pagesFor, saveCardInfo, saveCardWidth } from "./grid";
 
 describe("grid", () => {
   it("fits columns", () => {
@@ -47,5 +47,22 @@ describe("grid", () => {
     localStorage.setItem("stl.folderCardWidth", "nonsense");
     expect(loadCardWidth()).toBe(CARD_WIDTH);
     localStorage.clear();
+  });
+});
+
+describe("grid selection", () => {
+  it("outlines the open model and tints the other selected ones", () => {
+    const sel = new Set([1, 2]);
+    expect(cardMark(2, 2, sel)).toBe("current");
+    expect(cardMark(1, 2, sel)).toBe("selected");
+    expect(cardMark(3, 2, sel)).toBeUndefined();
+    expect(cardMark(3, 3, undefined), "the archive browser marks only the open one").toBe("current");
+    expect(cardMark(1, null, undefined)).toBeUndefined();
+  });
+
+  it("reads Ctrl, Cmd and Shift as the table does", () => {
+    expect(clickMods({ ctrlKey: true, metaKey: false, shiftKey: false })).toEqual({ ctrl: true, shift: false });
+    expect(clickMods({ ctrlKey: false, metaKey: true, shiftKey: true })).toEqual({ ctrl: true, shift: true });
+    expect(clickMods({ ctrlKey: false, metaKey: false, shiftKey: false })).toEqual({ ctrl: false, shift: false });
   });
 });

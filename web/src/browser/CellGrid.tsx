@@ -6,13 +6,19 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Schemas } from "../api/client";
 import { baseName } from "../format";
-import { CARD_GAP, CARD_WIDTH, type CardInfo, cardLayout, columnsFor, infoLines } from "./grid";
+import { CARD_GAP, CARD_WIDTH, type CardInfo, cardLayout, cardMark, clickMods, columnsFor, infoLines } from "./grid";
 
 export type Cell = Schemas["Cell"];
 
 const CREATOR: readonly CardInfo[] = ["creator"];
 
-export function CellGrid({ count, cell, cardWidth = CARD_WIDTH, info = CREATOR, selected, onOpen, onDoubleClick, onContextMenu, onRange }: {
+/** The card styles of `cardMark`. */
+const MARKS = {
+  current: { outline: "2px solid var(--mantine-primary-color-filled)", background: "var(--mantine-primary-color-light)" },
+  selected: { background: "var(--mantine-primary-color-light)", borderColor: "var(--mantine-primary-color-filled)" },
+};
+
+export function CellGrid({ count, cell, cardWidth = CARD_WIDTH, info = CREATOR, selected, marked, onOpen, onDoubleClick, onContextMenu, onRange }: {
   count: number;
   /** The lines below each card's title. */
   info?: readonly CardInfo[];
@@ -21,8 +27,12 @@ export function CellGrid({ count, cell, cardWidth = CARD_WIDTH, info = CREATOR, 
   /** Card width in pixels (images and rows scale with it). */
   cardWidth?: number;
   cell: (index: number) => Cell | undefined;
+  /** The open model (outlined). */
   selected?: number | null;
-  onOpen: (id: number) => void;
+  /** The other selected models (tinted). */
+  marked?: ReadonlySet<number>;
+  /** A cell was clicked, with Ctrl (or Cmd) and Shift as the table reads them. */
+  onOpen: (id: number, mods: { ctrl: boolean; shift: boolean }) => void;
   /** A cell was right-clicked (none: the browser's own menu). */
   onContextMenu?: (id: number, e: React.MouseEvent) => void;
   /** Rows first..last are visible, in `cols` columns (to load their cells). */
@@ -57,11 +67,15 @@ export function CellGrid({ count, cell, cardWidth = CARD_WIDTH, info = CREATOR, 
               .filter((i) => i < count)
               .map((i) => {
                 const m = cell(i);
+                const mark = m ? cardMark(m.id, selected, marked) : undefined;
                 return (
                   <Box key={i} w={cardWidth}>
                     {m ? (
                       <UnstyledButton
-                        onClick={() => onOpen(m.id)}
+                        onClick={(e) => onOpen(m.id, clickMods(e))}
+                        // Shift+click selects a range of cards, not the text between them.
+                        onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+                        aria-pressed={mark !== undefined}
                         onDoubleClick={onDoubleClick && (() => onDoubleClick(m.id))}
                         onContextMenu={onContextMenu && ((e) => {
                           e.preventDefault();
@@ -70,7 +84,7 @@ export function CellGrid({ count, cell, cardWidth = CARD_WIDTH, info = CREATOR, 
                         w="100%"
                         data-testid="cell"
                       >
-                        <Card withBorder p={6} style={selected === m.id ? { outline: "2px solid var(--mantine-primary-color-filled)" } : undefined}>
+                        <Card withBorder p={6} style={mark && MARKS[mark]} data-mark={mark}>
                           {m.thumbnail ? (
                             <Image src={m.thumbnail} h={layout.image} fit="contain" radius="md" alt="" loading="lazy" />
                           ) : (
