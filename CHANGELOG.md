@@ -95,6 +95,11 @@
   you changed it and signs you out everywhere else, compute workers included (before, it signed you out there too).
   *Settings → Account → Sign out everywhere else* ends your other sign-ins on request
   (`POST /api/auth/logout-others`); compute workers keep theirs.
+- **One command for every check:** `tools/check.ps1` (Windows) and `tools/check.sh` run the Rust tests and clippy,
+  the web client's tests, lint and type check, and `tools/api_doc.py --check` (whether `docs/api.md` is current)
+  one after another, and end with a summary to paste into the pull request. On Windows they find Node.js, Python and
+  the Windows SDK's `rc.exe` when those are not on `PATH`. `git config core.hooksPath tools/hooks` runs them before
+  every push.
 
 ## 2026.50.3 — 2026-12-13
 
