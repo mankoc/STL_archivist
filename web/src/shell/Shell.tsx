@@ -271,9 +271,15 @@ function PasswordModal({ opened, onClose }: { opened: boolean; onClose: () => vo
     e.preventDefault();
     try {
       unwrap(await api.PUT("/api/auth/password", { body: { current, new: next } }));
-      notifications.show({ message: "Password changed; sign in again." });
+      notifications.show({
+        message: "Password changed. You stay signed in here; your other sign-ins and compute workers were signed out (start a worker again under Settings → Workers).",
+        autoClose: 10000,
+      });
+      setCurrent("");
+      setNext("");
+      setError(null);
       onClose();
-      await queryClient.invalidateQueries({ queryKey: ["auth"] });
+      await queryClient.invalidateQueries({ queryKey: ["worker-tokens"] });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }

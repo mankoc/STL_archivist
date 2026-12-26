@@ -90,6 +90,11 @@
   side), leaving out anything that does not decode, so no image from a server reaches llama.cpp's own decoders
   on the worker's computer; replies are capped at 1024 tokens. CLIP decodes large images shrunk (at most 1792
   pixels a side, a JPEG by its DCT scaling) instead of at full size; their embeddings may differ very slightly.
+- **Sign-ins last at most 90 days:** a sign-in now also ends 90 days after it began, however often it is used
+  (compute workers' sessions still end only after 30 unused days). Changing your password keeps you signed in where
+  you changed it and signs you out everywhere else, compute workers included (before, it signed you out there too).
+  *Settings → Account → Sign out everywhere else* ends your other sign-ins on request
+  (`POST /api/auth/logout-others`); compute workers keep theirs.
 
 ## 2026.50.3 — 2026-12-13
 

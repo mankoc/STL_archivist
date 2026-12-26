@@ -48,6 +48,7 @@ pub const DOWNLOAD_CHUNK: usize = 256 * 1024;
         auth::setup,
         auth::login,
         auth::logout,
+        auth::logout_others,
         auth::change_password,
         users::list,
         users::create,
@@ -199,6 +200,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/auth/setup", post(auth::setup))
         .route("/api/auth/login", post(auth::login))
         .route("/api/auth/logout", post(auth::logout))
+        .route("/api/auth/logout-others", post(auth::logout_others))
         .route("/api/auth/password", put(auth::change_password))
         .route("/api/users", get(users::list).post(users::create))
         .route("/api/users/{id}", patch(users::update).delete(users::delete))

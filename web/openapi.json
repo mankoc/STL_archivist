@@ -288,12 +288,33 @@
         }
       }
     },
+    "/api/auth/logout-others": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Sign out everywhere else: your sessions in other browsers and desktop apps end;\nthis one stays. Compute workers' sessions stay too (`DELETE\n/api/workers/tokens/{id}` ends them; a password change ends them all).",
+        "operationId": "post_auth_logout_others",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionsEnded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/password": {
       "put": {
         "tags": [
           "auth"
         ],
-        "summary": "Change your own password. Ends all your sessions, this one included.",
+        "summary": "Change your own password. Ends your other sessions (compute workers' too);\nthis one stays.",
         "operationId": "put_auth_password",
         "requestBody": {
           "content": {
@@ -9830,6 +9851,19 @@
           }
         }
       },
+      "SessionsEnded": {
+        "type": "object",
+        "required": [
+          "ended"
+        ],
+        "properties": {
+          "ended": {
+            "type": "integer",
+            "description": "How many sessions ended.",
+            "minimum": 0
+          }
+        }
+      },
       "Settings": {
         "type": "object",
         "description": "The settings, with their effective values (defaults filled in).",
@@ -10740,7 +10774,7 @@
         "properties": {
           "token": {
             "type": "string",
-            "description": "A new compute worker session of the signed-in user, for `stl-server worker`\n(`STL_WORKER_TOKEN`): it opens `/api/workers/connect` and no other route.\nSigning out elsewhere does not end it; `DELETE /api/workers/tokens/{id}` does."
+            "description": "A new compute worker session of the signed-in user, for `stl-server worker`\n(`STL_WORKER_TOKEN`): it opens `/api/workers/connect` and no other route.\nSigning out (here or everywhere else) does not end it; `DELETE\n/api/workers/tokens/{id}` or a password change does."
           }
         }
       },
