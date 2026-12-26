@@ -4,25 +4,23 @@ import "@mantine/dropzone/styles.css";
 
 import { MantineProvider } from "@mantine/core";
 import { Notifications } from "@mantine/notifications";
-import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { type Accent, AccentContext, rememberAccent, savedAccent } from "./accent";
-import { ApiError } from "./api/client";
+import { ApiError, whenSessionEnds } from "./api/client";
 import { theme } from "./theme";
 import { App } from "./App";
 import { ErrorBoundary } from "./ErrorBoundary";
 
 const queryClient = new QueryClient({
-  queryCache: new QueryCache({
-    // A session that ended (signed out elsewhere, password changed) shows the sign-in screen.
-    onError: (error) => {
-      if (error instanceof ApiError && error.status === 401) void queryClient.invalidateQueries({ queryKey: ["auth"] });
-    },
-  }),
   defaultOptions: { queries: { retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2, refetchOnWindowFocus: false } },
 });
+
+// A session that ended (signed out elsewhere, password changed, idle too long) shows the
+// sign-in screen, whether a read or a write found out.
+whenSessionEnds(() => void queryClient.invalidateQueries({ queryKey: ["auth"] }));
 
 /** The theme in the user's accent colour (accent.ts), which the shell and Settings change. */
 function Root() {

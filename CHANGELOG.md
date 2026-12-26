@@ -50,6 +50,10 @@
   (G-code, resin layer files such as `.ctb`) still do not count. *Rescan* now keeps the same files in that list as a
   crawl (it left out `.lyt` and `.ctp`). Models already in the library change when they are crawled again after their
   archive changed, or rescanned.
+- **A session that ends brings back the sign-in screen from writes too:** when a session ended (30 days without use,
+  or an administrator disabled the user or signed them out), only a failed read showed the sign-in screen; saving,
+  deleting or starting a job showed an error and left the page as it was. Any request refused that way now shows the
+  sign-in screen.
 
 ## 2026.50.3 — 2026-12-13
 
