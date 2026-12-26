@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { api, unwrap } from "../api/client";
+import { reloadAfterWrite } from "../api/events";
 import { usePrefs, useWriteSetting } from "../settings/useUserSetting";
 import { hasRole, useUser } from "../auth/user";
 import { currentHash, pageFromHash } from "../shell/route";
@@ -259,7 +260,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
       const r = unwrap(await api.POST("/api/models/delete", { body: { ids: [...selection.ids] } }));
       notifications.show({ message: `Removed ${count(r.models, "model")} from the library.` });
       setSelection(NONE);
-      for (const key of ["ids", "rows", "tree"]) await queryClient.invalidateQueries({ queryKey: [key] });
+      await reloadAfterWrite(queryClient, ["ids", "rows", "tree"]);
     } catch (err) {
       notifications.show({ color: "red", message: (err as Error).message });
     }

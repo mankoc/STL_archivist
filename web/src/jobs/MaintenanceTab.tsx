@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
 
 import { api, unwrap } from "../api/client";
+import { reloadAfterWrite } from "../api/events";
 import { hasRole, useUser } from "../auth/user";
 import { FolderPicker } from "./FolderPicker";
 import { describe, isActive, type Job, type JobRequest, percent, progressText } from "./jobs";
@@ -170,7 +171,7 @@ function RecordList({ job, editor, start }: { job: Job | undefined; editor: bool
   const dropped = (ids: number[]) => {
     setGone((g) => new Set([...g, ...ids]));
     setSelected(new Set());
-    void queryClient.invalidateQueries({ queryKey: ["ids"] });
+    void reloadAfterWrite(queryClient, ["ids"]);
   };
 
   const merge = async () => {

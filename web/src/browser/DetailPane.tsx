@@ -48,6 +48,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, postForm, type Schemas, unwrap } from "../api/client";
+import { reloadAfterWrite } from "../api/events";
 import { hasRole, useUser } from "../auth/user";
 import { inDesktopShell, meshpeekState, openFolder, openInMeshPeek, openInPacker, packerState } from "../desktop";
 import { FileList } from "./ArchiveInfo";
@@ -95,7 +96,7 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
   const packer = useQuery({ queryKey: ["packer"], queryFn: packerState, enabled: inDesktopShell() });
   const queryClient = useQueryClient();
   const refresh = async () => {
-    for (const key of ["model", "rows", "editor"]) await queryClient.invalidateQueries({ queryKey: [key] });
+    await reloadAfterWrite(queryClient, ["model", "rows", "editor"]);
   };
   const detail = useQuery({
     queryKey: ["model", id],

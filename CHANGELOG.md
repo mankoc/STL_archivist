@@ -124,6 +124,7 @@
 - **Fewer silent failures:**
   - When a folder's METADATA.7z cannot store its pictures, the import is now reported in the crawl's log and the archives are read instead. Before, their records arrived without pictures and nothing was said.
   - Clearing a library no longer ignores a failure to clear its image search vectors.
+- **One reload after an edit:** saving a model, a mass edit, marks, image changes, lookups and library folders no longer load the same lists twice: the server's change notice reloads them, and a page reloads them itself only while that connection is down.
 
 ## 2026.50.3 — 2026-12-13
 

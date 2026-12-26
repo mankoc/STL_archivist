@@ -11,6 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useState } from "react";
 
 import { api, unwrap } from "../api/client";
+import { reloadAfterWrite } from "../api/events";
 import { dialogOf, useDialog } from "../dialog";
 import { HelpLink } from "../help/HelpPage";
 import { FolderPatterns } from "./FolderPatterns";
@@ -70,7 +71,7 @@ export function LibrariesCard({ editor, onCrawl, start }: {
   const queryClient = useQueryClient();
   const libs = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
   const all = libs.data ?? [];
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["libraries"] });
+  const refresh = () => reloadAfterWrite(queryClient, ["libraries"]);
   const { dialog, open, close } = useDialog<Dialog>();
   /** The folder picker is open: for a new library (`null`) or to add a folder to one. */
   const adding = dialog?.kind === "add" ? dialog.into : undefined;
@@ -441,7 +442,7 @@ export function LibrariesCard({ editor, onCrawl, start }: {
         )}
       </Modal>
 
-      {moving && <MoveFolder folder={moving} onClose={() => { setMoving(null); void refresh(); }} />}
+      {moving && <MoveFolder folder={moving} onClose={() => { setMoving(null); void queryClient.invalidateQueries({ queryKey: ["libraries"] }); }} />}
     </Card>
   );
 }

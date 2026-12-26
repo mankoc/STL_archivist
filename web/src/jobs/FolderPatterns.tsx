@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, type Schemas, unwrap } from "../api/client";
+import { reloadAfterWrite } from "../api/events";
 import { SetPatternModal } from "../browser/SetPatternModal";
 import { folderRows } from "./folderRows";
 import { StoredPattern } from "./StoredPattern";
@@ -29,8 +30,7 @@ export function FolderPatterns({ folder, editor }: { folder: Folder; editor: boo
     } catch (err) {
       notifications.show({ color: "red", message: (err as Error).message });
     }
-    await queryClient.invalidateQueries({ queryKey: ["libraries"] });
-    await queryClient.invalidateQueries({ queryKey: ["folder-patterns", folder.id] });
+    await reloadAfterWrite(queryClient, ["libraries", "folder-patterns"]);
   };
   const library = folder.pattern ?? "";
   const shown = folderRows(rows.data ?? [], filter);

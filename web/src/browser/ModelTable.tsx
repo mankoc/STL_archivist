@@ -16,6 +16,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, type Schemas, unwrap } from "../api/client";
+import { reloadAfterWrite } from "../api/events";
 import { baseName, formatDate, formatSize } from "../format";
 import type { FilterSpec } from "./filters";
 import { stars } from "./printing";
@@ -499,7 +500,7 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
                           if (value === null) return;
                           try {
                             await saveCell(id, c.field!, value);
-                            await queryClient.invalidateQueries({ queryKey: ["rows"] });
+                            await reloadAfterWrite(queryClient, ["rows"]);
                           } catch (err) {
                             notifications.show({ color: "red", title: "Could not save", message: String((err as Error).message) });
                           }

@@ -4,11 +4,10 @@ import { notifications } from "@mantine/notifications";
 import type { QueryClient } from "@tanstack/react-query";
 
 import { api, type Schemas, unwrap } from "../api/client";
+import { reloadAfterWrite } from "../api/events";
 import { count } from "../plural";
 
-const refresh = async (queryClient: QueryClient) => {
-  for (const key of ["rows", "tree", "model", "ids"]) await queryClient.invalidateQueries({ queryKey: [key] });
-};
+const refresh = (queryClient: QueryClient) => reloadAfterWrite(queryClient, ["rows", "tree", "model", "ids"]);
 
 /** Mark `ids` checked (`needsCheck` false) or to be checked again, with a notification. */
 export async function markChecked(queryClient: QueryClient, ids: number[], needsCheck = false): Promise<void> {
