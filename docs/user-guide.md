@@ -91,7 +91,8 @@ and modification time match its record is skipped without being opened). Moved a
 recognised by their content and keep their record, edits and images. A folder copied with
 its `METADATA.7z` sidecars to another machine starts from them: a new library takes each
 archive as its sidecar describes it, without opening it (unless its size differs from the
-one the sidecar recorded).
+one the sidecar recorded). A sidecar whose `metadata.json` is over 16 MB, or with a thumbnail
+over 50 MB, is not imported (the crawl log says so); its archives are crawled as usual.
 
 - **Update all** re-crawls every folder in the list with its saved pattern, matches archives
   moved from one folder to another, and removes the records of archives that are gone. The

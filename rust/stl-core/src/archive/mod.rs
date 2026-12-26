@@ -92,11 +92,40 @@ pub fn read_members(path: &Path, names: &[String]) -> Result<Vec<(String, Vec<u8
 /// [`read_members`] with the UnRAR tool `.rar` members need (`""`: none, so
 /// compressed RAR members are unsupported).
 pub fn read_members_with(path: &Path, names: &[String], unrar: &str) -> Result<Vec<(String, Vec<u8>)>, ArchiveError> {
+    read_within(path, names, unrar, MAX_READ_BYTES)
+}
+
+/// The most one [`read_members`] call reads, by the catalog sizes of the members
+/// asked for (the readers stop at those sizes): a backstop for every caller, which
+/// still checks what it asks for. Members past it are left out, as members the
+/// reader cannot read are.
+pub const MAX_READ_BYTES: u64 = 2 << 30;
+
+/// Why members were left out for [`MAX_READ_BYTES`].
+const OVER_READ_LIMIT: &str = "the members asked for are larger than 2 GiB in all";
+
+/// [`read_members_with`] reading at most `budget` bytes.
+fn read_within(path: &Path, names: &[String], unrar: &str, budget: u64) -> Result<Vec<(String, Vec<u8>)>, ArchiveError> {
+    let budget = ReadBudget(budget);
     match extension(path).as_str() {
-        "zip" => zip::read_members(path, names),
-        "7z" => sevenz::read_members(path, names),
-        "rar" => rar::read_members(path, names, unrar),
+        "zip" => zip::read_members(path, names, budget),
+        "7z" => sevenz::read_members(path, names, budget),
+        "rar" => rar::read_members(path, names, unrar, budget),
         other => Err(ArchiveError::Unsupported(format!("archive type .{other}"))),
+    }
+}
+
+/// What a read may still take, in bytes.
+struct ReadBudget(u64);
+
+impl ReadBudget {
+    /// Whether a member of `size` bytes still fits; if so, it counts.
+    fn take(&mut self, size: u64) -> bool {
+        let fits = size <= self.0;
+        if fits {
+            self.0 -= size;
+        }
+        fits
     }
 }
 
@@ -109,4 +138,49 @@ pub fn fingerprint(path: &Path) -> Result<String, ArchiveError> {
 pub fn fingerprint_of(members: &[ArchiveMember]) -> String {
     let mut members: Vec<Member> = members.iter().map(|m| Member { name: m.name.clone(), crc: m.crc }).collect();
     fingerprint::archive_fingerprint(&mut members)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    /// `members` in a ZIP or 7z archive at `path`, stored.
+    fn write_archive(path: &Path, members: &[(&str, Vec<u8>)]) {
+        if path.extension().is_some_and(|e| e == "zip") {
+            let mut z = ::zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+            let o = ::zip::write::SimpleFileOptions::default().compression_method(::zip::CompressionMethod::Stored);
+            for (name, data) in members {
+                z.start_file(*name, o).unwrap();
+                z.write_all(data).unwrap();
+            }
+            z.finish().unwrap();
+        } else {
+            let mut w = sevenz_rust2::ArchiveWriter::create(path).unwrap();
+            for (name, data) in members {
+                w.push_archive_entry(sevenz_rust2::ArchiveEntry::new_file(name), Some(std::io::Cursor::new(data.clone()))).unwrap();
+            }
+            w.finish().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_read_stops_at_its_budget() {
+        let dir = tempfile::tempdir().unwrap();
+        let members = [("a.bin", vec![b'a'; 1000]), ("b.bin", vec![b'b'; 1000]), ("c.bin", vec![b'c'; 1000])];
+        let names: Vec<String> = members.iter().map(|(n, _)| n.to_string()).collect();
+        for file in ["x.zip", "x.7z"] {
+            let path = dir.path().join(file);
+            write_archive(&path, &members);
+            let read = |budget| read_within(&path, &names, "", budget);
+            assert_eq!(read(u64::MAX).unwrap().len(), 3, "{file}");
+            let some: Vec<String> = read(2500).unwrap().into_iter().map(|(n, _)| n).collect();
+            assert_eq!(some, ["a.bin", "b.bin"], "{file}: the members that fit, the others left out");
+            match read(500) {
+                Err(ArchiveError::Unsupported(why)) => assert_eq!(why, OVER_READ_LIMIT, "{file}"),
+                other => panic!("{file}: {other:?}"),
+            }
+        }
+        assert_eq!(MAX_READ_BYTES, 2 << 30);
+    }
 }

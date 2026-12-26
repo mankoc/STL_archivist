@@ -92,7 +92,8 @@ Version: 2026.51.2
   folder, sort files into a folder tree by pattern (fields without a value become *unknown*, your own text, or nothing),
   rename files to match their folder's pattern
 - **Metadata sidecars** — a `METADATA.7z` per archive folder lets a new library restore its
-  records without re-crawling; *Clean sidecars* rewrites stale ones and deletes orphans
+  records without re-crawling; *Clean sidecars* rewrites stale ones and deletes orphans (one with a
+  `metadata.json` over 16 MB or a thumbnail over 50 MB is not imported)
 - **Backups, export and import** — database, thumbnails and settings in one `.7z`; import one
   on another server (or this one) from *Settings*, each library folder mapped to its place
   there; restore offline with `stl-server restore`

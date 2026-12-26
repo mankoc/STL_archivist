@@ -504,22 +504,49 @@ fn plan_stl_files(m: &serde_json::Map<String, Json>) -> SResult<Vec<StlEntry>> {
     Ok(stl_files)
 }
 
-/// The `metadata.json` and thumbnails of a sidecar, as `_read_metadata_7z` extracts them.
+/// The most a sidecar's `metadata.json` may hold.
+const MAX_JSON_BYTES: u64 = 16 << 20;
+
+/// The most a member of a sidecar may hold: `metadata.json`, a thumbnail (an
+/// image a crawl would read), `None` for others, which are not read.
+fn member_limit(name: &str) -> Option<u64> {
+    if name == JSON_MEMBER {
+        Some(MAX_JSON_BYTES)
+    } else if name.starts_with("thumbnails/") && !name[THUMBS_DIR.len() + 1..].contains(['/', '\\']) && name.len() > THUMBS_DIR.len() + 1 {
+        Some(crate::crawler::SIZE_LIMIT_IMAGE)
+    } else {
+        None
+    }
+}
+
+/// The `metadata.json` and thumbnails of a sidecar, as `_read_metadata_7z` extracts
+/// them. Sidecars come with folders from anywhere: one with a member larger than
+/// its limit ([`member_limit`], by the catalog) is refused, and its other members
+/// are not read.
 fn read_sidecar(path: &Path) -> SResult<(Json, HashMap<String, Vec<u8>>)> {
     let members = crate::archive::list_members(path).map_err(|e| SidecarError::Unsupported(format!("reading {}: {e}", path.display())))?;
-    let names: Vec<String> = members.iter().filter(|m| !m.name.ends_with('/')).map(|m| m.name.clone()).collect();
-    for n in &names {
+    let mut names = Vec::new();
+    for m in members.iter().filter(|m| !m.name.ends_with('/')) {
+        let n = &m.name;
         let lower = n.to_lowercase();
-        let canonical = n == JSON_MEMBER
-            || (n.starts_with("thumbnails/") && !n[THUMBS_DIR.len() + 1..].contains(['/', '\\']) && n.len() > THUMBS_DIR.len() + 1);
-        if !canonical && (lower == JSON_MEMBER || lower.starts_with(THUMBS_DIR) || n.contains('\\')) {
-            return unsupported(format!("member name {n:?} differs from what this port extracts"));
+        let Some(limit) = member_limit(n) else {
+            if lower == JSON_MEMBER || lower.starts_with(THUMBS_DIR) || n.contains('\\') {
+                return unsupported(format!("member name {n:?} differs from what this port extracts"));
+            }
+            continue;
+        };
+        if m.size.unwrap_or(0) > limit {
+            return unsupported(format!("{n} is larger than {} MB", limit >> 20));
         }
+        names.push(n.clone());
     }
     let data = crate::archive::read_members(path, &names).map_err(|e| SidecarError::Unsupported(format!("reading {}: {e}", path.display())))?;
     let mut json = None;
     let mut thumbs = HashMap::new();
     for (name, bytes) in data {
+        if member_limit(&name).is_none_or(|limit| bytes.len() as u64 > limit) {
+            return unsupported(format!("{name} is larger than its catalog says"));
+        }
         if name == JSON_MEMBER {
             json = Some(bytes);
         } else if let Some(rest) = name.strip_prefix("thumbnails/") {
@@ -735,6 +762,41 @@ fn store_thumbnails(tx: &Transaction, store: &ThumbStore, thumb_writes: &[(i64, 
 mod tests {
     use super::*;
     use crate::storage::{Vectors, migrate, open};
+
+    /// A sidecar of `members` (stored) at `path`.
+    fn write_sidecar(path: &Path, members: &[(&str, &[u8])]) {
+        let mut w = sevenz_rust2::ArchiveWriter::create(path).unwrap();
+        w.set_content_methods(vec![sevenz_rust2::EncoderMethod::COPY.into()]);
+        for (name, data) in members {
+            w.push_archive_entry(sevenz_rust2::ArchiveEntry::new_file(name), Some(Cursor::new(data.to_vec()))).unwrap();
+        }
+        w.finish().unwrap();
+    }
+
+    /// Sidecars come with folders from anywhere: a member over its limit refuses
+    /// the sidecar before anything is read, and members it does not use are not read.
+    #[test]
+    fn sidecars_are_read_within_limits() {
+        assert_eq!(member_limit("metadata.json"), Some(MAX_JSON_BYTES));
+        assert_eq!(member_limit("thumbnails/a.jpg"), Some(crate::crawler::SIZE_LIMIT_IMAGE));
+        assert_eq!(member_limit("thumbnails/a/b.jpg"), None);
+        assert_eq!(member_limit("notes.txt"), None);
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(METADATA_FILENAME);
+        let mut big = br#"{"models": []}"#.to_vec();
+        big.resize(MAX_JSON_BYTES as usize + 1, b' ');
+        write_sidecar(&path, &[(JSON_MEMBER, &big)]);
+        match read_sidecar(&path) {
+            Err(SidecarError::Unsupported(why)) => assert_eq!(why, "metadata.json is larger than 16 MB"),
+            other => panic!("{:?}", other.map(|(j, _)| j)),
+        }
+
+        write_sidecar(&path, &[(JSON_MEMBER, br#"{"models": []}"#), ("thumbnails/m.jpg", b"jpeg"), ("extra/big.bin", &[0; 4096])]);
+        let (data, thumbs) = read_sidecar(&path).unwrap();
+        assert_eq!(data, serde_json::json!({"models": []}));
+        assert_eq!(thumbs.keys().collect::<Vec<_>>(), [&format!("{THUMBS_DIR}/m.jpg")], "the other member is left alone");
+    }
 
     /// A sub-folder's pattern comes back with its sidecar, unless it has one by then.
     #[test]

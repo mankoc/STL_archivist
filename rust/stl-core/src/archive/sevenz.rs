@@ -48,6 +48,7 @@ pub(super) fn list_members(path: &Path) -> Result<Vec<ArchiveMember>, ArchiveErr
 pub(super) fn read_members(
     path: &Path,
     wanted: &[String],
+    mut budget: super::ReadBudget,
 ) -> Result<Vec<(String, Vec<u8>)>, ArchiveError> {
     use std::collections::{HashMap, HashSet};
 
@@ -56,16 +57,25 @@ pub(super) fn read_members(
     }
     let mut file = std::fs::File::open(path)?;
     let archive = Archive::read(&mut file, &Password::empty()).map_err(map_err)?;
-    let wanted: HashSet<&str> = wanted.iter().map(String::as_str).collect();
+    let asked: HashSet<&str> = wanted.iter().map(String::as_str).collect();
 
-    // Wanted files per block; files without a stream are empty and skipped.
+    // Wanted files per block, in archive order while they fit the budget; files
+    // without a stream are empty and skipped.
+    let mut wanted: HashSet<String> = HashSet::new();
+    let mut over = false;
     let mut per_block: HashMap<usize, usize> = HashMap::new();
     for (k, f) in archive.files.iter().enumerate() {
+        let name = f.name.replace('\\', "/");
         if let Some(b) = archive.stream_map.file_block_index[k]
             && f.size > 0
-            && wanted.contains(f.name.replace('\\', "/").as_str())
+            && asked.contains(name.as_str())
         {
-            *per_block.entry(b).or_default() += 1;
+            if budget.take(f.size) {
+                wanted.insert(name);
+                *per_block.entry(b).or_default() += 1;
+            } else {
+                over = true;
+            }
         }
     }
     let mut blocks: Vec<(usize, usize)> = per_block.into_iter().collect();
@@ -82,7 +92,7 @@ pub(super) fn read_members(
             streams[b] += 1;
         }
     }
-    let mut failed = None;
+    let mut failed = over.then(|| ArchiveError::Unsupported(super::OVER_READ_LIMIT.into()));
     blocks.retain(|&(block, _)| {
         let first = archive.stream_map.block_first_file_index[block];
         let readable = !archive.files[first..first + streams[block]].iter().any(|f| !f.has_stream);
@@ -134,6 +144,10 @@ fn map_err(e: sevenz_rust2::Error) -> ArchiveError {
 mod tests {
     use super::*;
 
+    fn all() -> super::super::ReadBudget {
+        super::super::ReadBudget(u64::MAX)
+    }
+
     /// What 7-Zip writes for an archive of nothing: the signature header alone.
     fn empty_7z() -> Vec<u8> {
         let mut b = vec![0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c, 0x00, 0x04, 0x8d, 0x9b, 0xd5, 0x0f];
@@ -155,8 +169,8 @@ mod tests {
         bytes[32] ^= 1; // the first block's data, after the signature header
         std::fs::write(&p, &bytes).unwrap();
         let names = ["a.jpg".to_string(), "b.jpg".to_string()];
-        assert_eq!(read_members(&p, &names).unwrap(), [("b.jpg".to_string(), b"bbbbbbbb".to_vec())]);
-        assert!(read_members(&p, &names[..1]).is_err(), "with nothing else to give, it says why");
+        assert_eq!(read_members(&p, &names, all()).unwrap(), [("b.jpg".to_string(), b"bbbbbbbb".to_vec())]);
+        assert!(read_members(&p, &names[..1], all()).is_err(), "with nothing else to give, it says why");
     }
 
     #[test]
@@ -165,7 +179,7 @@ mod tests {
         let p = dir.path().join("empty.7z");
         std::fs::write(&p, empty_7z()).unwrap();
         assert_eq!(list_members(&p).unwrap(), Vec::<ArchiveMember>::new(), "as py7zr 1.1.4 lists it");
-        assert_eq!(read_members(&p, &["x.stl".into()]).unwrap(), Vec::<(String, Vec<u8>)>::new());
+        assert_eq!(read_members(&p, &["x.stl".into()], all()).unwrap(), Vec::<(String, Vec<u8>)>::new());
         assert_eq!(crate::archive::fingerprint(&p).unwrap(), crate::archive::fingerprint_of(&[]));
 
         // A wrong start header CRC, or a header that announces more, is still refused.
