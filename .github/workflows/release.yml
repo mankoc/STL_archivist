@@ -78,13 +78,61 @@ jobs:
       publish: true
     secrets: inherit
 
+  # The desktop app installs an update only with a minisign signature from its release key
+  # (rust/stl-desktop/src/update_sig.rs). The secret key and its password are secrets of the
+  # protected `release` environment, which waits for approval; see docs/releasing.md.
+  sign:
+    needs: installer
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+          path: installer
+
+      - name: Sign the installer
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: |
+          if [ -z "$MINISIGN_SECRET_KEY" ]; then
+            echo "::error::The release environment has no MINISIGN_SECRET_KEY (docs/releasing.md)"
+            exit 1
+          fi
+          sudo apt-get update -q && sudo apt-get install -y -q minisign
+          key="$RUNNER_TEMP/release.key"
+          printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key"
+          for f in installer/*.exe; do
+            name=$(basename "$f")
+            # The trusted comment names the file: the app refuses a signature made for another.
+            printf '%s\n' "$MINISIGN_PASSWORD" | minisign -S -s "$key" -m "$f" -t "file:$name"
+            # The app accepts only pre-hashed signatures ("ED"), not legacy ones ("Ed").
+            if [ "$(sed -n 2p "$f.minisig" | base64 -d | head -c 2)" != ED ]; then
+              echo "::error::$f.minisig is not a pre-hashed signature"
+              exit 1
+            fi
+          done
+          rm -f "$key"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signatures
+          path: installer/*.minisig
+          if-no-files-found: error
+
   publish:
-    needs: [prepare, installer, deb]
+    needs: [prepare, installer, deb, sign]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: installer
+          path: installer
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: signatures
           path: installer
 
       - uses: actions/download-artifact@v4
@@ -99,5 +147,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          gh release upload "v$VERSION" installer/*.exe installer/*.deb --clobber
+          gh release upload "v$VERSION" installer/*.exe installer/*.minisig installer/*.deb --clobber
           gh release edit "v$VERSION" --draft=false --latest

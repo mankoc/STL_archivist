@@ -29,6 +29,8 @@
 //! itself, takes only a release newer than this app, and asks in its own dialog.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod update_sig;
+
 use std::collections::{BTreeMap, HashSet};
 use std::io::BufRead;
 use std::sync::Arc;
@@ -1090,12 +1092,15 @@ fn sha256_of(path: &Path) -> std::io::Result<String> {
     Ok(format!("{:x}", hash.finalize()))
 }
 
-/// Download the installer to `dest`; it stays there only if its checksum is right.
+/// Download the installer to `dest`; it stays there only if its checksum is right and it
+/// carries a valid signature ([`update_sig`]).
 fn download_installer(url: &str, release: &str, name: &str, dest: &Path) -> Result<(), String> {
     let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(INSTALLER_TIMEOUT)).build().into();
     let about = agent.get(release).call().and_then(|mut r| r.body_mut().read_to_string());
     let about = about.map_err(|e| format!("Cannot read the release: {e}"))?;
     let expected = asset_digest(&about, name).ok_or_else(|| format!("The release gives no checksum for {name}"))?;
+    let signature = agent.get(format!("{url}.minisig")).call().and_then(|mut r| r.body_mut().with_config().limit(64 * 1024).read_to_string());
+    let signature = signature.map_err(|e| format!("The release has no signature for {name}, so nothing was installed ({e})"))?;
     let mut resp = agent.get(url).call().map_err(|e| format!("Download failed: {e}"))?;
     let mut file = std::fs::File::create(dest).map_err(|e| format!("{}: {e}", dest.display()))?;
     std::io::copy(&mut resp.body_mut().as_reader(), &mut file).map_err(|e| format!("Download failed: {e}"))?;
@@ -1103,6 +1108,10 @@ fn download_installer(url: &str, release: &str, name: &str, dest: &Path) -> Resu
     if sha256_of(dest).map_err(|e| format!("{}: {e}", dest.display()))? != expected {
         let _ = std::fs::remove_file(dest);
         return Err("The download is damaged (its checksum differs), so nothing was installed".to_string());
+    }
+    if let Err(e) = update_sig::verify_installer(dest, name, &signature, update_sig::UPDATE_KEYS) {
+        let _ = std::fs::remove_file(dest);
+        return Err(e);
     }
     Ok(())
 }
@@ -1114,6 +1123,9 @@ async fn install_update(app: AppHandle, version: String) -> Result<(), String> {
         return Err("Updates install only on Windows; download this one from the release page".to_string());
     }
     let version = newer_version(&version, env!("CARGO_PKG_VERSION"))?;
+    if update_sig::UPDATE_KEYS.is_empty() {
+        return Err("This build of the app cannot check an update's signature: download it from the release page".to_string());
+    }
     let (url, name, release) = installer_of(&version);
     let agreed = app
         .dialog()

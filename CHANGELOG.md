@@ -136,6 +136,7 @@
 - **Saved views:** *Views* on the Library page keeps the current search, filters, sort and columns under a name, per user, and opens them again.
 - **No sign-in for the desktop's local library:** a library opened under *This computer* opens signed in, as the administrator `local` (made the first time). The app gives its server a one-time secret in the environment (`STL_LOCAL_SECRET`), which `GET /api/auth/local` trades for a session only from the server's own machine. *Ask for an account in the local library* on the start page keeps the sign-in page.
 - **Security headers:** every response of the server carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY` and a `Content-Security-Policy` (the server's own scripts, styles, images and connections, WebAssembly for the viewer, OpenRouter's model list and the desktop's IPC; no framing).
+- **Signed desktop updates:** the desktop app installs an update only when the installer carries a valid minisign signature from a release key built into the app, made for that installer's file name. The Release workflow signs each installer in a new `sign` job (the protected `release` environment) and publishes the `.minisig` beside it. Key setup and rotation: `docs/releasing.md`. Until keys are set, a build installs no updates and points to the release page.
 
 ## 2026.50.3 — 2026-12-13
 
