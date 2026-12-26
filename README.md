@@ -31,7 +31,8 @@ Version: 2026.51.2
   fingerprints (no decompression needed to notice what changed); moved archives keep their
   record, metadata and thumbnails, even when moved between libraries
 - **Status bar** — the running job's progress and the number of archives catalogued, on
-  every page
+  every page; a badge on Jobs counts the jobs under way, and a notice (optionally a system
+  notification) tells when a job you started ends, with *Open result*
 - **Libraries** — named collections of one or more folders (one library over several disks);
   records store paths relative to their folder, in a form that is the same on Windows, Linux
   and macOS, so a folder moves to another disk, mount point or machine (and from Windows to

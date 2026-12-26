@@ -1,6 +1,6 @@
 // The signed-in application frame: header with the user menu, the pages, and
 // the status bar at the bottom.
-import { ActionIcon, Anchor, AppShell, Avatar, Button, Group, Image, Menu, Modal, PasswordInput, Stack, Text, Title, Tooltip, UnstyledButton, useMantineColorScheme } from "@mantine/core";
+import { ActionIcon, Anchor, AppShell, Avatar, Badge, Button, Group, Image, Indicator, Menu, Modal, PasswordInput, Stack, Text, Title, Tooltip, UnstyledButton, useMantineColorScheme } from "@mantine/core";
 import { useDisclosure, useHotkeys, useMediaQuery } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import {
@@ -25,6 +25,8 @@ import { type FormEvent, lazy, Suspense, useEffect, useState } from "react";
 import { ACCENT_SETTING, DEFAULT_ACCENT, isAccent, useSetAccent } from "../accent";
 import { api, type Schemas, unwrap } from "../api/client";
 import { useServerEvents } from "../api/events";
+import { activeCount } from "../jobs/notices";
+import { onJobEvent, useJobNotices } from "./JobNotices";
 import { UserContext } from "../auth/user";
 import { BrowserPage } from "../browser/BrowserPage";
 import { PAGE_KEYS } from "../browser/shortcuts";
@@ -60,11 +62,13 @@ const TOOLS: PageButton[] = [
   { value: "stats", label: "Statistics", icon: IconChartBar },
 ];
 
-/** A header button: an icon over a short label. */
-function PageLabel({ icon: Icon, label, menu }: { icon: typeof IconBooks; label: string; menu?: boolean }) {
+/** A header button: an icon over a short label; `count` (the Jobs button's jobs under way) on the icon. */
+function PageLabel({ icon: Icon, label, menu, count }: { icon: typeof IconBooks; label: string; menu?: boolean; count?: number }) {
   return (
     <Stack gap={1} align="center">
-      <Icon size={17} stroke={1.8} />
+      <Indicator label={count} size={14} disabled={!count} offset={2} data-testid={count ? "jobs-badge" : undefined}>
+        <Icon size={17} stroke={1.8} />
+      </Indicator>
       <Group gap={2} wrap="nowrap">
         <Text span fz={11} fw={500} lh={1}>{label}</Text>
         {menu && <IconChevronDown size={10} />}
@@ -74,8 +78,12 @@ function PageLabel({ icon: Icon, label, menu }: { icon: typeof IconBooks; label:
 }
 
 export function Shell({ user }: { user: Schemas["User"] }) {
-  useServerEvents();
+  useServerEvents(onJobEvent);
+  useJobNotices();
   const queryClient = useQueryClient();
+  // Jobs queued or running: a badge on the Jobs button (kept current by the job events).
+  const jobs = useQuery({ queryKey: ["jobs"], queryFn: async () => unwrap(await api.GET("/api/jobs")) });
+  const underWay = activeCount(jobs.data);
   const [passwordOpen, password] = useDisclosure(false);
   const [aboutOpen, about] = useDisclosure(false);
   const [page, setPage] = usePage();
@@ -116,7 +124,13 @@ export function Shell({ user }: { user: Schemas["User"] }) {
                   </Menu.Target>
                   <Menu.Dropdown>
                     {PAGE_BUTTONS.map((p) => (
-                      <Menu.Item key={p.value} leftSection={<p.icon size={14} />} onClick={() => setPage(p.value)} fw={page === p.value ? 600 : undefined}>
+                      <Menu.Item
+                        key={p.value}
+                        leftSection={<p.icon size={14} />}
+                        rightSection={p.value === "jobs" && underWay > 0 ? <Badge size="xs" circle>{underWay}</Badge> : undefined}
+                        onClick={() => setPage(p.value)}
+                        fw={page === p.value ? 600 : undefined}
+                      >
                         {p.label}
                       </Menu.Item>
                     ))}
@@ -140,7 +154,7 @@ export function Shell({ user }: { user: Schemas["User"] }) {
                       onClick={() => setPage(p.value)}
                       style={{ flexShrink: 0 }}
                     >
-                      <PageLabel icon={p.icon} label={p.label} />
+                      <PageLabel icon={p.icon} label={p.label} count={p.value === "jobs" ? underWay : undefined} />
                     </Button>
                   ))}
                   <Menu opened={toolsOpen} onChange={setToolsOpen} position="bottom-start">

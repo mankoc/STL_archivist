@@ -49,8 +49,7 @@ The bar at the top has **Library**, **Libraries**, **Jobs** and the **Tools** me
 |---|---|
 | **Library** | Browsing, searching, filtering and editing models |
 | **Libraries** | Libraries and their folders: add, crawl, monitor, rename, move, remove, their path patterns |
-| **Jobs** | Every background job with its log; the status bar opens the page too |
-| Tools → **Folders** | Browsing archives folder by folder, as thumbnails |
+| **Jobs** | Every background job with its log; the status bar opens the page too, and a badge on its button counts the jobs queued or running |
 | Tools → **Find by Image** | Finding models that look like a picture |
 | Tools → **Duplicates** | Archives that share files or images; models with similar names |
 | Tools → **Statistics** | Totals, rankings, and the distribution of any column |
@@ -59,7 +58,10 @@ The bar at the top has **Library**, **Libraries**, **Jobs** and the **Tools** me
 The Tools button shows the tool that is open. The **status bar** at the bottom of every page has
 **Update all** (editors: every library crawled again, as on the Libraries page), the running
 job with its progress (and how many wait behind it; click it for the Jobs page), and how many
-archives all libraries hold.
+archives all libraries hold. When a job you started in this window ends (done, failed or
+stopped), a notice says so with its outcome and **Open result**, which shows the job on the Jobs
+page; with *Notify me when my jobs end* on (Settings → Account), a system notification also
+appears when the window is in the background.
 
 The **?** button opens the built-in help: every topic of this guide in more depth, with a
 search box; the **?** beside some cards' titles opens the topic about that card. The **ⓘ**
@@ -529,7 +531,9 @@ at the bottom of the page.
 
 - **Account** — your colour scheme (light, dark, or follow the system) and **accent colour**
   (buttons, selections and highlights: one of 13 colours, saved for your account); in the
-  desktop app also the MeshPeek program **Open in MeshPeek** runs.
+  desktop app also the MeshPeek program **Open in MeshPeek** runs. **Notify me when my jobs end**
+  adds a system notification (the browser asks to allow it) when a job you started ends while
+  StlArchivist is in the background.
   - *Sign-in* — a sign-in ends when you sign out, after 30 days unused, or 90 days after you
     signed in. **Sign out everywhere else** signs you out of other browsers and desktop apps
     (this one stays; compute workers keep running: end their sessions under *Workers*).

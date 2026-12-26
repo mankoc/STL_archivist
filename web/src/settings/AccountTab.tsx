@@ -12,6 +12,7 @@ import { ConfirmModal } from "../browser/ConfirmModal";
 import { HIGHLIGHT_WARNINGS } from "../browser/warnings";
 import { clearMeshPeek, clearPacker, meshpeekState, packerState, pickMeshPeek, pickPacker, type ProgramState } from "../desktop";
 import { count } from "../plural";
+import { canNotify, JOB_NOTIFICATIONS } from "../shell/JobNotices";
 import { CHECK_UPDATES } from "../shell/updates";
 
 function fail(err: unknown) {
@@ -40,6 +41,19 @@ export function AccountSettings() {
     try {
       unwrap(await api.PUT("/api/me/settings/{key}", { params: { path: { key: CHECK_UPDATES } }, body: on as never }));
       await queryClient.invalidateQueries({ queryKey: ["system-info"] });
+    } catch (err) {
+      fail(err);
+    }
+  };
+  const jobNotifications = prefs.data?.[JOB_NOTIFICATIONS] === true;
+  const chooseJobNotifications = async (on: boolean) => {
+    if (on && canNotify() && Notification.permission !== "granted" && (await Notification.requestPermission()) !== "granted") {
+      fail(new Error("This browser does not allow notifications from StlArchivist: allow them in its site settings."));
+      return;
+    }
+    queryClient.setQueryData(["me-settings"], (d: Record<string, unknown> | undefined) => ({ ...d, [JOB_NOTIFICATIONS]: on }));
+    try {
+      unwrap(await api.PUT("/api/me/settings/{key}", { params: { path: { key: JOB_NOTIFICATIONS } }, body: on as never }));
     } catch (err) {
       fail(err);
     }
@@ -110,6 +124,19 @@ export function AccountSettings() {
         checked={checkUpdates}
         onChange={(e) => chooseCheckUpdates(e.currentTarget.checked)}
         data-testid="check-updates"
+      />
+      <Switch
+        mt="md"
+        label="Notify me when my jobs end"
+        description={
+          canNotify()
+            ? "A system notification when a job you started in this window ends while StlArchivist is in the background (a notice in the page shows either way)."
+            : "This browser cannot show system notifications; a notice in the page shows when a job you started ends."
+        }
+        checked={jobNotifications}
+        disabled={!canNotify()}
+        onChange={(e) => void chooseJobNotifications(e.currentTarget.checked)}
+        data-testid="job-notifications"
       />
     </Card>
   );

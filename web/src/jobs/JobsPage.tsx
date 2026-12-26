@@ -10,6 +10,7 @@ import { api, unwrap } from "../api/client";
 import { type ServerEvent, useServerEvent } from "../api/events";
 import { hasRole, useUser } from "../auth/user";
 import { changesText, countsText, describe, elapsed, isActive, type Job, percent, progressText, sortJobs, stateColor, stateLabel } from "./jobs";
+import { jobFromHash } from "./notices";
 import classes from "./JobsPage.module.css";
 import { useShortPath } from "../paths";
 import { count as counted } from "../plural";
@@ -29,7 +30,16 @@ export function JobsPage() {
   const user = useUser();
   const editor = hasRole(user, "editor");
   const jobs = useQuery({ queryKey: ["jobs"], queryFn: async () => unwrap(await api.GET("/api/jobs")) });
-  const [selected, setSelected] = useState<number | null>(null);
+  // A notice's "Open result" names the job in the address (`#/jobs?job=12`).
+  const [selected, setSelected] = useState<number | null>(() => jobFromHash(location.hash));
+  useEffect(() => {
+    const follow = () => {
+      const id = jobFromHash(location.hash);
+      if (id != null) setSelected(id);
+    };
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
   const list = sortJobs(jobs.data ?? []);
   const now = useNow(list.some(isActive));
   const shown = list.some((j) => j.id === selected) ? selected : list[0]?.id ?? null;
