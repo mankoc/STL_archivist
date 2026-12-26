@@ -25,6 +25,10 @@
   appeared at a target meanwhile could be overwritten. Each move now refuses an existing target, and the archive takes
   the next free name. Moves to another drive keep the file's modification time, and a sort that fails and is rolled
   back removes the folders it made.
+- **First-run setup only at localhost:** creating the first administrator also needs the page to be opened at
+  `localhost`, `127.0.0.1` or `[::1]`. Before, a web page whose name its owner pointed at the server's machine (DNS
+  rebinding) could create the administrator of a new server, or of the desktop's new local library, with its own
+  password. On another name of the server's machine, the setup screen now says to use `http://localhost:<port>`.
 
 ## 2026.50.3 — 2026-12-13
 

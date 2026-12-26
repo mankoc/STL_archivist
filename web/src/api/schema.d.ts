@@ -139,7 +139,9 @@ export interface paths {
         put?: never;
         /**
          * Create the first administrator and sign in. Only while no user exists, and
-         *     only from the server's own machine (not through a proxy).
+         *     only from the server's own machine (not through a proxy), at a loopback
+         *     address (`localhost`, `127.0.0.1`, `[::1]`): a page of another site whose name
+         *     resolves to this machine (DNS rebinding) is refused.
          */
         post: operations["post_auth_setup"];
         delete?: never;

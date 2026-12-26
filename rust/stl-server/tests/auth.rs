@@ -21,8 +21,16 @@ async fn first_run_setup_only_from_the_server_machine() {
     let mut proxied = request("POST", "/api/auth/setup", None, Some(body.clone()));
     proxied.headers_mut().insert("x-forwarded-for", "192.0.2.7".parse().unwrap());
     assert_eq!(send_from(s, LOCAL, proxied).await.status, StatusCode::FORBIDDEN, "through a proxy");
+    // DNS rebinding: another site's name resolved to this machine.
+    let mut rebound = request("POST", "/api/auth/setup", None, Some(body.clone()));
+    rebound.headers_mut().insert(header::HOST, "rebind.example:8770".parse().unwrap());
+    rebound.headers_mut().insert("x-requested-with", "stl".parse().unwrap());
+    assert_eq!(send_from(s, LOCAL, rebound).await.status, StatusCode::FORBIDDEN, "a rebound name");
+    assert_eq!(call(s, "GET", "/api/auth/status", None, None).await.json()["setup_required"], true, "nothing was created");
 
-    let r = call(s, "POST", "/api/auth/setup", None, Some(body.clone())).await;
+    let mut req = request("POST", "/api/auth/setup", None, Some(body.clone()));
+    req.headers_mut().insert(header::HOST, "127.0.0.1:8770".parse().unwrap());
+    let r = send_from(s, LOCAL, req).await;
     assert_eq!(r.status, StatusCode::OK);
     let token = r.json()["token"].as_str().unwrap().to_string();
     assert_eq!(r.json()["user"]["role"], "admin");

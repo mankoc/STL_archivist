@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 
 use axum::Json;
 use axum::extract::{ConnectInfo, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -61,7 +61,9 @@ fn signed_in(token: String, user: User, headers: &HeaderMap) -> Response {
 }
 
 /// Create the first administrator and sign in. Only while no user exists, and
-/// only from the server's own machine (not through a proxy).
+/// only from the server's own machine (not through a proxy), at a loopback
+/// address (`localhost`, `127.0.0.1`, `[::1]`): a page of another site whose name
+/// resolves to this machine (DNS rebinding) is refused.
 #[utoipa::path(post, path = "/api/auth/setup", tag = "auth", request_body = Credentials,
     responses((status = 200, body = Session), (status = 403, body = crate::error::ErrorBody),
               (status = 409, body = crate::error::ErrorBody)))]
@@ -69,10 +71,17 @@ pub async fn setup(
     State(lib): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
+    uri: Uri,
     Json(c): Json<Credentials>,
 ) -> Result<Response, ApiError> {
     if !peer.ip().is_loopback() || auth::proxied(&headers) {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "set up the first administrator on the server's own machine"));
+    }
+    if !auth::loopback_host(&headers, &uri) {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "set up the first administrator at http://localhost or http://127.0.0.1 (with the server's port) on the server's own machine",
+        ));
     }
     let (token, user) = lib
         .run(move |lib| {
