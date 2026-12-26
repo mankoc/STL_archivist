@@ -326,6 +326,12 @@ impl Viewer {
         }
     }
 
+    /// Draw the colours files bring (MeshPeek's "File colours": STL, OBJ, PLY and 3MF colours), or the
+    /// model colour instead.
+    pub fn set_show_colors(&mut self, show: bool) {
+        self.renderer.set_show_colors(show);
+    }
+
     /// Show or hide the build plates and volumes of slicer scenes.
     pub fn set_show_plates(&mut self, show: bool) {
         self.renderer.set_show_plates(show);

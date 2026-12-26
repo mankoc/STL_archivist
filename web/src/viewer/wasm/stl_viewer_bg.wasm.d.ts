@@ -29,6 +29,7 @@ export const viewer_resize: (a: number, b: number, c: number) => void;
 export const viewer_set_color_each: (a: number, b: number) => void;
 export const viewer_set_dark: (a: number, b: number) => void;
 export const viewer_set_offset: (a: number, b: number, c: number, d: number, e: number) => void;
+export const viewer_set_show_colors: (a: number, b: number) => void;
 export const viewer_set_show_plates: (a: number, b: number) => void;
 export const viewer_set_style: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
 export const viewer_set_visible: (a: number, b: number, c: number, d: number) => void;

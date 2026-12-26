@@ -18,7 +18,7 @@ import {
 import { notifications } from "@mantine/notifications";
 import {
   IconAlertTriangle, IconCameraPlus, IconCheck, IconChevronRight, IconExternalLink, IconFocus2, IconInfoCircle, IconLayoutBoardSplit,
-  IconLayoutDistributeHorizontal, IconPalette, IconPolygon,
+  IconLayoutDistributeHorizontal, IconPalette, IconDroplet, IconPolygon,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
@@ -80,6 +80,7 @@ export function ModelViewer({ id, title, file, clientPath, onAddImage, onClose }
     });
   }, []);
   const [colorEach, setColorEach] = useState(false);
+  const [fileColors, setFileColors] = useState(true);
   const [plates, setPlates] = useState(true);
   const [spread, setSpread] = useState(false);
   const [focus, setFocus] = useState<{ name: string; n: number } | null>(null);
@@ -214,6 +215,7 @@ export function ModelViewer({ id, title, file, clientPath, onAddImage, onClose }
               sizes={sizes}
               styles={styles}
               colorEach={colorEach}
+              fileColors={fileColors}
               plates={plates}
               spread={spread}
               focus={focus}
@@ -230,6 +232,7 @@ export function ModelViewer({ id, title, file, clientPath, onAddImage, onClose }
                   </Tooltip>
                   <Toggle label="Wireframe (W)" on={allWire} onClick={toggleWireAll}><IconPolygon size={16} /></Toggle>
                   <Toggle label="Colour each model" on={colorEach} onClick={() => setColorEach((c) => !c)}><IconPalette size={16} /></Toggle>
+                  <Toggle label="File colours: the colours files bring (off: the model colour)" on={fileColors} onClick={() => setFileColors((c) => !c)}><IconDroplet size={16} /></Toggle>
                   <Toggle label="Build plate" on={plates} onClick={() => setPlates((p) => !p)}><IconLayoutBoardSplit size={16} /></Toggle>
                   <Toggle label="Spread out: the shown files side by side" on={spread} onClick={() => setSpread((s) => !s)}>
                     <IconLayoutDistributeHorizontal size={16} />
