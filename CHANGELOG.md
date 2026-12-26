@@ -175,6 +175,13 @@
   again); one whose archive a crawl added again stays in the package. New routes:
   `GET /api/maintenance/removed`, `POST /api/maintenance/removed/{id}/restore`, `DELETE /api/maintenance/removed/{id}`;
   `/api/models/delete` and `/api/maintenance/remove` return the package id (`restore`).
+- **Damaged AVIF pictures no longer crash the server:** the AV1 decoder ends its whole process on some damaged
+  pictures; the server now decodes AVIF in a helper process (`stl-server avif-decode`, 1 GB, 30 s), so such a
+  picture in an archive or on a web page only gets no thumbnail. A parser assertion on damaged AVIF containers
+  (debug builds) is an error too.
+- **Fuzzing:** every `cargo test` now runs seeded random mutations of real inputs through the readers of outside
+  files (ZIP, 7z, RAR catalogs and members, JPEG/PNG/GIF/AVIF thumbnails, sidecars, web pages, path patterns);
+  `rust/fuzz/` holds cargo-fuzz targets for deeper runs (nightly, by hand).
 
 ## 2026.50.3 — 2026-12-13
 

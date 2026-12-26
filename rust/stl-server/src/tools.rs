@@ -375,6 +375,67 @@ pub fn pdf_thumb_cli(args: &[String]) -> Result<(), String> {
     out.write_all(&thumb).and_then(|_| out.flush()).map_err(|e| e.to_string())
 }
 
+/// The most memory an AVIF helper may use.
+const AVIF_MEMORY: u64 = 1 << 30;
+/// The largest AVIF picture a helper is given, and the largest answer (8000 x 8000 RGB).
+const AVIF_MAX_INPUT: u64 = 64 << 20;
+const AVIF_MAX_OUTPUT: usize = 8 + 8000 * 8000 * 3;
+const AVIF_TIMEOUT: Duration = Duration::from_secs(30);
+/// The helper's exit code for a picture it could not decode (an abort is another).
+const AVIF_DAMAGED: i32 = 2;
+
+/// Decode every AVIF picture in a helper process (`stl-server avif-decode`): `rav1d` aborts
+/// its process on some damaged pictures, and archives and web pages bring any picture.
+/// Without the helper program AVIF pictures are refused.
+pub fn isolate_avif() {
+    stl_core::avif::decode_with(avif_in_helper);
+}
+
+fn avif_in_helper(data: &[u8]) -> Result<(u32, u32, Vec<u8>), stl_core::avif::Error> {
+    use stl_core::avif::Error;
+    let exe = helper_exe().ok_or_else(|| Error::Unsupported("the stl-server program was not found for the AVIF helper".into()))?;
+    if data.len() as u64 > AVIF_MAX_INPUT {
+        return Err(Error::Unsupported(format!("AVIF pictures over {} MB", AVIF_MAX_INPUT >> 20)));
+    }
+    let mut cmd = Command::new(exe);
+    cmd.arg("avif-decode");
+    let out = run_limited(cmd, data, AVIF_TIMEOUT, AVIF_MAX_OUTPUT).map_err(|e| Error::Decode(format!("not decoded: {e}")))?;
+    if out.len() < 8 {
+        return Err(Error::Decode("not decoded".into()));
+    }
+    let w = u32::from_le_bytes(out[0..4].try_into().expect("4 bytes"));
+    let h = u32::from_le_bytes(out[4..8].try_into().expect("4 bytes"));
+    if (w as usize).checked_mul(h as usize).and_then(|n| n.checked_mul(3)) != Some(out.len() - 8) {
+        return Err(Error::Decode("the helper's answer does not match its size".into()));
+    }
+    Ok((w, h, out[8..].to_vec()))
+}
+
+/// `stl-server avif-decode`: an AVIF picture on standard input; its width and height
+/// (little-endian u32) and RGB bytes on standard output, or exit code 2 when it cannot be
+/// decoded. Started by [`isolate_avif`]'s decoder; prints nothing else.
+pub fn avif_decode_cli() -> i32 {
+    if !stl_proc::limit_memory(AVIF_MEMORY) {
+        return 1;
+    }
+    let mut data = Vec::new();
+    if std::io::stdin().take(AVIF_MAX_INPUT).read_to_end(&mut data).is_err() {
+        return 1;
+    }
+    // rav1d decodes on the calling thread and needs more stack than a main thread has
+    // (1 MB on Windows).
+    let decoded = std::thread::Builder::new().stack_size(64 << 20).spawn(move || stl_core::avif::decode_here(&data)).map(|t| t.join());
+    let Ok(Ok(decoded)) = decoded else { return 1 };
+    match decoded {
+        Ok((w, h, rgb)) => {
+            let mut out = std::io::stdout().lock();
+            let written = out.write_all(&w.to_le_bytes()).and_then(|_| out.write_all(&h.to_le_bytes())).and_then(|_| out.write_all(&rgb)).and_then(|_| out.flush());
+            if written.is_ok() { 0 } else { 1 }
+        }
+        Err(_) => AVIF_DAMAGED,
+    }
+}
+
 /// The first page at 2x zoom on white, as a PNG.
 fn first_page(pdfium: &Pdfium, pdf: &[u8]) -> Option<Vec<u8>> {
     let doc = pdfium.load_pdf_from_byte_slice(pdf, None).ok()?;

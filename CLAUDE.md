@@ -146,6 +146,13 @@ stl_database/
   anywhere; canonical paths). A crawl of a known folder takes its stored spelling
   (`files::known_spelling`). Never serve a file by a client-given path: downloads go by model
   id, backups by validated name.
+- **AVIF:** `rav1d` aborts its process on some damaged pictures (a panic behind its C API), so
+  the server decodes AVIF in the `stl-server avif-decode` helper (`tools::isolate_avif`, set in
+  `main` and `Library::open`; `stl_core::avif::decode_with`); `decode_here` is for that helper only.
+- **Fuzzing:** `stl-core/tests/mutations.rs` mutates real inputs of every reader of outside
+  files in `cargo test` (`STL_MUTATIONS=<n>` for more); `rust/fuzz/` holds the cargo-fuzz
+  targets (nightly, by hand, outside the workspace). A crash found becomes a test with its input
+  in `stl-core/tests/data/`. A new reader of outside files gets a seed in both.
 - **PDF / CLIP:** `tools.rs` loads pdfium and ONNX Runtime at runtime (never link them); a
   missing library disables the feature. CLIP preprocessing is `stl_core::clip`.
 - **AI tagger:** `ai.rs` runs `llama-server` as a child (never link llama.cpp) or uses

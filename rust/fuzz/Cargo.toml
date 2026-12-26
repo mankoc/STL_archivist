@@ -1,0 +1,54 @@
+# cargo-fuzz targets for the readers of untrusted files. Nightly only, run by hand:
+#   cd rust/fuzz && cargo +nightly fuzz run archive -- -max_total_time=600
+# Not a member of the workspace (`exclude` there): ordinary builds never compile it.
+[package]
+name = "stl-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+stl-core = { path = "../stl-core" }
+tempfile = "3"
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "archive"
+path = "fuzz_targets/archive.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "thumbnail"
+path = "fuzz_targets/thumbnail.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sidecar"
+path = "fuzz_targets/sidecar.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "webpage"
+path = "fuzz_targets/webpage.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "path_pattern"
+path = "fuzz_targets/path_pattern.rs"
+test = false
+doc = false
+bench = false

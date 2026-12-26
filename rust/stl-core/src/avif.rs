@@ -7,6 +7,10 @@
 //! limited range and the usual matrices are handled; alpha is dropped, as for
 //! every thumbnail. Grid (tiled) images, which `avif-parse` does not read, are
 //! [`Error::Unsupported`].
+//!
+//! `rav1d` panics on some damaged pictures, behind its C interface, where a panic cannot
+//! unwind: the process aborts. A server therefore decodes elsewhere — a helper process,
+//! set with [`decode_with`]; [`decode_here`] is the decoding itself, for that helper.
 
 use std::mem::MaybeUninit;
 use std::ptr::{self, NonNull};
@@ -26,9 +30,33 @@ pub enum Error {
     Unsupported(String),
 }
 
-/// The image's primary item as `(width, height, RGB bytes)`.
+/// Decodes an AVIF picture somewhere it may crash: see [`decode_with`].
+pub type Isolated = fn(&[u8]) -> Result<(u32, u32, Vec<u8>), Error>;
+
+static ISOLATED: std::sync::OnceLock<Isolated> = std::sync::OnceLock::new();
+
+/// Decode every AVIF picture of this process with `isolated` (once; later calls change
+/// nothing): a server's helper process, which may abort without harm.
+pub fn decode_with(isolated: Isolated) {
+    let _ = ISOLATED.set(isolated);
+}
+
+/// The image's primary item as `(width, height, RGB bytes)`, through the decoder set with
+/// [`decode_with`], or here.
 pub fn decode(data: &[u8]) -> Result<(u32, u32, Vec<u8>), Error> {
-    let avif = avif_parse::read_avif(&mut &data[..]).map_err(|e| match e {
+    match ISOLATED.get() {
+        Some(isolated) => isolated(data),
+        None => decode_here(data),
+    }
+}
+
+/// [`decode`] in this process: may abort it on a damaged picture.
+pub fn decode_here(data: &[u8]) -> Result<(u32, u32, Vec<u8>), Error> {
+    // avif-parse asserts on some damaged boxes (a `debug_assert`, a panic in debug builds):
+    // a damaged picture is an error like any other.
+    let parsed = std::panic::catch_unwind(|| avif_parse::read_avif(&mut &data[..]))
+        .map_err(|_| Error::Decode("damaged AVIF (the parser gave up)".into()))?;
+    let avif = parsed.map_err(|e| match e {
         avif_parse::Error::Unsupported(m) => Error::Unsupported(m.to_string()),
         other => Error::Decode(other.to_string()),
     })?;
@@ -267,5 +295,12 @@ mod tests {
     fn refuses_what_is_no_avif() {
         assert!(matches!(decode(b"\0\0\0\x18ftypavif not really"), Err(Error::Decode(_))));
         assert!(decode(&fixture("quads_420.avif")[..100]).is_err(), "truncated");
+    }
+
+    /// Found by the mutation tests: a meta box with bytes left over, which avif-parse
+    /// asserts on in debug builds.
+    #[test]
+    fn a_damaged_meta_box_is_an_error() {
+        assert!(matches!(decode(&fixture("damaged_meta.avif")), Err(Error::Decode(_))));
     }
 }
