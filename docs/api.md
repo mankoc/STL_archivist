@@ -1554,6 +1554,7 @@ The settings, with their effective values (defaults filled in).
 | `pdf_thumbnails` | boolean | Crawls make a thumbnail of each PDF's first page (among the `max_thumbnails`); off, PDFs are not read. |
 | `presupport_patterns` | string[] | Regular expressions for presupported STL file names (case-insensitive). |
 | `recurse_subdirs` | boolean |  |
+| `slicer_previews` | boolean | An archive without images gets the picture its first 3MF or sliced file (G-code, binary G-code) carries. |
 | `trash_folder_path` | string |  |
 | `use_trash_folder` | boolean | Deleted archives go to `trash_folder_path` (when set) instead of being deleted. |
 | `view_thumb_size` | integer | Longest edge of a thumbnail made from a model viewer capture (default: `max_thumb_size`). |
@@ -1589,6 +1590,7 @@ Some of the settings (`PATCH`): the fields given change, the others stay. Each t
 | `pdf_thumbnails` (optional) | boolean \| null |  |
 | `presupport_patterns` (optional) | string[] \| null |  |
 | `recurse_subdirs` (optional) | boolean \| null |  |
+| `slicer_previews` (optional) | boolean \| null |  |
 | `trash_folder_path` (optional) | string \| null |  |
 | `use_trash_folder` (optional) | boolean \| null |  |
 | `view_thumb_size` (optional) | integer \| null |  |

@@ -3531,6 +3531,11 @@ export interface components {
             /** @description Regular expressions for presupported STL file names (case-insensitive). */
             presupport_patterns: string[];
             recurse_subdirs: boolean;
+            /**
+             * @description An archive without images gets the picture its first 3MF or sliced file (G-code, binary
+             *     G-code) carries.
+             */
+            slicer_previews: boolean;
             trash_folder_path: string;
             /** @description Deleted archives go to `trash_folder_path` (when set) instead of being deleted. */
             use_trash_folder: boolean;
@@ -3575,6 +3580,7 @@ export interface components {
             pdf_thumbnails?: boolean | null;
             presupport_patterns?: string[] | null;
             recurse_subdirs?: boolean | null;
+            slicer_previews?: boolean | null;
             trash_folder_path?: string | null;
             use_trash_folder?: boolean | null;
             /** Format: int32 */

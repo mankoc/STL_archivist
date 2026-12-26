@@ -267,13 +267,14 @@ pub(crate) fn folder_image_sql(col: &str) -> String {
 
 /// SQL: image row `i` is an image the archive's file names do not show: a file beside
 /// it, one added by hand (a model viewer capture, a dropped file), which its name does
-/// not find in the archive's stored file list (when there is one), or the first page of
-/// a PDF in it (a row exists only when that thumbnail was made).
+/// not find in the archive's stored file list (when there is one), the first page of
+/// a PDF in it or the picture of a slicer file (a row exists only when that thumbnail was made).
 fn outside_image_sql(i: &str) -> String {
     format!(
-        "({} OR lower({i}.filename) LIKE '%.pdf' OR (EXISTS (SELECT 1 FROM archive_files a WHERE a.model_id = {i}.model_id) \
+        "({} OR lower({i}.filename) LIKE '%.pdf' OR {} OR (EXISTS (SELECT 1 FROM archive_files a WHERE a.model_id = {i}.model_id) \
          AND NOT EXISTS (SELECT 1 FROM archive_files a WHERE a.model_id = {i}.model_id AND a.name = {i}.filename)))",
-        folder_image_sql(&format!("{i}.filename"))
+        folder_image_sql(&format!("{i}.filename")),
+        crate::previews::source_sql(&format!("{i}.filename"))
     )
 }
 

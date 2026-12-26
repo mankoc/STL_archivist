@@ -18,6 +18,8 @@ pub struct Options {
     pub patterns: PresupportPatterns,
     /// Warn about a compression rate at or above this (`None`: off).
     pub low_compression: Option<f64>,
+    /// An archive without images gets the picture of its first 3MF or sliced file.
+    pub slicer_previews: bool,
 }
 
 /// Rescan values for the archive at `path`, whose record has `old_size`,
@@ -140,12 +142,26 @@ pub fn thumbnails(path: &str, max_thumbnails: usize, max_size: u32, opts: &Optio
             out.thumbs.push((name, jpeg));
         }
     }
+    // No picture of its own: the one a slicer file carries.
+    let mut preview = false;
+    if opts.slicer_previews
+        && max_thumbnails > 0
+        && stored == 0
+        && let Some((name, picture)) = crate::previews::from_archive(std::path::Path::new(path), &members, &opts.unrar)
+        && let Ok(jpeg) = crate::thumbnail::make_thumbnail(&picture, max_size, false)
+    {
+        out.thumbs.push((name, Some(jpeg)));
+        preview = true;
+    }
     if let Some(why) = unread.filter(|_| out.thumbs.is_empty()) {
         return Err(format!("the archive's images cannot be read ({why})"));
     }
     let warn = Checks { no_printable: true, ..opts.warn };
     let names: Vec<String> = members.into_iter().map(|m| m.name).collect();
-    let w = rules::detect_warnings(&names, warn, &opts.patterns);
+    let mut w = rules::detect_warnings(&names, warn, &opts.patterns);
+    if preview {
+        w = crate::storage::maintenance::without_warning(Some(&w), rules::WARNING_NO_IMAGES).unwrap_or_default();
+    }
     out.warning = Some(w).filter(|w| !w.is_empty());
     Ok(out)
 }
@@ -179,6 +195,7 @@ mod tests {
             warn: Checks::default(),
             patterns: PresupportPatterns::new(Some(rules::DEFAULT_PRESUPPORT_PATTERNS)).unwrap(),
             low_compression: None,
+            slicer_previews: false,
         }
     }
 
@@ -251,5 +268,26 @@ mod tests {
         assert_eq!(names, ["a.png", "b.png", "broken.jpg", "c.png"]);
         assert_eq!(t.failed, ["broken.jpg"]);
         assert_eq!(t.warning, None);
+    }
+
+    #[test]
+    fn an_archive_without_images_takes_its_slicer_files_picture() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.zip");
+        let package = {
+            let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            z.start_file("Metadata/thumbnail.png", zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(&png([0, 0, 255])).unwrap();
+            z.finish().unwrap().into_inner()
+        };
+        zip(&p, &[("x.stl", b"s"), ("plate.3mf", &package)]);
+        let warn = Checks { no_images: true, ..Checks::default() };
+        let with = |slicer_previews| thumbnails(&p.to_string_lossy(), 3, 64, &Options { warn, slicer_previews, ..opts() }).unwrap();
+        let t = with(true);
+        assert_eq!(t.thumbs.iter().map(|(n, j)| (n.as_str(), j.is_some())).collect::<Vec<_>>(), [("plate.3mf", true)]);
+        assert!(!t.warning.unwrap_or_default().contains(rules::WARNING_NO_IMAGES), "it has a picture");
+        let t = with(false);
+        assert!(t.thumbs.is_empty());
+        assert!(t.warning.unwrap_or_default().contains(rules::WARNING_NO_IMAGES));
     }
 }

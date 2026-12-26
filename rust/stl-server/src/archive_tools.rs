@@ -23,6 +23,7 @@ fn options(lib: &Library, settings: &LibrarySettings) -> Result<Options, String>
         warn: settings.checks(),
         patterns: PresupportPatterns::new(Some(&settings.presupport_patterns())).map_err(|e| e.to_string())?,
         low_compression: settings.warn_low_compression().then(|| settings.low_compression_threshold()),
+        slicer_previews: settings.slicer_previews(),
     })
 }
 

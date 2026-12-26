@@ -6,6 +6,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+# Pictures in slicer files (`previews`): G-code's base64 blocks, 3MF packages.
+base64 = "0.22.1"
 crc32fast = "1.5.2"
 fancy-regex = "0.19.2"
 fast_image_resize = "6.1.0"
@@ -32,11 +34,11 @@ sqlite-vec = "=0.1.9"
 unicode-normalization = "0.1.26"
 uuid = { version = "1.28.0", features = ["v4"] }
 xxhash-rust = { version = "0.8.19", features = ["xxh3", "xxh64"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]
 # fsmove: MoveFileExW without MOVEFILE_REPLACE_EXISTING.
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
-zip = { version = "9.0.5", default-features = false }
 tempfile = "3.27.0"

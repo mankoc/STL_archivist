@@ -558,7 +558,9 @@ at the bottom of the page.
     (the thumbnail size unless set), parallel workers, crawl subfolders, **make thumbnails of
     PDFs** (on by default: a PDF's first page becomes one of the archive's thumbnails, with
     pdfium; off, crawls do not read PDFs, and *Maintenance → Remove PDF images* removes those
-    already made), **detect changed
+    already made), **pictures of slicer files** (on by default: an archive without images takes
+    the largest picture its first 3MF, G-code or binary G-code file carries, up to 64 MB, in crawls
+    and *Generate thumbnails*; it counts as an image for *Archive without images*), **detect changed
     archives by size only** (a crawl skips an archive whose size and modification time match
     its record; with this on, the size alone is enough: for drives or sync tools that change
     times without changing files; an archive changed in place to the very same size then
