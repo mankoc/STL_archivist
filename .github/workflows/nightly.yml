@@ -24,7 +24,7 @@ jobs:
       sha: ${{ steps.check.outputs.sha }}
       short: ${{ steps.check.outputs.short }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: development
           fetch-depth: 0
@@ -79,17 +79,17 @@ jobs:
     permissions:
       contents: write # moves the nightly tag and pre-release
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.check.outputs.sha }}
           fetch-depth: 0
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: installer
           path: installer
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: deb-*
           merge-multiple: true
