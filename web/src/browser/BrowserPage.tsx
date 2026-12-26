@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { api, unwrap } from "../api/client";
+import { usePrefs, useWriteSetting } from "../settings/useUserSetting";
 import { hasRole, useUser } from "../auth/user";
 import { currentHash, pageFromHash } from "../shell/route";
 import { SMALL_SCREEN } from "../shell/screen";
@@ -129,17 +130,14 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [detailsClosed, setDetailsClosed] = useState<number | null>(null);
   // The table's columns and paths: per-user settings (ColumnsMenu changes them).
-  const prefs = useQuery({ queryKey: ["me-settings"], queryFn: async () => unwrap(await api.GET("/api/me/settings")) as Record<string, unknown> });
-  const choice = choiceFrom(prefs.data);
+  const prefs = usePrefs();
+  const choice = choiceFrom(prefs);
   // Read ahead for the action menus, whose items depend on it: none may appear under the pointer.
   const settings = useQuery(SETTINGS_QUERY);
   // The column order, by dragging a header.
-  const moveCol = async (from: string, to: string) => {
-    const order = moveColumn(COLUMNS, choice.order, from, to);
-    queryClient.setQueryData<Record<string, unknown>>(["me-settings"], (old) => ({ ...old, [COLUMN_ORDER_KEY]: order }));
-    await api.PUT("/api/me/settings/{key}", { params: { path: { key: COLUMN_ORDER_KEY } }, body: order as never });
-  };
-  const relativePaths = prefs.data?.[RELATIVE_PATHS] === true;
+  const writeSetting = useWriteSetting();
+  const moveCol = (from: string, to: string) => void writeSetting(COLUMN_ORDER_KEY, moveColumn(COLUMNS, choice.order, from, to));
+  const relativePaths = prefs?.[RELATIVE_PATHS] === true;
   // Leaving the page closes what floats over it (drawers, dialogs, menus): they are
   // portals, so hiding the page would leave them over the next one.
   useEffect(() => {
@@ -487,7 +485,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
               onRowContextMenu={openMenu}
               editable={editor}
               choice={choice}
-              highlightWarnings={prefs.data?.[HIGHLIGHT_WARNINGS] === true}
+              highlightWarnings={prefs?.[HIGHLIGHT_WARNINGS] === true}
               onMoveColumn={moveCol}
               checkboxes={{ coverage: covered, onAll: selectEvery }}
               relativePaths={relativePaths}

@@ -8,6 +8,8 @@ import { useState } from "react";
 
 import { type Accent, ACCENT_SETTING, ACCENTS, DEFAULT_ACCENT, isAccent, useSetAccent } from "../accent";
 import { api, unwrap } from "../api/client";
+import { isTrue } from "./prefs";
+import { useUserSetting } from "./useUserSetting";
 import { ConfirmModal } from "../browser/ConfirmModal";
 import { HIGHLIGHT_WARNINGS } from "../browser/warnings";
 import { clearMeshPeek, clearPacker, meshpeekState, packerState, pickMeshPeek, pickPacker, type ProgramState } from "../desktop";
@@ -23,49 +25,24 @@ export function AccountSettings() {
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   const queryClient = useQueryClient();
   const setAccent = useSetAccent();
-  const prefs = useQuery({ queryKey: ["me-settings"], queryFn: async () => unwrap(await api.GET("/api/me/settings")) as Record<string, unknown> });
-  const stored = prefs.data?.[ACCENT_SETTING];
-  const accent: Accent = isAccent(stored) ? stored : DEFAULT_ACCENT;
-  const highlight = prefs.data?.[HIGHLIGHT_WARNINGS] === true;
-  const chooseHighlight = async (on: boolean) => {
-    queryClient.setQueryData(["me-settings"], (d: Record<string, unknown> | undefined) => ({ ...d, [HIGHLIGHT_WARNINGS]: on }));
-    try {
-      unwrap(await api.PUT("/api/me/settings/{key}", { params: { path: { key: HIGHLIGHT_WARNINGS } }, body: on as never }));
-    } catch (err) {
-      fail(err);
-    }
-  };
-  const checkUpdates = prefs.data?.[CHECK_UPDATES] === true;
+  const [accent, writeAccent] = useUserSetting(ACCENT_SETTING, (v): Accent => (isAccent(v) ? v : DEFAULT_ACCENT));
+  const [highlight, chooseHighlight] = useUserSetting(HIGHLIGHT_WARNINGS, isTrue);
+  const [checkUpdates, writeCheckUpdates] = useUserSetting(CHECK_UPDATES, isTrue);
   const chooseCheckUpdates = async (on: boolean) => {
-    queryClient.setQueryData(["me-settings"], (d: Record<string, unknown> | undefined) => ({ ...d, [CHECK_UPDATES]: on }));
-    try {
-      unwrap(await api.PUT("/api/me/settings/{key}", { params: { path: { key: CHECK_UPDATES } }, body: on as never }));
-      await queryClient.invalidateQueries({ queryKey: ["system-info"] });
-    } catch (err) {
-      fail(err);
-    }
+    if (await writeCheckUpdates(on)) await queryClient.invalidateQueries({ queryKey: ["system-info"] });
   };
-  const jobNotifications = prefs.data?.[JOB_NOTIFICATIONS] === true;
+  const [jobNotifications, writeJobNotifications] = useUserSetting(JOB_NOTIFICATIONS, isTrue);
+  const [, writeColorScheme] = useUserSetting("color_scheme", String);
   const chooseJobNotifications = async (on: boolean) => {
     if (on && canNotify() && Notification.permission !== "granted" && (await Notification.requestPermission()) !== "granted") {
       fail(new Error("This browser does not allow notifications from StlArchivist: allow them in its site settings."));
       return;
     }
-    queryClient.setQueryData(["me-settings"], (d: Record<string, unknown> | undefined) => ({ ...d, [JOB_NOTIFICATIONS]: on }));
-    try {
-      unwrap(await api.PUT("/api/me/settings/{key}", { params: { path: { key: JOB_NOTIFICATIONS } }, body: on as never }));
-    } catch (err) {
-      fail(err);
-    }
+    await writeJobNotifications(on);
   };
   const chooseAccent = async (a: Accent) => {
     setAccent(a);
-    queryClient.setQueryData(["me-settings"], (d: Record<string, unknown> | undefined) => ({ ...d, [ACCENT_SETTING]: a }));
-    try {
-      unwrap(await api.PUT("/api/me/settings/{key}", { params: { path: { key: ACCENT_SETTING } }, body: a as never }));
-    } catch (err) {
-      fail(err);
-    }
+    if (!(await writeAccent(a))) setAccent(accent);
   };
   return (
     <Card withBorder>
@@ -76,7 +53,7 @@ export function AccountSettings() {
         value={colorScheme}
         onChange={async (v) => {
           setColorScheme(v as "light" | "dark" | "auto");
-          await api.PUT("/api/me/settings/{key}", { params: { path: { key: "color_scheme" } }, body: v as never });
+          await writeColorScheme(v);
         }}
         data={[
           { value: "auto", label: "System" },

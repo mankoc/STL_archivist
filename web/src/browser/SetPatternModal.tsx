@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, unwrap } from "../api/client";
+import { usePrefs } from "../settings/useUserSetting";
 import { AiPatternButton } from "./AiPatternButton";
 import { NameCheck } from "./NameCheck";
 import { PatternSample } from "./PatternSample";
@@ -40,7 +41,7 @@ export function SetPatternModal({ place, onClose, onCrawl, onApply }: {
   const [below, setBelow] = useState(false);
   const [saving, setSaving] = useState(false);
   const libraries = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
-  const prefs = useQuery({ queryKey: ["me-settings"], queryFn: async () => unwrap(await api.GET("/api/me/settings")) as Record<string, unknown> });
+  const prefs = usePrefs();
   const one = place.folders.length === 1 ? place.folders[0] : undefined;
   const root = place.root.replace(/[\\/]+$/, "");
   const folder = one === undefined ? undefined : one === "" ? place.root : `${root}/${one}`;
@@ -95,7 +96,7 @@ export function SetPatternModal({ place, onClose, onCrawl, onApply }: {
             onChange={setPattern}
             mode="parse"
             more={[
-              { label: "Saved in Sort files", patterns: savedPatterns(prefs.data?.[SAVED_PATTERNS]) },
+              { label: "Saved in Sort files", patterns: savedPatterns(prefs?.[SAVED_PATTERNS]) },
               { label: "Used by folders", patterns: usedPatterns(libraries.data ?? []) },
             ]}
           />

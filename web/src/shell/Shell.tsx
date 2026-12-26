@@ -24,6 +24,7 @@ import { type FormEvent, lazy, Suspense, useEffect, useState } from "react";
 
 import { ACCENT_SETTING, DEFAULT_ACCENT, isAccent, useSetAccent } from "../accent";
 import { api, type Schemas, unwrap } from "../api/client";
+import { usePrefs } from "../settings/useUserSetting";
 import { useServerEvents } from "../api/events";
 import { activeCount } from "../jobs/notices";
 import { onJobEvent, useJobNotices } from "./JobNotices";
@@ -97,13 +98,13 @@ export function Shell({ user }: { user: Schemas["User"] }) {
   // The colour scheme and accent colour this user chose (Settings → Account).
   const { setColorScheme } = useMantineColorScheme();
   const setAccent = useSetAccent();
-  const prefs = useQuery({ queryKey: ["me-settings"], queryFn: async () => unwrap(await api.GET("/api/me/settings")) as Record<string, unknown> });
+  const prefs = usePrefs();
   useEffect(() => {
-    const scheme = prefs.data?.color_scheme;
+    const scheme = prefs?.color_scheme;
     if (scheme === "light" || scheme === "dark" || scheme === "auto") setColorScheme(scheme);
-    const accent = prefs.data?.[ACCENT_SETTING];
-    if (prefs.data) setAccent(isAccent(accent) ? accent : DEFAULT_ACCENT);
-  }, [prefs.data, setColorScheme, setAccent]);
+    const accent = prefs?.[ACCENT_SETTING];
+    if (prefs) setAccent(isAccent(accent) ? accent : DEFAULT_ACCENT);
+  }, [prefs, setColorScheme, setAccent]);
   const logout = async () => {
     await api.POST("/api/auth/logout");
     await queryClient.invalidateQueries({ queryKey: ["auth"] });
@@ -237,7 +238,7 @@ export function Shell({ user }: { user: Schemas["User"] }) {
           </Group>
         </AppShell.Header>
         <AppShell.Main style={{ height: "100vh", paddingTop: 48, paddingBottom: STATUS_BAR_HEIGHT, display: "flex", flexDirection: "column" }}>
-          <UpdateBanner enabled={prefs.data?.[CHECK_UPDATES] === true} />
+          <UpdateBanner enabled={prefs?.[CHECK_UPDATES] === true} />
           {/* The library stays mounted while another page shows: its filters, open folders,
               selection and scroll position are there when it comes back. */}
           <div style={{ display: page === "library" ? "contents" : "none" }} data-testid="library-page">
