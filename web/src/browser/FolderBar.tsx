@@ -1,12 +1,12 @@
 // The Folders tab's bar above a folder's archives: which folder, how many archives, and the
-// fixes made most there (select them, give the folder a pattern, rescan, mass edit).
+// fixes made most there (select them, give the folder a pattern, rescan, mass edit, mark checked).
 import { Button, Checkbox, Group, Text, Tooltip } from "@mantine/core";
-import { IconEdit, IconRefresh, IconSelectAll, IconTemplate } from "@tabler/icons-react";
+import { IconEdit, IconListCheck, IconRefresh, IconSelectAll, IconTemplate } from "@tabler/icons-react";
 
 import { count } from "../plural";
 import { folderName } from "./folders";
 
-export function FolderBar({ folder, archives, selected, subfolders, editor, onSubfolders, onSelectAll, onSetPattern, onRescan, onMassEdit }: {
+export function FolderBar({ folder, archives, selected, subfolders, editor, onSubfolders, onSelectAll, onSetPattern, onRescan, onMassEdit, onChecked }: {
   /** None: no folder is chosen yet. */
   folder: string | null;
   /** The archives shown (undefined while they load). */
@@ -19,6 +19,7 @@ export function FolderBar({ folder, archives, selected, subfolders, editor, onSu
   onSetPattern: () => void;
   onRescan: () => void;
   onMassEdit: () => void;
+  onChecked: () => void;
 }) {
   if (folder == null) {
     return (
@@ -56,6 +57,11 @@ export function FolderBar({ folder, archives, selected, subfolders, editor, onSu
             <Tooltip label={`Mass edit ${target}`} disabled={!archives}>
               <Button size="compact-xs" variant="subtle" leftSection={<IconEdit size={14} />} onClick={onMassEdit} disabled={!archives} data-testid="folder-mass-edit">
                 Mass edit…
+              </Button>
+            </Tooltip>
+            <Tooltip label={`Mark ${target} checked`} disabled={!archives}>
+              <Button size="compact-xs" variant="subtle" leftSection={<IconListCheck size={14} />} onClick={onChecked} disabled={!archives} data-testid="folder-checked">
+                Checked
               </Button>
             </Tooltip>
           </>

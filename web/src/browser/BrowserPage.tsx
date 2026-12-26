@@ -1,5 +1,5 @@
 // The browser: filter pane, table and detail pane (the desktop's main window).
-import { ActionIcon, Badge, Box, Button, Center, CloseButton, Drawer, Group, Loader, Menu, Modal, SegmentedControl, Text, Tooltip, VisuallyHidden } from "@mantine/core";
+import { ActionIcon, Badge, Box, Button, Center, Checkbox, CloseButton, Drawer, Group, Loader, Menu, Modal, SegmentedControl, Text, Tooltip, VisuallyHidden } from "@mantine/core";
 import { useHotkeys, useMediaQuery } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { IconChevronDown, IconEdit, IconFilter, IconFilterOff, IconKeyboard, IconLayoutSidebarRight, IconPhoto, IconTable } from "@tabler/icons-react";
@@ -17,7 +17,8 @@ import { FilterPane, FoldersTree, type OpenRequest } from "./FilterPane";
 import { FolderBar } from "./FolderBar";
 import { inFolder } from "./folders";
 import { FilterChips } from "./FilterChips";
-import { activeSections, chipsOf } from "./chips";
+import { activeSections, chipsOf, setGroup } from "./chips";
+import { markChecked } from "./check";
 import { SelectionSummary } from "./SelectionSummary";
 import { ShortcutsModal } from "./ShortcutsModal";
 import { SHORTCUTS, type ShortcutId, step } from "./shortcuts";
@@ -32,7 +33,7 @@ import { SortModal } from "./SortModal";
 import { AiCheckDrawer } from "./AiCheckDrawer";
 import { AiTaggerDrawer } from "./AiTaggerDrawer";
 import { MassEditDrawer } from "./MassEditDrawer";
-import { EMPTY, type FilterSpec, isEmpty } from "./filters";
+import { EMPTY, type FilterSpec, groupCount, isEmpty } from "./filters";
 import { EmptyState } from "./EmptyState";
 import { emptyKind } from "./empty";
 import { choiceFrom, COLUMN_ORDER_KEY, moveColumn } from "./columns";
@@ -313,6 +314,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     aiTagger: () => setAiTagger(true),
     aiCheck: (ids) => setAiCheck(ids),
     clearWarnings: (ids) => void clearWarnings(ids),
+    setChecked: (ids, needsCheck) => void markChecked(queryClient, ids, needsCheck),
     queueJob: (body, what) => void queueJob(body, what),
     sortFiles: () => setSorting(true),
     renameFiles: () => setRenaming(true),
@@ -353,16 +355,27 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
         </Group>
       </Group>
       {tree.data && tab === "folders" ? (
-        <FoldersTree
-          tree={tree.data}
-          spec={filter}
-          chosen={folder}
-          onChoose={(f) => {
-            setFolder(f);
-            if (small) setFiltersOpen(false);
-          }}
-          onFolderMenu={editor ? (f, e) => setFolderMenu({ x: e.clientX, y: e.clientY, folder: f }) : undefined}
-        />
+        <>
+          <Checkbox
+            size="xs"
+            px="xs"
+            py={6}
+            label={`Only archives to check (${groupCount(tree.data, "check") ?? 0})`}
+            checked={filter.has_value?.includes("check") ?? false}
+            onChange={(e) => setFilter(setGroup(filter, "check", e.currentTarget.checked ? "has" : undefined))}
+            data-testid="folders-to-check"
+          />
+          <FoldersTree
+            tree={tree.data}
+            spec={filter}
+            chosen={folder}
+            onChoose={(f) => {
+              setFolder(f);
+              if (small) setFiltersOpen(false);
+            }}
+            onFolderMenu={editor ? (f, e) => setFolderMenu({ x: e.clientX, y: e.clientY, folder: f }) : undefined}
+          />
+        </>
       ) : tree.data ? (
         <FilterPane
           tree={tree.data}
@@ -482,6 +495,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
               if (!some) selectEvery(true);
               setMassEdit(true);
             }}
+            onChecked={() => void markChecked(queryClient, some ? selected : order)}
           />
         )}
         <Box className={classes.tableBody}>

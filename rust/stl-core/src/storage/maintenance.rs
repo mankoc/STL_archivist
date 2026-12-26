@@ -326,6 +326,18 @@ pub fn clear_warnings(tx: &Transaction, ids: &[i64]) -> Result<Vec<i64>> {
     Ok(changed)
 }
 
+/// Mark models checked (`needs_check` false) or to be checked again; the ids changed.
+pub fn set_needs_check(tx: &Transaction, ids: &[i64], needs_check: bool) -> Result<Vec<i64>> {
+    let mut st = tx.prepare("UPDATE models SET needs_check = ?2 WHERE id = ?1 AND needs_check != ?2")?;
+    let mut changed = Vec::new();
+    for &id in ids {
+        if st.execute(params![id, needs_check])? > 0 {
+            changed.push(id);
+        }
+    }
+    Ok(changed)
+}
+
 pub type LocationRow = (i64, Option<String>, Option<String>, Option<i64>);
 
 /// `(id, archive_path, archive_hash, archive_size)` of every model, by id.

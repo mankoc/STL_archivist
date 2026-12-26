@@ -97,6 +97,7 @@ export const COLUMNS: Column[] = [
   { id: "images", header: "Images", size: 80, optional: true, render: (r) => r.images },
   { id: "compression", header: "Compression", size: 110, sortKey: "compression_rate", optional: true, render: (r) => (r.compression_rate == null ? null : `${Math.round(r.compression_rate * 100)} %`) },
   { id: "to_print", header: "To print", size: 80, optional: true, render: (r) => (r.to_print ? "✓" : null) },
+  { id: "needs_check", header: "To check", size: 80, optional: true, render: (r) => (r.needs_check ? "●" : null) },
   { id: "missing", header: "Missing", size: 80, optional: true, render: (r) => (r.is_missing ? "missing" : null) },
   { id: "added", header: "Added", size: 140, sortKey: "created_at", optional: true, render: (r) => stamp(r.created_at) },
   { id: "updated", header: "Updated", size: 140, optional: true, render: (r) => stamp(r.updated_at) },

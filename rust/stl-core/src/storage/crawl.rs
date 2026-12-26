@@ -367,6 +367,8 @@ fn store_model(tx: &Transaction, id: i64, old: &ModelRow, new: &ModelRow) -> Res
     Ok(())
 }
 
+/// A new record, marked to be checked (`needs_check`): what a crawl read from an archive
+/// nobody has looked at yet. Records taken from a sidecar are not made here.
 fn insert(tx: &Transaction, path: &str, r: &ModelRow) -> Result<i64> {
     let now = utc_now_text();
     let (library, rel) = libraries::locate_or_create(tx, path, None)?;
@@ -380,8 +382,8 @@ fn insert(tx: &Transaction, path: &str, r: &ModelRow) -> Result<i64> {
     let marks: Vec<String> = (1..=n).map(|k| format!("?{k}")).collect();
     tx.execute(
         &format!(
-            "INSERT INTO models ({ROW_COLUMNS}, library_id, rel_path, rel_folder, created_at, updated_at, is_missing, to_print) \
-             VALUES ({}, 0, 0)",
+            "INSERT INTO models ({ROW_COLUMNS}, library_id, rel_path, rel_folder, created_at, updated_at, is_missing, to_print, needs_check) \
+             VALUES ({}, 0, 0, 1)",
             marks.join(", ")
         ),
         rusqlite::params_from_iter(vals),

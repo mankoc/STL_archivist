@@ -18,13 +18,13 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
   or `GET /api/jobs/{id}`.
 - Writes that change the library are announced on `/api/events` as `library_changed`.
 
-## Endpoints (114)
+## Endpoints (115)
 
 - [Sign-in and sessions](#sign-in-and-sessions) (6)
 - [Users and preferences](#users-and-preferences) (7)
 - [System](#system) (1)
 - [Browsing the library](#browsing-the-library) (12)
-- [Editing models](#editing-models) (15)
+- [Editing models](#editing-models) (16)
 - [Lookups (sculptors, collections, tags…)](#lookups-sculptors-collections-tags) (13)
 - [Thumbnails and images](#thumbnails-and-images) (3)
 - [Files and folders](#files-and-folders) (3)
@@ -95,6 +95,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 | `GET /api/editor/subcollections` | The subcollection names of one collection. | query `collection`: string | 200 string[] |  |
 | `DELETE /api/images/{id}` | Remove one image and its thumbnail. | path `id`: integer | 204 | 404 |
 | `PATCH /api/models/cells` | Apply browser-table cell edits in one transaction, in order. Tags are lowercased and de-duplicated; a subcollection belongs to its collection. | body: [CellEdits](#celledits) | 200 [Changed](#changed) | 400, 403 |
+| `POST /api/models/check` | Mark models checked, or to be checked again: the mark a crawl puts on the models it adds (not on those taken from a sidecar). Editing a model leaves it. | body: [CheckRequest](#checkrequest) | 200 [Changed](#changed) | 403 |
 | `POST /api/models/clear-warnings` | Clear the warnings of models (false positives); a rescan detects them again. | body: [IdsRequest](#idsrequest) | 200 [Changed](#changed) | 403 |
 | `POST /api/models/delete` | Remove models from the library (their images and thumbnails too). The archive files are not touched. | body: [IdsRequest](#idsrequest) | 200 [Changed](#changed) | 403 |
 | `POST /api/models/mass-edit` | Apply the mass editor's changes to the listed models in one transaction. | body: [MassEdit](#massedit) | 200 [MassResult](#massresult) | 400 |
@@ -443,6 +444,13 @@ One model as a thumbnail cell.
 | Field | Type | Description |
 |---|---|---|
 | `models` | integer | How many of the listed models exist (and were changed). |
+
+### CheckRequest
+
+| Field | Type | Description |
+|---|---|---|
+| `ids` | integer[] |  |
+| `needs_check` (optional) | boolean | False: checked (the usual); true: to be checked again. |
 
 ### CollectionNode
 
@@ -1082,7 +1090,7 @@ Models with equal or similar values in one column.
 | Field | Type | Description |
 |---|---|---|
 | `client_path` (optional) | string \| null | The archive's path as this client sees it, when it can open it there (a client on the server's machine, or a `path_map` entry); otherwise offer `/api/models/{id}/archive`. |
-| `fields` | object | `title`, `creator`, `source`, `sculptor_name`, `collection_name`, `subcollection_name`, `category_name`, `release_name`, `release_year`, `release_month`, `archive_path`, `archive_size`, `is_missing`, `warning`, `presupports`, `compression_rate`, `sequence`, `created_at`, `to_print`, `url`, `description`, `tags` and `scales` (comma-separated), `image_count`, `file_count` (the stored file list) and `stl_count`. |
+| `fields` | object | `title`, `creator`, `source`, `sculptor_name`, `collection_name`, `subcollection_name`, `category_name`, `release_name`, `release_year`, `release_month`, `archive_path`, `archive_size`, `is_missing`, `warning`, `presupports`, `compression_rate`, `sequence`, `created_at`, `to_print`, `needs_check`, `url`, `description`, `tags` and `scales` (comma-separated), `image_count`, `file_count` (the stored file list) and `stl_count`. |
 | `id` | integer |  |
 | `images` | [ImageRef](#imageref)[] |  |
 
@@ -1414,6 +1422,7 @@ One table row.
 | `is_missing` | boolean | The archive was not on disk when last checked. |
 | `library` | string |  |
 | `library_id` | integer |  |
+| `needs_check` | boolean | Added by a crawl and not marked checked yet (`POST /api/models/check`). |
 | `presupports` (optional) | string \| null |  |
 | `rel_path` | string | The archive's path relative to its library (`/` form). |
 | `release` (optional) | string \| null |  |

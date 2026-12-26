@@ -75,6 +75,7 @@ pub const DOWNLOAD_CHUNK: usize = 256 * 1024;
         edit::shared_pattern,
         edit::delete_models,
         edit::clear_warnings,
+        edit::set_check,
         edit::add_images,
         edit::delete_image,
         edit::order_images,
@@ -219,6 +220,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/models/pattern", post(edit::shared_pattern))
         .route("/api/models/delete", post(edit::delete_models))
         .route("/api/models/clear-warnings", post(edit::clear_warnings))
+        .route("/api/models/check", post(edit::set_check))
         .route("/api/models/{id}/images", post(edit::add_images).layer(DefaultBodyLimit::max(edit::MAX_IMAGES_REQUEST_BYTES)))
         .route("/api/models/{id}/images/order", put(edit::order_images))
         .route("/api/images/{id}", delete(edit::delete_image))

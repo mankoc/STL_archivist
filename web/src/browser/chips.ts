@@ -84,6 +84,11 @@ export function chipsOf(spec: FilterSpec, tree: FilterTree | undefined, search: 
   if (search.trim()) out.push({ key: "search", field: "Search", value: search.trim(), tone: "search", remove: (s) => s });
   if (spec.ids != null) out.push({ key: "ids", field: "Models", value: `${spec.ids.length} chosen`, tone: "include", remove: (s) => ({ ...s, ids: null }) });
   const groupLabel = (g: string) => FACETS.find((f) => f.section === g && f.facet === g)?.field ?? g;
+  // The "To check" mark (no section of its own: the Folders tab sets it).
+  const check: GroupMark = spec.has_value?.includes("check") ? "has" : spec.no_value?.includes("check") ? "no" : undefined;
+  if (check) {
+    out.push({ key: "group:check", field: "To check", value: check === "has" ? "yes" : "no", tone: "group", remove: (s) => setGroup(s, "check", undefined) });
+  }
   for (const f of FACETS) {
     const mark: GroupMark = spec.has_value?.includes(f.facet) ? "has" : spec.no_value?.includes(f.facet) ? "no" : undefined;
     if (mark) {

@@ -63,7 +63,8 @@ Version: 2026.51.2
   rescanned from their right-click menu, an
   image grid, a detail pane with thumbnails (dragged into order; the first, or one chosen with
   right-click → *Set as cover*, is the cover), downloads and image drag-and-drop, and a
-  *Folders* tab listing a folder's archives to select, rescan, mass edit or give the folder a path pattern; on small screens the filters slide out and the details open full-screen
+  *Folders* tab listing a folder's archives to select, rescan, mass edit or give the folder a path pattern
+  (a crawl marks the models it adds *to check* until someone marks them checked); on small screens the filters slide out and the details open full-screen
 - **Editing** — model editor, mass editor (path patterns with a preview and buttons for their tokens, find & replace, tags added or cleared,
   trimming), lookup editors for tags, categories, collections, subcollections, scales, sculptors, releases and
   creators, with *Merge similar* to find and join near-duplicate names

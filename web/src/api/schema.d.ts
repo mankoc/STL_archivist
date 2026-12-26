@@ -972,6 +972,26 @@ export interface paths {
         patch: operations["patch_models_cells"];
         trace?: never;
     };
+    "/api/models/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark models checked, or to be checked again: the mark a crawl puts on the models it
+         *     adds (not on those taken from a sidecar). Editing a model leaves it.
+         */
+        post: operations["post_models_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/models/clear-warnings": {
         parameters: {
             query?: never;
@@ -1959,6 +1979,11 @@ export interface components {
         Changed: {
             /** @description How many of the listed models exist (and were changed). */
             models: number;
+        };
+        CheckRequest: {
+            ids: number[];
+            /** @description False: checked (the usual); true: to be checked again. */
+            needs_check?: boolean;
         };
         CollectionNode: {
             /** Format: int64 */
@@ -2968,7 +2993,7 @@ export interface components {
              * @description `title`, `creator`, `source`, `sculptor_name`, `collection_name`,
              *     `subcollection_name`, `category_name`, `release_name`, `release_year`,
              *     `release_month`, `archive_path`, `archive_size`, `is_missing`, `warning`,
-             *     `presupports`, `compression_rate`, `sequence`, `created_at`, `to_print`, `url`,
+             *     `presupports`, `compression_rate`, `sequence`, `created_at`, `to_print`, `needs_check`, `url`,
              *     `description`, `tags` and `scales` (comma-separated), `image_count`, `file_count`
              *     (the stored file list) and `stl_count`.
              */
@@ -3305,6 +3330,8 @@ export interface components {
             library: string;
             /** Format: int64 */
             library_id: number;
+            /** @description Added by a crawl and not marked checked yet (`POST /api/models/check`). */
+            needs_check: boolean;
             presupports?: string | null;
             /** @description The archive's path relative to its library (`/` form). */
             rel_path: string;
@@ -5675,6 +5702,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_models_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Changed"];
                 };
             };
             403: {

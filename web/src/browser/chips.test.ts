@@ -17,6 +17,13 @@ const spec: FilterSpec = {
 };
 
 describe("filter chips", () => {
+  it("show the To check mark, and remove it", () => {
+    const marked = setGroup(EMPTY, "check", "has");
+    const chips = chipsOf(marked, tree, "");
+    expect(chips.map((c) => `${c.field}: ${c.value}`)).toEqual(["To check: yes"]);
+    expect(chips[0].remove(marked).has_value).toEqual([]);
+  });
+
   it("list the search, then each filter in the pane's order", () => {
     const chips = chipsOf(spec, tree, " dragon ");
     expect(chips.map((c) => `${c.field}: ${c.value}`)).toEqual([

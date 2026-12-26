@@ -15,6 +15,7 @@ import { StickyActions } from "../shell/StickyActions";
 import { CLEAR_PRESUPPORTS, emptyForm, FIND_FIELDS, MANUAL, type ManualField, type MassForm, parsedEffect, startPattern, toRequest } from "./massEdit";
 import { clampWidth, loadWidth, MASS_EDIT, saveWidth } from "./paneWidth";
 import { AiPatternButton } from "./AiPatternButton";
+import { markChecked } from "./check";
 import { PatternChips } from "./PatternChips";
 import { PatternTools } from "./PatternTools";
 import { SuggestInput } from "./SuggestInput";
@@ -36,6 +37,8 @@ export function MassEditDrawer({ ids, opened, onClose, pattern: given }: {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<MassForm>(emptyForm);
   const [saving, setSaving] = useState(false);
+  // Mark the models checked with the edit (the "To check" mark).
+  const [checked, setChecked] = useState(false);
   const [all, setAll] = useState(false);
   // The path pattern and AI fill, folded away until wanted.
   const [fromPath, setFromPath] = useState(true);
@@ -116,6 +119,7 @@ export function MassEditDrawer({ ids, opened, onClose, pattern: given }: {
       notifications.show({
         message: `Updated ${count(r.models, "model")}${form.pattern.trim() ? `; the pattern matched ${r.pattern_matches}` : ""}.`,
       });
+      if (checked) await markChecked(queryClient, ids);
       for (const key of ["rows", "tree", "model", "editor", "lookups"]) await queryClient.invalidateQueries({ queryKey: [key] });
       onClose();
     } catch (err) {
@@ -311,6 +315,7 @@ export function MassEditDrawer({ ids, opened, onClose, pattern: given }: {
           </Stack>
         </Collapse>
         <StickyActions>
+          <Checkbox label="Mark checked" checked={checked} onChange={(e) => setChecked(e.currentTarget.checked)} mr="auto" data-testid="mass-checked" />
           <Button variant="default" onClick={onClose}>
             Cancel
           </Button>
