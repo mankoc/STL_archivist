@@ -72,6 +72,7 @@ pub const DOWNLOAD_CHUNK: usize = 256 * 1024;
         edit::subcollections,
         edit::mass_edit,
         edit::parse_paths,
+        edit::shared_pattern,
         edit::delete_models,
         edit::clear_warnings,
         edit::add_images,
@@ -101,6 +102,7 @@ pub const DOWNLOAD_CHUNK: usize = 256 * 1024;
         libraries::list,
         libraries::pattern_sample,
         libraries::folder_patterns,
+        libraries::pattern_models,
         libraries::name_check,
         libraries::add,
         libraries::change,
@@ -214,6 +216,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/models/{id}/editor", get(edit::get_editor).put(edit::save_editor))
         .route("/api/models/mass-edit", post(edit::mass_edit))
         .route("/api/models/parse-paths", post(edit::parse_paths))
+        .route("/api/models/pattern", post(edit::shared_pattern))
         .route("/api/models/delete", post(edit::delete_models))
         .route("/api/models/clear-warnings", post(edit::clear_warnings))
         .route("/api/models/{id}/images", post(edit::add_images).layer(DefaultBodyLimit::max(edit::MAX_IMAGES_REQUEST_BYTES)))
@@ -246,6 +249,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/libraries/folders/{id}/remove", post(libraries::remove_folder))
         .route("/api/libraries/name-check", get(libraries::name_check))
         .route("/api/libraries/folders/{id}/folders", get(libraries::folder_patterns))
+        .route("/api/libraries/folders/{id}/models", post(libraries::pattern_models))
         .route("/api/files/browse", get(files::browse))
         .route("/api/files/folder", post(files::create_folder))
         .route("/api/models/{id}/archive", get(files::download))
@@ -297,7 +301,8 @@ fn changes(method: &Method, path: &str) -> Option<&'static str> {
     }
     match path {
         // POSTs that only read.
-        "/api/models/ids" | "/api/models/rows" | "/api/models/parse-paths" | "/api/filter-tree" => None,
+        "/api/models/ids" | "/api/models/rows" | "/api/models/parse-paths" | "/api/models/pattern" | "/api/filter-tree" => None,
+        p if p.starts_with("/api/libraries/folders/") && p.ends_with("/models") => None,
         p if p.starts_with("/api/models/") && p.ends_with("/view") => None,
         p if p.starts_with("/api/models") || p.starts_with("/api/images") => Some("models"),
         p if p.starts_with("/api/maintenance") || p.starts_with("/api/ai/commit") || p.starts_with("/api/libraries") => Some("models"),

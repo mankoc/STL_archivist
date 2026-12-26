@@ -362,6 +362,38 @@ pub async fn folder_patterns(State(lib): State<AppState>, _me: CurrentUser, Path
     Ok(Json(rows.into_iter().map(|(folder, archives, pattern)| FolderPatternRow { folder, archives, pattern }).collect()))
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PatternScope {
+    /// Folders relative to the library folder's root (`""` is the root).
+    pub folders: Vec<String>,
+    /// The folders below them too (as *Set pattern*'s "Also set on the folders below").
+    #[serde(default)]
+    pub below: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ModelIds {
+    pub ids: Vec<i64>,
+}
+
+/// The models that read their archives with these folders' pattern (*Set pattern* →
+/// *Save and apply*, which opens Mass edit on them), folder by folder.
+#[utoipa::path(post, path = "/api/libraries/folders/{id}/models", tag = "libraries", params(("id" = i64, Path)), request_body = PatternScope,
+    responses((status = 200, body = ModelIds), (status = 400, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn pattern_models(State(lib): State<AppState>, _me: CurrentUser, Path(id): Path<i64>, Json(req): Json<PatternScope>) -> Result<Json<ModelIds>, ApiError> {
+    if req.folders.len() > 10_000 {
+        return Err(ApiError::bad_request("at most 10000 folders"));
+    }
+    let ids = lib
+        .run(move |lib| {
+            folder_exists(lib, id)?;
+            Ok(lib.db.with(|c| libraries::models_using_pattern(c, id, &req.folders, req.below))?)
+        })
+        .await?;
+    Ok(Json(ModelIds { ids }))
+}
+
 /// Archives shown as a pattern's sample.
 const SAMPLES: i64 = 3;
 

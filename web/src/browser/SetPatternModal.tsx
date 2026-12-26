@@ -1,7 +1,7 @@
 // *Set pattern…*: the path pattern kept for folders of a library folder, without crawling
 // them, or before a crawl. One folder shows what the pattern reads and which names it does
 // not fit. Opened from the filter pane's folder menu and the Libraries page (FolderPatterns).
-import { Button, Checkbox, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
+import { Button, Checkbox, Group, Modal, Stack, Text, TextInput, Tooltip } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -26,11 +26,14 @@ export interface PatternPlace {
   fallback: string;
 }
 
-export function SetPatternModal({ place, onClose, onCrawl }: {
+export function SetPatternModal({ place, onClose, onCrawl, onApply }: {
   place: PatternPlace;
   onClose: () => void;
   /** Offers *Save and crawl* for the folder (its full path). */
   onCrawl?: (folder: string) => void;
+  /** Offers *Save and apply…*: Mass edit on the archives that use the saved pattern, which
+   * replaces the values crawls read with the old one. */
+  onApply?: (ids: number[], pattern: string) => void;
 }) {
   const queryClient = useQueryClient();
   const [pattern, setPattern] = useState(place.pattern);
@@ -44,14 +47,22 @@ export function SetPatternModal({ place, onClose, onCrawl }: {
   const isRoot = one === "";
   const typed = pattern.trim();
 
-  const save = async (crawl: boolean) => {
+  const save = async (then: "close" | "crawl" | "apply") => {
     setSaving(true);
     try {
       const body = { folder_patterns: { folders: place.folders, pattern: typed, below } };
       unwrap(await api.PATCH("/api/libraries/folders/{id}", { params: { path: { id: place.id } }, body }));
-      for (const key of ["libraries", "folder-patterns"]) void queryClient.invalidateQueries({ queryKey: [key] });
+      for (const key of ["libraries", "folder-patterns", "shared-pattern"]) void queryClient.invalidateQueries({ queryKey: [key] });
+      if (then === "apply" && onApply) {
+        const scope = { folders: place.folders, below };
+        const { ids } = unwrap(await api.POST("/api/libraries/folders/{id}/models", { params: { path: { id: place.id } }, body: scope }));
+        onClose();
+        if (ids.length) onApply(ids, typed);
+        else notifications.show({ message: "Pattern saved; no archives use it yet." });
+        return;
+      }
       onClose();
-      if (crawl && folder !== undefined) onCrawl?.(folder);
+      if (then === "crawl" && folder !== undefined) onCrawl?.(folder);
       else notifications.show({ message: typed ? "Pattern saved." : "Pattern forgotten." });
     } catch (err) {
       notifications.show({ color: "red", title: "Set pattern", message: (err as Error).message });
@@ -105,9 +116,16 @@ export function SetPatternModal({ place, onClose, onCrawl }: {
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>Cancel</Button>
           {onCrawl && folder !== undefined && (
-            <Button variant="light" loading={saving} onClick={() => void save(true)}>Save and crawl</Button>
+            <Button variant="light" loading={saving} onClick={() => void save("crawl")}>Save and crawl</Button>
           )}
-          <Button loading={saving} onClick={() => void save(false)} data-testid="set-pattern-save">Save</Button>
+          {onApply && (
+            <Tooltip label="Save, then Mass edit the archives that use it: the values it reads replace those read before, after you check them" multiline w={300} openDelay={400}>
+              <Button variant="light" loading={saving} disabled={!typed} onClick={() => void save("apply")} data-testid="set-pattern-apply">
+                Save and apply…
+              </Button>
+            </Tooltip>
+          )}
+          <Button loading={saving} onClick={() => void save("close")} data-testid="set-pattern-save">Save</Button>
         </Group>
       </Stack>
     </Modal>

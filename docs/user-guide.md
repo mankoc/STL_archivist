@@ -111,7 +111,9 @@ has *Rename…* and *Remove library…*. A crawl started here shows its log belo
 until you hide it (×). Each folder has its root and its own path
 pattern, and is crawled, monitored and moved on its own. Part of a folder laid out differently
 can have a pattern of its own: right-click it in the filter pane's Path section, **Set
-pattern…** (*Save and crawl* crawls it at once), or set it here: **Patterns of its folders…** on
+pattern…** (*Save and crawl* crawls it at once; *Save and apply…* opens Mass edit on the
+archives that use it, so the values it reads replace those an older pattern read: check them in
+the sample, then apply), or set it here: **Patterns of its folders…** on
 a folder lists every folder holding archives below it with the pattern it uses and sets several
 ticked folders together. Folded, a library folder lists each pattern of its folders once; its arrow shows
 the folders, and this browser remembers which groups you left open. A folder's pattern is for the archives directly in it: its sub-folders keep
@@ -318,7 +320,8 @@ Editing needs the editor role.
   - *Find & replace* changes text in the chosen fields (optionally case-sensitive or a
     regular expression); *Trim* removes stray spaces.
   - *Read values from the paths, or ask the AI* (open; its arrow folds it): *Path pattern*
-    takes values from each model's folder path and shows what it finds before saving; a value
+    takes values from each model's folder path and shows what it finds before saving (it starts
+    with the pattern of the models' folder when they share one); a value
     that replaces one the model has is highlighted, and with the *replace* switch off such a
     value is struck out (the model keeps its own). *AI fill* asks the AI model in one job
     (*Replace filled fields* is on by default).

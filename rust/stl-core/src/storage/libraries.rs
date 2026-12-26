@@ -81,6 +81,54 @@ impl FolderPatterns {
     }
 }
 
+/// The path pattern models `ids`' archives are read with (their folder's own, else
+/// their library folder's), when they all share one: `None` when they use different
+/// ones, any uses none, or no model is found.
+pub fn shared_pattern(conn: &Connection, ids: &[i64]) -> Result<Option<String>> {
+    let mut st = conn.prepare("SELECT DISTINCT library_id, rel_folder FROM models WHERE id IN (SELECT value FROM json_each(?1))")?;
+    let ids = serde_json::to_string(ids).expect("ids serialize");
+    let places = st.query_map([ids], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?.collect::<Result<Vec<_>>>()?;
+    let mut loaded: std::collections::HashMap<i64, FolderPatterns> = std::collections::HashMap::new();
+    let mut shared: Option<String> = None;
+    for (library, folder) in places {
+        let patterns = match loaded.entry(library) {
+            std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::hash_map::Entry::Vacant(e) => e.insert(FolderPatterns::load(conn, library)?),
+        };
+        let Some(pattern) = patterns.of(&folder) else { return Ok(None) };
+        match &shared {
+            Some(s) if s != pattern => return Ok(None),
+            Some(_) => {}
+            None => shared = Some(pattern.to_string()),
+        }
+    }
+    Ok(shared)
+}
+
+/// The models of library folder `id` that read their archives with the pattern of
+/// `folders` (relative to its root): those directly in one of them and, with `below`
+/// or for the root (`""`), those further down that use the same pattern. Folder by folder.
+pub fn models_using_pattern(conn: &Connection, id: i64, folders: &[String], below: bool) -> Result<Vec<i64>> {
+    let patterns = FolderPatterns::load(conn, id)?;
+    let scopes: Vec<(String, &str)> = folders.iter().filter_map(|f| Some((path_key(f), patterns.of(f)?))).collect();
+    if scopes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut st = conn.prepare("SELECT id, rel_folder FROM models WHERE library_id = ?1 ORDER BY rel_folder, rel_path")?;
+    let rows = st.query_map([id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (model, folder) = row?;
+        let key = path_key(&folder);
+        let used = patterns.of(&folder);
+        let inside = |scope: &str| key == scope || ((below || scope.is_empty()) && (scope.is_empty() || key.starts_with(&format!("{scope}/"))));
+        if scopes.iter().any(|(scope, pattern)| inside(scope) && used == Some(*pattern)) {
+            out.push(model);
+        }
+    }
+    Ok(out)
+}
+
 /// The folders of library folder `id` that hold archives (below its root, so not the
 /// root itself), with how many archives each holds directly and its own pattern.
 pub fn folders_with_archives(conn: &Connection, id: i64) -> Result<Vec<(String, i64, Option<String>)>> {
@@ -1127,6 +1175,47 @@ mod tests {
         )
         .unwrap();
         conn.last_insert_rowid()
+    }
+
+    #[test]
+    fn shared_pattern_of_models() {
+        let (_d, mut conn) = db();
+        let tx = conn.transaction().unwrap();
+        let a = create(&tx, "D:/A", Target::New("A"), Some("{creator}/{title}"), None).unwrap();
+        let b = create(&tx, "D:/B", Target::New("B"), None, None).unwrap();
+        set_folder_pattern(&tx, a, "Elves", "{sculptor}/{title}").unwrap();
+        tx.commit().unwrap();
+        let (e1, e2) = (insert(&conn, a, "Elves/one.zip"), insert(&conn, a, "Elves/two.zip"));
+        let (o1, o2) = (insert(&conn, a, "Orcs/one.zip"), insert(&conn, a, "Orcs/Big/two.zip"));
+        let none = insert(&conn, b, "x/one.zip");
+        assert_eq!(shared_pattern(&conn, &[e1, e2]).unwrap().as_deref(), Some("{sculptor}/{title}"), "the folder's own");
+        assert_eq!(shared_pattern(&conn, &[o1, o2]).unwrap().as_deref(), Some("{creator}/{title}"), "else the library folder's");
+        assert_eq!(shared_pattern(&conn, &[e1, o1]).unwrap(), None, "two patterns");
+        assert_eq!(shared_pattern(&conn, &[o1, none]).unwrap(), None, "one without");
+        assert_eq!(shared_pattern(&conn, &[]).unwrap(), None);
+        assert_eq!(shared_pattern(&conn, &[9999]).unwrap(), None);
+    }
+
+    #[test]
+    fn models_that_use_a_folders_pattern() {
+        let (_d, mut conn) = db();
+        let tx = conn.transaction().unwrap();
+        let a = create(&tx, "D:/A", Target::New("A"), Some("{creator}/{title}"), None).unwrap();
+        set_folder_pattern(&tx, a, "Elves", "{sculptor}/{title}").unwrap();
+        set_folder_pattern(&tx, a, "Elves/Wood", "{sculptor}/{title}").unwrap();
+        set_folder_pattern(&tx, a, "Elves/Sea", "{title}").unwrap();
+        tx.commit().unwrap();
+        let elf = insert(&conn, a, "Elves/one.zip");
+        let wood = insert(&conn, a, "Elves/Wood/two.zip");
+        let _sea = insert(&conn, a, "Elves/Sea/three.zip");
+        let orc = insert(&conn, a, "Orcs/four.zip");
+        let top = insert(&conn, a, "five.zip");
+        let elves = ["Elves".to_string()];
+        assert_eq!(models_using_pattern(&conn, a, &elves, false).unwrap(), vec![elf], "directly in the folder");
+        assert_eq!(models_using_pattern(&conn, a, &elves, true).unwrap(), vec![elf, wood], "below, with the same pattern");
+        assert_eq!(models_using_pattern(&conn, a, &["".to_string()], false).unwrap(), vec![top, orc], "the root: all that use the library's");
+        assert_eq!(models_using_pattern(&conn, a, &["elves".to_string()], false).unwrap(), if relpath::CASE_INSENSITIVE { vec![elf] } else { vec![] });
+        assert!(models_using_pattern(&conn, a, &[], true).unwrap().is_empty());
     }
 
     fn of(conn: &Connection, id: i64) -> (i64, String) {

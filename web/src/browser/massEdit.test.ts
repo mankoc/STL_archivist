@@ -1,4 +1,4 @@
-import { CLEAR_PRESUPPORTS, emptyForm, parsedEffect, toRequest } from "./massEdit";
+import { CLEAR_PRESUPPORTS, emptyForm, parsedEffect, toRequest, startPattern } from "./massEdit";
 
 describe("mass edit request", () => {
   it("sends nothing for an untouched form", () => {
@@ -49,5 +49,14 @@ describe("parsed values", () => {
     expect(parsedEffect(["title"], "title", true)).toBe("replace");
     expect(parsedEffect(["title"], "title", false)).toBe("kept");
     expect(parsedEffect(["title"], "creator", true)).toBe("fill");
+  });
+});
+
+describe("the pattern Mass edit starts with", () => {
+  it("is the one given, else the one the models share, else none", () => {
+    expect(startPattern("{title}", "{sculptor}/{title}")).toBe("{title}");
+    expect(startPattern(undefined, "{sculptor}/{title}")).toBe("{sculptor}/{title}");
+    expect(startPattern(undefined, null)).toBe("");
+    expect(startPattern("", "{title}"), "an empty one given stays empty").toBe("");
   });
 });

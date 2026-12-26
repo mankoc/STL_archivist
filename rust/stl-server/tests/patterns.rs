@@ -161,6 +161,32 @@ async fn a_stored_folder_pattern_can_be_changed_and_forgotten() {
     assert_eq!(set("../Sub", "x").await.status, axum::http::StatusCode::BAD_REQUEST);
 }
 
+/// *Save and apply*: the archives a folder's pattern now reads, for Mass edit.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_archives_that_use_a_folders_pattern() {
+    let lib = empty_library();
+    std::fs::write(lib.dir.path().join("settings.json"), r#"{"metadata_sidecar_enabled": false}"#).unwrap();
+    let ed = lib.user("ed", Role::Editor);
+    let vi = lib.user("vi", Role::Viewer);
+    let root = lib.dir.path().join("archives");
+    write_zip(&root.join("Sub").join("One.zip"));
+    write_zip(&root.join("Sub").join("Deeper").join("Two.zip"));
+    write_zip(&root.join("Other").join("Three.zip"));
+    run(&lib, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy()})).await;
+    let id: i64 = lib.state.db.with(|c| c.query_row("SELECT id FROM libraries", [], |r| r.get(0))).unwrap();
+    let ask = async |body: Value| call(&lib.state, "POST", &format!("/api/libraries/folders/{id}/models"), Some(&vi), Some(body)).await;
+    assert_eq!(ask(json!({"folders": ["Sub"]})).await.json(), json!({"ids": []}), "no pattern: none to apply");
+    let body = json!({"folder_patterns": {"folders": ["Sub"], "pattern": "{title}", "below": true}});
+    let r = call(&lib.state, "PATCH", &format!("/api/libraries/folders/{id}"), Some(&ed), Some(body)).await;
+    assert_eq!(r.status, axum::http::StatusCode::OK, "{:?}", r.json());
+    let (one, two) = (id_of(&lib, "One.zip"), id_of(&lib, "Two.zip"));
+    assert_eq!(ask(json!({"folders": ["Sub"]})).await.json(), json!({"ids": [one]}));
+    assert_eq!(ask(json!({"folders": ["Sub"], "below": true})).await.json(), json!({"ids": [one, two]}));
+    assert_eq!(ask(json!({"folders": ["Sub"], "x": 1})).await.status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+    let missing = call(&lib.state, "POST", "/api/libraries/folders/999/models", Some(&vi), Some(json!({"folders": [""]}))).await;
+    assert_eq!(missing.status, axum::http::StatusCode::NOT_FOUND);
+}
+
 /// The warning of the archive named `name`.
 fn warning(lib: &TestLib, name: &str) -> String {
     let sql = "SELECT coalesce(warning, '') FROM models WHERE rel_path LIKE '%' || ?1";
