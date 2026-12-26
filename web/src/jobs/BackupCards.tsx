@@ -142,17 +142,17 @@ export function BackupCard({ jobs, start }: { jobs: Job[] | undefined; start: (r
                 <Table.Td w={100}>
                   <Group gap={4} wrap="nowrap">
                     <Tooltip label="Import: replace this library with it">
-                      <ActionIcon variant="subtle" onClick={() => setImporting(b.name)} data-testid="import-row">
+                      <ActionIcon variant="subtle" aria-label={`Import ${b.name}`} onClick={() => setImporting(b.name)} data-testid="import-row">
                         <IconFileImport size={16} />
                       </ActionIcon>
                     </Tooltip>
                     <Tooltip label="Download">
-                      <ActionIcon variant="subtle" component="a" href={`/api/backups/${encodeURIComponent(b.name)}`} download>
+                      <ActionIcon variant="subtle" aria-label={`Download ${b.name}`} component="a" href={`/api/backups/${encodeURIComponent(b.name)}`} download>
                         <IconDownload size={16} />
                       </ActionIcon>
                     </Tooltip>
                     <Tooltip label="Delete">
-                      <ActionIcon variant="subtle" color="red" onClick={() => remove(b.name)}>
+                      <ActionIcon variant="subtle" color="red" aria-label={`Delete ${b.name}`} onClick={() => remove(b.name)}>
                         <IconTrash size={16} />
                       </ActionIcon>
                     </Tooltip>

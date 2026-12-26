@@ -1,9 +1,9 @@
 // The browser's side panes' widths, dragged by their inner edges and remembered
 // in this browser (paneWidth.ts).
-import { type PointerEvent as ReactPointerEvent, type RefObject, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject, useState } from "react";
 
 import { NARROW_WIDTH } from "../shell/screen";
-import { clampWidth, DEFAULT_WIDTH, FILTER_PANE, loadWidth, NARROW_DETAIL, NARROW_FILTER, saveWidth, startWidth } from "./paneWidth";
+import { clampWidth, DEFAULT_WIDTH, FILTER_PANE, keyedWidth, loadWidth, MIN_WIDTH, NARROW_DETAIL, NARROW_FILTER, saveWidth, separatorProps, startWidth } from "./paneWidth";
 
 export type Pane = "filter" | "detail";
 
@@ -53,7 +53,21 @@ export function usePaneWidths(layoutRef: RefObject<HTMLDivElement | null>) {
     target.addEventListener("pointermove", move);
     target.addEventListener("pointerup", up);
   };
+  /** The arrow keys on a focused edge (`keyedWidth`). */
+  const nudge = (pane: Pane) => (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const filter = pane === "filter";
+    const wanted = keyedWidth(e.key, e.shiftKey, filter ? filterWidth : detailWidth, filter ? "right" : "left");
+    if (wanted === null) return;
+    e.preventDefault();
+    const page = layoutRef.current?.getBoundingClientRect().width ?? window.innerWidth;
+    keep(pane, filter ? clampWidth(wanted, page, FILTER_PANE.maxShare, FILTER_PANE.min) : clampWidth(wanted, page));
+  };
+  /** The edge's role and value; the page's width stands for the layout's. */
+  const edge = (pane: Pane) =>
+    pane === "filter"
+      ? separatorProps("Filter pane width", filterWidth, FILTER_PANE.min, Math.floor(window.innerWidth * FILTER_PANE.maxShare))
+      : separatorProps("Details pane width", detailWidth, MIN_WIDTH, Math.floor(window.innerWidth * 0.6));
   /** Back to the default width (a double-click on the edge). */
   const reset = (pane: Pane) => keep(pane, pane === "filter" ? filterStart() : detailStart());
-  return { detailWidth, filterWidth, dragging, startDrag, reset };
+  return { detailWidth, filterWidth, dragging, startDrag, nudge, edge, reset };
 }

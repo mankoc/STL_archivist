@@ -19,6 +19,9 @@ import {
 export const theme = createTheme({
   // Inputs, table highlights, images and anything not listed below.
   defaultRadius: "md",
+  // Dark text on the light accents' filled buttons (yellow, lime, orange…), where white
+  // falls below a 3:1 contrast (theme.test.ts).
+  autoContrast: true,
   components: {
     // Half the pill shape they had: as round as the fields.
     Button: Button.extend({ defaultProps: { radius: "md" } }),

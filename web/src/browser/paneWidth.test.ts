@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { clampWidth, DEFAULT_WIDTH, FILTER_PANE, loadWidth, MASS_EDIT, MIN_WIDTH, saveWidth, startWidth } from "./paneWidth";
+import { BIG_STEP, clampWidth, DEFAULT_WIDTH, FILTER_PANE, keyedWidth, loadWidth, MASS_EDIT, MIN_WIDTH, saveWidth, separatorProps, STEP, startWidth } from "./paneWidth";
 
 describe("detail pane width", () => {
   it("stays within limits", () => {
@@ -43,5 +43,27 @@ describe("detail pane width", () => {
   it("start narrower on a smaller screen", () => {
     expect(startWidth(1280, 320, 260, 1300)).toBe(260);
     expect(startWidth(1600, 320, 260, 1300)).toBe(320);
+  });
+});
+
+describe("a pane's edge from the keyboard", () => {
+  it("widens towards the pane's outside and narrows the other way", () => {
+    // The filter pane's edge is on its right; the details pane's on its left.
+    expect(keyedWidth("ArrowRight", false, 300, "right")).toBe(300 + STEP);
+    expect(keyedWidth("ArrowLeft", false, 300, "right")).toBe(300 - STEP);
+    expect(keyedWidth("ArrowLeft", true, 300, "left")).toBe(300 + BIG_STEP);
+    expect(keyedWidth("ArrowRight", false, 300, "left")).toBe(300 - STEP);
+    expect(keyedWidth("Enter", false, 300, "left")).toBeNull();
+  });
+
+  it("is a focusable separator with the pane's width", () => {
+    expect(separatorProps("Details pane width", 320, 240, 200)).toMatchObject({
+      role: "separator",
+      "aria-orientation": "vertical",
+      "aria-valuenow": 320,
+      "aria-valuemin": 240,
+      "aria-valuemax": 240,
+      tabIndex: 0,
+    });
   });
 });

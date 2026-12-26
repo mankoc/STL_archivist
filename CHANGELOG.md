@@ -125,6 +125,11 @@
   - When a folder's METADATA.7z cannot store its pictures, the import is now reported in the crawl's log and the archives are read instead. Before, their records arrived without pictures and nothing was said.
   - Clearing a library no longer ignores a failure to clear its image search vectors.
 - **One reload after an edit:** saving a model, a mass edit, marks, image changes, lookups and library folders no longer load the same lists twice: the server's change notice reloads them, and a page reloads them itself only while that connection is down.
+- **Accessibility:**
+  - The pane edges (filter pane, details pane, Mass edit) can be focused with Tab and moved with the arrow keys; screen readers announce them as separators with their width.
+  - The backup and sync rows' icon buttons have names.
+  - Closing a dialog opened from the Library page returns the focus to what opened it.
+  - Light accent colours (yellow, lime, orange, green, teal, cyan) put dark text on their filled buttons, so the text stays readable.
 
 ## 2026.50.3 — 2026-12-13
 

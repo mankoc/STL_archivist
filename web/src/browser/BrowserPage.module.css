@@ -41,8 +41,14 @@
 }
 
 .splitter:hover,
-.splitter[data-dragging] {
+.splitter[data-dragging],
+.splitter:focus-visible {
   background: var(--mantine-primary-color-light);
+}
+
+.splitter:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
 }
 
 /* The folded details pane. */
