@@ -1077,10 +1077,12 @@ pub(super) fn remove_images(tx: &Transaction, model_id: i64, drops: &mut Vec<u64
 /// so a freed key may already belong to a new image of another writer. Thumbnails
 /// are only written inside write transactions, so this looks and deletes holding
 /// the write lock: no other writer is then between storing a new image's thumbnail
-/// and committing its row.
-pub fn drop_unused_thumbs(conn: &Connection, store: &ThumbStore, ids: &[u64]) -> Result<()> {
+/// and committing its row. Returns the store's error when deleting failed: those
+/// thumbnails then stay, unused, and the caller logs it (nothing in the database
+/// changed, so nothing is to be undone).
+pub fn drop_unused_thumbs(conn: &Connection, store: &ThumbStore, ids: &[u64]) -> Result<Option<heed::Error>> {
     if ids.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     let tx = Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
     let json = format!("[{}]", ids.iter().map(u64::to_string).collect::<Vec<_>>().join(","));
@@ -1089,8 +1091,9 @@ pub fn drop_unused_thumbs(conn: &Connection, store: &ThumbStore, ids: &[u64]) ->
         st.query_map([json], |r| r.get(0))?.collect::<Result<_>>()?
     };
     let unused: Vec<u64> = ids.iter().copied().filter(|&i| !used.contains(&(i as i64))).collect();
-    let _ = store.delete_many(&unused);
-    tx.commit()
+    let failed = store.delete_many(&unused).err();
+    tx.commit()?;
+    Ok(failed)
 }
 
 #[cfg(test)]
