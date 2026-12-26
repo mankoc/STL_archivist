@@ -297,7 +297,17 @@ right: a bar above the list names the folder and how many models it shows, and o
 - **Select all** — selects every model shown (Ctrl- and Shift-click pick some);
 - **Set pattern…** — the folder's [path pattern](#path-patterns); **Save and apply…** opens
   Mass edit with the fields the new pattern reads, for the models in the folder;
-- **Rescan** and **Mass edit…** — for the selected models, or every model shown when none is.
+- **Rescan**, **Mass edit…** and **Checked** — for the selected models, or every model shown
+  when none is.
+
+**To check.** A crawl marks the models it adds *to check*: what it read from their folder
+names and files may be wrong, and only a look tells. (Models it takes from a `METADATA.7z`
+sidecar were checked where the sidecar was written, and the models catalogued before this mark
+existed count as checked.) **Only archives to check** at the top of the Folders tab narrows the
+tree to the folders that still hold some, with their counts; the details pane says so and has a
+**Checked** button, Mass edit a *Mark checked* box applied with it, and the Actions and
+right-click menus *Mark checked* and *Mark to check*. Editing a model leaves the mark, since one
+fix may not be the last. The table's optional *To check* column shows it.
 
 The folder, the tab and *Include subfolders* are part of the address, so a link or the browser's
 back button returns to the same folder. (The Tools → Folders page this replaces still opens

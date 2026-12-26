@@ -37,6 +37,7 @@ import {
   IconExternalLink,
   IconFileZip,
   IconFolderOpen,
+  IconListCheck,
   IconPhotoPlus,
   IconPhotoStar,
   IconTrash,
@@ -47,6 +48,7 @@ import { api, postForm, type Schemas, unwrap } from "../api/client";
 import { hasRole, useUser } from "../auth/user";
 import { inDesktopShell, meshpeekState, openFolder, openInMeshPeek, openInPacker, packerState } from "../desktop";
 import { FileList } from "./ArchiveInfo";
+import { markChecked } from "./check";
 import { webHref } from "./cells";
 import { detailFacts, type Fields, loadTab, middlePath, moveImage, orderedImages, saveTab, type Tab } from "./detail";
 import { ImageViewer, type ViewerImage } from "./ImageViewer";
@@ -178,6 +180,18 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
         <Badge color="red" variant="light" tt="none">
           Archive missing
         </Badge>
+      )}
+      {f.needs_check === 1 && (
+        <Alert color="blue" variant="light" p="xs" icon={<IconListCheck size={16} />} data-testid="detail-to-check">
+          <Group justify="space-between" wrap="nowrap" gap="xs">
+            <Text size="xs">To check: added by a crawl, not marked checked yet.</Text>
+            {editor && (
+              <Button size="compact-xs" variant="light" leftSection={<IconCheck size={12} />} onClick={() => void markChecked(queryClient, [id])} data-testid="detail-checked">
+                Checked
+              </Button>
+            )}
+          </Group>
+        </Alert>
       )}
       <Group gap={6} data-testid="detail-actions">
         <Button size="xs" variant="light" leftSection={<IconCube size={14} />} disabled={missing} onClick={() => setModelView({ file: null })} data-testid="view-model">

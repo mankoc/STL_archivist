@@ -71,6 +71,7 @@ async fn viewers_cannot_edit() {
         ("POST", "/api/models/mass-edit".into(), json!({"ids": [id]})),
         ("POST", "/api/models/delete".into(), json!({"ids": [id]})),
         ("POST", "/api/models/clear-warnings".into(), json!({"ids": [id]})),
+        ("POST", "/api/models/check".into(), json!({"ids": [id]})),
         ("POST", "/api/lookups/tag".into(), json!({"name": "x"})),
         ("POST", "/api/authors".into(), json!({"action": "delete", "name": "x"})),
     ] {
@@ -539,6 +540,28 @@ async fn clearing_warnings() {
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
     assert_eq!(r.json()["models"], 1, "only the model that had a warning");
     assert_eq!(l.scalar::<i64>("SELECT count(warning) FROM models"), 0);
+}
+
+#[tokio::test]
+async fn marking_models_checked() {
+    let l = library();
+    let (a, b) = (l.ids[0], l.ids[1]);
+    l.lib.state.db.with(|c| c.execute("UPDATE models SET needs_check = 1", [])).unwrap();
+    let rows = l.call("POST", "/api/models/rows", Some(json!({"ids": [a]}))).await.json();
+    assert_eq!(rows["rows"][0]["needs_check"], true, "{rows}");
+    let to_check = |l: &Lib| l.scalar::<i64>("SELECT count(*) FROM models WHERE needs_check");
+    let r = l.call("POST", "/api/models/check", Some(json!({"ids": [a, 999]}))).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
+    assert_eq!((r.json()["models"].as_i64(), to_check(&l)), (Some(1), 1));
+    // Editing leaves the mark: one fix may not be the last.
+    l.call("PATCH", "/api/models/cells", Some(json!({"edits": [{"id": b, "field": "title", "value": "x"}]}))).await;
+    assert_eq!(to_check(&l), 1);
+    let ids = l.call("POST", "/api/models/ids", Some(json!({"filter": {"has_value": ["check"]}}))).await.json();
+    assert_eq!(ids["ids"], json!([b]), "the filter");
+    let r = l.call("POST", "/api/models/check", Some(json!({"ids": [a], "needs_check": true}))).await;
+    assert_eq!((r.json()["models"].as_i64(), to_check(&l)), (Some(1), 2), "marked again");
+    let tree = l.call("POST", "/api/filter-tree", Some(json!({}))).await.json();
+    assert_eq!(tree["counts"]["group"]["check"], 2, "the count: {tree}");
 }
 
 #[tokio::test]

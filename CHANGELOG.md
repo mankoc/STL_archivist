@@ -114,6 +114,7 @@
   as in the table; the open model is outlined and the other selected ones are tinted, so Mass edit, Rescan and the
   right-click menu can act on a selection made by looking at the images.
 - **Folders tab:** the Tools → Folders page became a *Folders* tab in the Library's filter pane. A folder lists the archives directly in it (or below it, with *Include subfolders*) in the table or the grid, with the filters still applying, and a bar above the list selects them all, sets the folder's path pattern (*Save and apply…* opens Mass edit with it), and rescans or mass edits the selection (or everything shown). The folder is kept in the address; `#/folders` links open the tab. The filter specification gains the `folder` and `subtree` facets.
+- **To check:** a crawl marks the models it adds *to check* (not those taken from a sidecar; models already catalogued count as checked). *Only archives to check* in the Folders tab narrows the tree to the folders that still hold some; the details pane has a *Checked* button, Mass edit a *Mark checked* box, the Actions and right-click menus *Mark checked* / *Mark to check*, and the Folders tab's bar *Checked*. Editing leaves the mark. New: the `needs_check` column of `models`, `POST /api/models/check`, the `check` filter group, and an optional *To check* table column.
 
 ## 2026.50.3 — 2026-12-13
 

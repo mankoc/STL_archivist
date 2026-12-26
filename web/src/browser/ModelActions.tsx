@@ -16,6 +16,8 @@ import {
   IconFolderOpen,
   IconFolders,
   IconLink,
+  IconListCheck,
+  IconListDetails,
   IconPhoto,
   IconRefresh,
   IconSparkles,
@@ -43,6 +45,8 @@ export interface ModelActionHandlers {
   aiTagger: () => void;
   aiCheck: (ids: number[]) => void;
   clearWarnings: (ids: number[]) => void;
+  /** Mark checked (`needsCheck` false) or to be checked again. */
+  setChecked: (ids: number[], needsCheck: boolean) => void;
   queueJob: (body: JobRequest, what: string) => void;
   sortFiles: () => void;
   renameFiles: () => void;
@@ -78,6 +82,8 @@ export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; wh
           <Menu.Item leftSection={<IconSparkles size={14} />} rightSection={key("aiTagger")} onClick={on.aiTagger}>AI tagger…</Menu.Item>
           <Menu.Item leftSection={<IconSparkles size={14} />} rightSection={key("aiCheck")} onClick={() => on.aiCheck(ids)}>AI metadata check…</Menu.Item>
           <Menu.Item leftSection={<IconAlertTriangleOff size={14} />} onClick={() => on.clearWarnings(ids)}>Clear warnings</Menu.Item>
+          <Menu.Item leftSection={<IconListCheck size={14} />} onClick={() => on.setChecked(ids, false)} data-testid="mark-checked">Mark checked</Menu.Item>
+          <Menu.Item leftSection={<IconListDetails size={14} />} onClick={() => on.setChecked(ids, true)}>Mark to check</Menu.Item>
           <Menu.Label>Archive files</Menu.Label>
           <Menu.Item leftSection={<IconRefresh size={14} />} rightSection={key("rescan")} onClick={() => on.queueJob({ kind: "rescan", ids }, "Rescan")}>
             {ids.length > 1 ? `Rescan ${ids.length} archives` : "Rescan"}

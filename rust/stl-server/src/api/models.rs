@@ -112,6 +112,8 @@ pub struct Row {
     /// Comma-separated, by name.
     pub tags: String,
     pub to_print: bool,
+    /// Added by a crawl and not marked checked yet (`POST /api/models/check`).
+    pub needs_check: bool,
     pub url: Option<String>,
     pub description: Option<String>,
     pub updated_at: Option<String>,
@@ -152,6 +154,7 @@ impl From<queries::PageRow> for Row {
             scales: r.scales,
             tags: r.tags,
             to_print: r.to_print.unwrap_or(false),
+            needs_check: r.needs_check,
             url: r.url,
             description: r.description,
             updated_at: r.updated_at,
@@ -195,7 +198,7 @@ pub struct ModelDetail {
     /// `title`, `creator`, `source`, `sculptor_name`, `collection_name`,
     /// `subcollection_name`, `category_name`, `release_name`, `release_year`,
     /// `release_month`, `archive_path`, `archive_size`, `is_missing`, `warning`,
-    /// `presupports`, `compression_rate`, `sequence`, `created_at`, `to_print`, `url`,
+    /// `presupports`, `compression_rate`, `sequence`, `created_at`, `to_print`, `needs_check`, `url`,
     /// `description`, `tags` and `scales` (comma-separated), `image_count`, `file_count`
     /// (the stored file list) and `stl_count`.
     #[schema(value_type = Object)]

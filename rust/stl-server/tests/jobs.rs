@@ -284,6 +284,14 @@ async fn a_new_library_takes_archives_as_their_sidecars_describe_them() {
     let id = submit(&first, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy()})).await;
     wait(&first, &ed, id).await;
     assert!(root.join("Studio").join("METADATA.7z").is_file());
+    let to_check = |lib: &common::TestLib| count(lib, "SELECT count(*) FROM models WHERE needs_check");
+    assert!(to_check(&first) >= 2, "the archives a crawl adds wait to be checked");
+    assert_eq!(to_check(&first), count(&first, "SELECT count(*) FROM models"));
+    // Marked checked, they stay so when crawled again.
+    first.state.db.with(|c| c.execute("UPDATE models SET needs_check = 0", [])).unwrap();
+    let id = submit(&first, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy()})).await;
+    wait(&first, &ed, id).await;
+    assert_eq!(to_check(&first), 0);
 
     // Another library (another machine) crawls the same folder: its records come from the
     // sidecar. Dragon is spoiled at its size: were it opened, it would be unreadable; Knight
@@ -301,6 +309,7 @@ async fn a_new_library_takes_archives_as_their_sidecars_describe_them() {
         count(&second, &format!("SELECT count(*) FROM models WHERE rel_path LIKE '%{name}' AND warning LIKE '%Unreadable archive%'"))
     };
     assert_eq!((unreadable("Dragon.zip"), unreadable("Knight.zip")), (0, 1), "Dragon not opened, Knight read");
+    assert_eq!(to_check(&second), 0, "records from a sidecar were checked where it was written");
     // Its size and time are kept: the next crawl leaves it alone too.
     assert_eq!(count(&second, "SELECT count(*) FROM models WHERE rel_path LIKE '%Dragon.zip' AND archive_mtime_ns IS NOT NULL"), 1);
 }

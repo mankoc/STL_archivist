@@ -32,9 +32,10 @@ pub const FACETS: &[&str] = &[
 pub const OTHER_FACETS: &[&str] = &["folder", "subtree"];
 
 /// Keys accepted by the has-value / no-value group filters (`GROUPS`).
+/// `check` is no section: the models a crawl added that nobody marked checked yet.
 pub const GROUPS: &[&str] = &[
     "creator", "tag", "source", "date", "sculptor", "collection", "subcollection", "category",
-    "release", "scale", "presupports", "warning", "path",
+    "release", "scale", "presupports", "warning", "path", "check",
 ];
 
 /// Sections the filter tree can be asked to show (`Show`).
@@ -377,6 +378,7 @@ fn group_has_value(key: &str, t: &str) -> String {
         "scale" => format!("{t}.id IN (SELECT DISTINCT model_scales.model_id FROM model_scales)"),
         "date" => format!("{t}.release_year IS NOT NULL"),
         "path" => non_empty("rel_path"),
+        "check" => format!("{t}.needs_check"),
         k => match ID_FACETS.iter().find(|(f, _)| *f == k) {
             Some((_, col)) => format!("{} IS NOT NULL", column_of(t, col)),
             None if matches!(k, "creator" | "source" | "presupports" | "warning") => non_empty(k),
@@ -524,6 +526,8 @@ pub struct PageRow {
     pub scales: String,
     pub tags: String,
     pub to_print: Option<bool>,
+    /// Added by a crawl and not marked checked yet.
+    pub needs_check: bool,
     pub url: Option<String>,
     pub description: Option<String>,
     pub updated_at: Option<String>,
@@ -547,7 +551,7 @@ pub fn page_rows(conn: &Connection, ids: &[i64]) -> Result<Vec<PageRow>> {
          v.subcollection_name, v.category_name, v.release_name, v.to_print, \
          m.url, m.description, m.updated_at, \
          posix_join((SELECT root FROM libraries WHERE libraries.id = v.library_id), v.rel_folder), m.archive_hash, m.is_missing, \
-         (SELECT count(*) FROM images i WHERE i.model_id = v.id), v.library_id, v.library_name, v.rel_path \
+         (SELECT count(*) FROM images i WHERE i.model_id = v.id), v.library_id, v.library_name, v.rel_path, m.needs_check \
          FROM models_view v JOIN models m ON m.id = v.id WHERE v.id IN (SELECT value FROM json_each(?1))",
     )?;
     let mut by_id: HashMap<i64, PageRow> = st
@@ -574,6 +578,7 @@ pub fn page_rows(conn: &Connection, ids: &[i64]) -> Result<Vec<PageRow>> {
                 scales: String::new(),
                 tags: String::new(),
                 to_print: r.get(18)?,
+                needs_check: r.get::<_, Option<bool>>(29)?.unwrap_or(false),
                 url: r.get(19)?,
                 description: r.get(20)?,
                 updated_at: r.get(21)?,
@@ -641,7 +646,7 @@ pub fn model_summary(conn: &Connection, model_id: i64) -> Result<Option<Vec<(Str
         "SELECT v.id, v.title, v.creator, v.source, v.sculptor_name, v.collection_name, \
          v.subcollection_name, v.category_name, v.release_name, v.release_year, \
          v.release_month, v.archive_path, v.archive_size, v.is_missing, v.warning, \
-         v.presupports, v.compression_rate, v.sequence, v.created_at, v.to_print, m.url, m.description, \
+         v.presupports, v.compression_rate, v.sequence, v.created_at, v.to_print, m.needs_check, m.url, m.description, \
          (SELECT group_concat(t.name, ', ') FROM model_tags mt \
             JOIN tags t ON t.id = mt.tag_id WHERE mt.model_id = v.id) AS tags, \
          (SELECT group_concat(s.name, ', ') FROM model_scales ms \
@@ -887,6 +892,7 @@ const SECTIONS: &[Section] = &[
     presupports_section,
     date_section,
     warning_section,
+    check_section,
     filetype_section,
     path_section,
     tag_section,
@@ -1091,6 +1097,14 @@ fn date_section(conn: &Connection, scopes: &Scopes, show: &Show, counts: bool, f
         sql.push_str(" ORDER BY models.release_year DESC, models.release_month");
         let mut st = conn.prepare(&sql)?;
         ft.dates = st.query_map(params_from_iter(params), |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_>>()?;
+    }
+    Ok(())
+}
+
+/// The models to check (`check`), in all (no section scopes them).
+fn check_section(conn: &Connection, _: &Scopes, _: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
+    if counts {
+        ft.counts.insert(Key::Group("check".into()), scalar(conn, "SELECT count(*) FROM models WHERE models.needs_check", &[])?);
     }
     Ok(())
 }

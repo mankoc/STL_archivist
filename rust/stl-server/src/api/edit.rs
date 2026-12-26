@@ -463,6 +463,30 @@ pub async fn clear_warnings(State(lib): State<AppState>, me: CurrentUser, Json(r
     Ok(Json(Changed { models }))
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CheckRequest {
+    pub ids: Vec<i64>,
+    /// False: checked (the usual); true: to be checked again.
+    #[serde(default)]
+    pub needs_check: bool,
+}
+
+/// Mark models checked, or to be checked again: the mark a crawl puts on the models it
+/// adds (not on those taken from a sidecar). Editing a model leaves it.
+#[utoipa::path(post, path = "/api/models/check", tag = "editing", request_body = CheckRequest,
+    responses((status = 200, body = Changed), (status = 403, body = crate::error::ErrorBody)))]
+pub async fn set_check(State(lib): State<AppState>, me: CurrentUser, Json(req): Json<CheckRequest>) -> Result<Json<Changed>, ApiError> {
+    editor(&me)?;
+    if req.ids.len() > 100_000 {
+        return Err(ApiError::bad_request("at most 100000 models"));
+    }
+    let models = lib
+        .run(move |lib| Ok::<_, ApiError>(lib.db.with_tx(|tx| stl_core::storage::maintenance::set_needs_check(tx, &req.ids, req.needs_check))?.len()))
+        .await?;
+    Ok(Json(Changed { models }))
+}
+
 /// Drop thumbnail references (`images.thumbnail_path`: the image id) from the
 /// store, after the database change committed.
 fn delete_thumbnails(lib: &Library, refs: &[String]) -> Result<(), ApiError> {
