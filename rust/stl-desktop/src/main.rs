@@ -253,13 +253,28 @@ fn list_servers(app: AppHandle) -> Vec<Server> {
     load_saved(&app).servers
 }
 
+/// The servers to remember: names trimmed, addresses normalized, one entry per
+/// address. A later entry replaces an earlier one with the same address (so
+/// adding a server again moves it last), keeping its name when it has none.
+fn server_list(servers: Vec<Server>) -> Result<Vec<Server>, String> {
+    let mut list: Vec<Server> = Vec::with_capacity(servers.len());
+    for s in servers {
+        let mut s = Server { name: s.name.trim().to_string(), url: normalize_url(&s.url)?.to_string() };
+        if let Some(i) = list.iter().position(|o| o.url == s.url) {
+            let old = list.remove(i);
+            if s.name.is_empty() {
+                s.name = old.name;
+            }
+        }
+        list.push(s);
+    }
+    Ok(list)
+}
+
 #[tauri::command]
 fn save_servers(app: AppHandle, servers: Vec<Server>) -> Result<(), String> {
     let mut saved = load_saved(&app);
-    saved.servers = servers
-        .into_iter()
-        .map(|s| Ok(Server { name: s.name.trim().to_string(), url: normalize_url(&s.url)?.to_string() }))
-        .collect::<Result<_, String>>()?;
+    saved.servers = server_list(servers)?;
     store_saved(&app, &saved)
 }
 
@@ -1339,6 +1354,19 @@ mod tests {
         assert!(normalize_url("file:///C:/x").is_err());
         assert!(normalize_url("http://user:pw@nas").is_err());
         assert!(normalize_url("nas:8770").is_err());
+    }
+
+    #[test]
+    fn one_entry_per_server_address() {
+        use super::{Server, server_list};
+        let s = |name: &str, url: &str| Server { name: name.into(), url: url.into() };
+        let list = server_list(vec![s("NAS", "http://nas:8770/"), s(" Other ", "https://stl.example.org"), s("", "HTTP://NAS:8770")]).unwrap();
+        assert_eq!(list, vec![s("Other", "https://stl.example.org/"), s("NAS", "http://nas:8770/")], "the later entry replaces the earlier, keeping its name");
+        let list = server_list(vec![s("NAS", "http://nas:8770"), s("Renamed", "http://nas:8770/page?x=1")]).unwrap();
+        assert_eq!(list, vec![s("Renamed", "http://nas:8770/")]);
+        let list = server_list(vec![s("a", "http://nas"), s("b", "http://nas:80/"), s("c", "https://nas")]).unwrap();
+        assert_eq!(list, vec![s("b", "http://nas/"), s("c", "https://nas/")], "the default port is the same address, another scheme is not");
+        assert!(server_list(vec![s("x", "nas:8770")]).is_err());
     }
 
     #[test]

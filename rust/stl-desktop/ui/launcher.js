@@ -102,7 +102,8 @@ $("add").addEventListener("submit", (e) => {
     const url = $("url").value.trim();
     status(`Connecting to ${url}…`);
     const entry = { name: $("name").value.trim(), url };
-    await invoke("save_servers", { servers: [...servers.filter((s) => s.url !== url), entry] });
+    // The shell keeps one entry per address: this one replaces any other spelling of it.
+    await invoke("save_servers", { servers: [...servers, entry] });
     servers = await invoke("list_servers");
     render();
     await invoke("connect", { url });

@@ -219,7 +219,8 @@ Start `stl-desktop` (or *StlArchivist* from the Start menu). Its start page offe
   Windows) and **Open**. The app starts a server for that window on a free local port and
   stops it when the window closes.
 - **Servers** — add `http://host:8770` to connect to a server elsewhere; the list is
-  remembered.
+  remembered, one entry per server (adding one again, under any spelling of its address,
+  replaces its entry and keeps its name unless you type another).
 
 When the app starts it opens the library opened last, local or on a server. Untick **Open
 the last library when the app starts** on the start page to choose each time.
