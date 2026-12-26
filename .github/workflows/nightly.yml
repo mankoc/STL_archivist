@@ -14,7 +14,7 @@ on:
 concurrency: nightly
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   check:
@@ -36,7 +36,7 @@ jobs:
           last=$(git rev-parse -q --verify "refs/tags/nightly^{commit}" || true)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "short=${sha:0:7}" >> "$GITHUB_OUTPUT"
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "$sha" = "$last" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ "$sha" = "$last" ]; then
             echo "development has nothing new since the last nightly"
             echo "build=false" >> "$GITHUB_OUTPUT"
           else
@@ -76,6 +76,8 @@ jobs:
   publish:
     needs: [check, installer, deb]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # moves the nightly tag and pre-release
     steps:
       - uses: actions/checkout@v5
         with:

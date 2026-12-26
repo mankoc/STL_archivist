@@ -143,6 +143,10 @@
   - Once migrated, its schema must match a new library database's. Changed tables (foreign keys, CHECK constraints, generated columns, unique constraints) are refused; extra tables and indexes are left out.
   - The package's settings are checked as the settings page checks them, and only known settings are taken.
 - **Model colours in the viewer (MeshPeek 0.5.17):** the model viewer shows the colours files bring: per-triangle colours in binary STLs (VisCAM / SolidView and Materialise Magics), face colours in PLY, and ZBrush polypaint in OBJ, as well as the vertex and 3MF colours it already showed. A new *File colours* button (top left of the view) hides them to show the model colour. See MeshPeek's [release notes](https://github.com/mankoc/meshpeek/releases/tag/v0.5.17).
+- **CI hardening:**
+  - Third-party GitHub Actions are pinned by commit SHA, and Dependabot keeps the pins current.
+  - Workflows default to read-only permissions; only the jobs that push or publish get write access.
+  - Workflow inputs and step outputs reach scripts through environment variables.
 
 ## 2026.50.3 — 2026-12-13
 

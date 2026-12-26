@@ -17,7 +17,7 @@ on:
 concurrency: meshpeek
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   WASM_BINDGEN_VERSION: 0.2.129 # = wasm-bindgen in rust/stl-viewer/Cargo.toml
@@ -25,6 +25,8 @@ env:
 jobs:
   update:
     runs-on: windows-latest
+    permissions:
+      contents: write # pushes the update to development
     steps:
       - uses: actions/checkout@v5
         with:
@@ -35,6 +37,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          REHEARSE: ${{ inputs.rehearse }}
         run: |
           latest=$(gh api repos/mankoc/meshpeek/releases/latest --jq .tag_name)
           # The tag goes into scripts and manifests below: a version tag only.
@@ -45,7 +48,7 @@ jobs:
           current=$(python tools/update_meshpeek.py current)
           echo "in use: $current, latest: $latest"
           newest=$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -n 1)
-          if [ "${{ inputs.rehearse }}" = "true" ]; then
+          if [ "$REHEARSE" = "true" ]; then
             echo "tag=$current" >> "$GITHUB_OUTPUT"
           elif [ "$latest" != "$current" ] && [ "$newest" = "$latest" ]; then # never back: a release can still be building
             echo "tag=$latest" >> "$GITHUB_OUTPUT"
@@ -62,7 +65,7 @@ jobs:
         if: steps.release.outputs.tag
         run: rustup toolchain install
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: steps.release.outputs.tag
         with:
           workspaces: rust
@@ -81,7 +84,7 @@ jobs:
         if: steps.release.outputs.tag
         working-directory: web
         run: |
-          cargo install wasm-bindgen-cli --version ${{ env.WASM_BINDGEN_VERSION }} --locked
+          cargo install wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION" --locked
           npm ci --no-fund --no-audit
           npm run gen:viewer
 

@@ -58,7 +58,7 @@ jobs:
       - name: Rust (rust-toolchain.toml)
         run: rustup toolchain install
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rust
           key: deb-server
@@ -71,16 +71,20 @@ jobs:
 
       - name: Package
         id: package
+        env:
+          DEB_SUFFIX: ${{ inputs.deb_suffix }}
         run: |
-          version="$(jq -r .version rust/stl-desktop/tauri.bundle.json)${{ inputs.deb_suffix }}"
+          version="$(jq -r .version rust/stl-desktop/tauri.bundle.json)$DEB_SUFFIX"
           file=$(bash packaging/deb/build-server.sh "$version" dist)
           echo "file=$file" >> "$GITHUB_OUTPUT"
           dpkg-deb --info "$file"
           dpkg-deb --contents "$file" | head -20
 
       - name: Install it and ask the service
+        env:
+          PACKAGE: ${{ steps.package.outputs.file }}
         run: |
-          sudo apt-get install -y "./${{ steps.package.outputs.file }}"
+          sudo apt-get install -y "./$PACKAGE"
           for i in $(seq 1 30); do
             curl -fsS http://127.0.0.1:8770/api/auth/status && break
             sleep 1
@@ -127,7 +131,7 @@ jobs:
       - name: Rust (rust-toolchain.toml)
         run: rustup toolchain install
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rust
           key: deb-desktop
@@ -141,7 +145,7 @@ jobs:
 
       - name: Install the Tauri CLI
         if: steps.tauri-cli.outputs.cache-hit != 'true'
-        run: cargo install tauri-cli --version ${{ env.TAURI_CLI_VERSION }} --locked
+        run: cargo install tauri-cli --version "$TAURI_CLI_VERSION" --locked
 
       - name: Desktop app
         working-directory: rust
