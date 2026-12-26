@@ -7395,6 +7395,21 @@
           },
           {
             "type": "object",
+            "description": "Draw a picture of each model without images from its largest model file.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "render_previews"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "`VACUUM` the database and truncate its write-ahead log; drop unused\nthumbnails and rewrite the thumbnail store without its free pages.",
             "required": [
               "kind"
@@ -10338,6 +10353,7 @@
           "max_thumb_size",
           "pdf_thumbnails",
           "slicer_previews",
+          "render_previews",
           "view_thumb_size",
           "max_workers",
           "recurse_subdirs",
@@ -10474,6 +10490,10 @@
           },
           "recurse_subdirs": {
             "type": "boolean"
+          },
+          "render_previews": {
+            "type": "boolean",
+            "description": "An archive still without images gets a picture of its largest model file (STL, OBJ, 3MF…),\ndrawn on the server."
           },
           "slicer_previews": {
             "type": "boolean",
@@ -10668,6 +10688,12 @@
             }
           },
           "recurse_subdirs": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "render_previews": {
             "type": [
               "boolean",
               "null"

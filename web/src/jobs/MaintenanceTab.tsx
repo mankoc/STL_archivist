@@ -118,6 +118,11 @@ export function MaintenanceTab() {
                 <span>images kept per model; the others are deleted with their thumbnails.</span>
               </Group>
             </Action>
+            <Action label="Render missing previews" disabled={!editor} onClick={() => start({ kind: "render_previews" })} testId="render-previews">
+              Draws a picture of each model that has no image, from its archive's largest model file (STL, OBJ, 3MF…),
+              on the server. Crawls do it by themselves while <i>Draw a picture of the largest model file</i> is on in
+              Settings → Library.
+            </Action>
             <Action label="Remove PDF images" disabled={!editor} onClick={() => start({ kind: "remove_pdf_images" })} testId="remove-pdf-images">
               Deletes the thumbnails crawls made of PDFs' first pages, then checks the images warning again. To make no more,
               turn off <i>Make thumbnails of PDFs</i> in Settings → Library.

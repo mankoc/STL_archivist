@@ -24,6 +24,7 @@ fn options(lib: &Library, settings: &LibrarySettings) -> Result<Options, String>
         patterns: PresupportPatterns::new(Some(&settings.presupport_patterns())).map_err(|e| e.to_string())?,
         low_compression: settings.warn_low_compression().then(|| settings.low_compression_threshold()),
         slicer_previews: settings.slicer_previews(),
+        render_previews: settings.render_previews(),
     })
 }
 
@@ -102,9 +103,11 @@ pub fn rescan_models(lib: &Library, ctl: &Control, log: &dyn Fn(String), ids: &[
 }
 
 /// Generate Thumbnails: replace each model's images with up to `max` from its archive.
-pub fn generate_thumbnails(lib: &Library, ctl: &Control, log: &dyn Fn(String), ids: &[i64], max: usize) -> Result<Outcome, String> {
+/// `render`: draw a picture of an archive left without one, whatever the setting says.
+pub fn generate_thumbnails(lib: &Library, ctl: &Control, log: &dyn Fn(String), ids: &[i64], max: usize, render: bool) -> Result<Outcome, String> {
     let settings = LibrarySettings::load(&lib.config.data_dir);
-    let opts = options(lib, &settings)?;
+    let mut opts = options(lib, &settings)?;
+    opts.render_previews |= render;
     let size = settings.max_thumb_size();
     let (pool, chunk) = workers(&settings)?;
     ctl.set_total(ids.len() as u64);

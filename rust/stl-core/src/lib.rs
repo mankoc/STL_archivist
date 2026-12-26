@@ -24,6 +24,7 @@ pub mod monitor;
 pub mod path_pattern;
 pub mod pyunicode;
 pub mod relpath;
+pub mod render;
 pub mod pairs;
 pub mod previews;
 pub mod rescan;

@@ -20,6 +20,8 @@ pub struct Options {
     pub low_compression: Option<f64>,
     /// An archive without images gets the picture of its first 3MF or sliced file.
     pub slicer_previews: bool,
+    /// An archive still without images gets a picture of its largest model file (`render`).
+    pub render_previews: bool,
 }
 
 /// Rescan values for the archive at `path`, whose record has `old_size`,
@@ -153,6 +155,17 @@ pub fn thumbnails(path: &str, max_thumbnails: usize, max_size: u32, opts: &Optio
         out.thumbs.push((name, Some(jpeg)));
         preview = true;
     }
+    // Still none: one drawn of its largest model file.
+    if opts.render_previews
+        && max_thumbnails > 0
+        && stored == 0
+        && !preview
+        && let Some((name, png)) = crate::render::from_archive(std::path::Path::new(path), &members, &opts.unrar)
+        && let Ok(jpeg) = crate::thumbnail::make_thumbnail(&png, max_size, false)
+    {
+        out.thumbs.push((name, Some(jpeg)));
+        preview = true;
+    }
     if let Some(why) = unread.filter(|_| out.thumbs.is_empty()) {
         return Err(format!("the archive's images cannot be read ({why})"));
     }
@@ -196,6 +209,7 @@ mod tests {
             patterns: PresupportPatterns::new(Some(rules::DEFAULT_PRESUPPORT_PATTERNS)).unwrap(),
             low_compression: None,
             slicer_previews: false,
+            render_previews: false,
         }
     }
 

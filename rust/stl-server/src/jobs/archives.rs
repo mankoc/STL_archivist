@@ -36,9 +36,25 @@ pub(super) fn rescan(lib: &Library, job: &Job, ids: &[i64]) -> Result<String, St
 pub(super) fn generate_thumbnails(lib: &Library, job: &Job, ids: &[i64], max: Option<usize>) -> Result<String, String> {
     let log = |line: String| lib.job_log(job, line);
     let max = max.unwrap_or_else(|| LibrarySettings::load(&lib.config.data_dir).max_thumbnails());
-    let out = crate::archive_tools::generate_thumbnails(lib, &job.ctl, &log, ids, max)?;
+    let out = crate::archive_tools::generate_thumbnails(lib, &job.ctl, &log, ids, max, false)?;
     job.touch_sidecars(out.touched);
     Ok(format!("thumbnails generated for {} of {} model(s)", out.done, ids.len()))
+}
+
+/// Render missing previews: a picture drawn of each catalogued model without images, when
+/// its archive has a model file.
+pub(super) fn render_previews(lib: &Library, job: &Job) -> Result<String, String> {
+    let ids = lib.db.with(storage::maintenance::models_without_images).map_err(db_err)?;
+    if ids.is_empty() {
+        return Ok("every model has an image".to_string());
+    }
+    lib.job_log(job, format!("{} model(s) without images.", ids.len()));
+    let log = |line: String| lib.job_log(job, line);
+    let max = LibrarySettings::load(&lib.config.data_dir).max_thumbnails().max(1);
+    let out = crate::archive_tools::generate_thumbnails(lib, &job.ctl, &log, &ids, max, true)?;
+    job.touch_sidecars(out.touched);
+    let left = lib.db.with(storage::maintenance::models_without_images).map_err(db_err)?.len();
+    Ok(format!("{} of {} model(s) now have a picture", ids.len().saturating_sub(left), ids.len()))
 }
 
 pub(super) fn delete_files(lib: &Library, job: &Job, ids: &[i64]) -> Result<String, String> {
