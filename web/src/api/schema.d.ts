@@ -1243,18 +1243,23 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The library settings. */
+        /** The library settings, with their revision as the `ETag`. */
         get: operations["get_settings_library"];
         /**
-         * Change the library settings (administrators). Takes every field; the
-         *     desktop app reads the same file.
+         * Replace the library settings (administrators): every field. Deprecated: use
+         *     `PATCH`, which sends only what changed; this goes in a later release.
          */
         put: operations["put_settings_library"];
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change some library settings (administrators): the fields given, checked
+         *     together with the others; the rest of the file stays. With `If-Match` (the
+         *     `ETag` they were read with), refused once the settings changed meanwhile.
+         */
+        patch: operations["patch_settings_library"];
         trace?: never;
     };
     "/api/sort/preview": {
@@ -3375,6 +3380,45 @@ export interface components {
             warn_no_images: boolean;
             warn_no_printable: boolean;
             warn_presupported_stl: boolean;
+        };
+        /**
+         * @description Some of the settings (`PATCH`): the fields given change, the others stay.
+         *     Each takes the values [`Settings`] describes.
+         */
+        SettingsPatch: {
+            ai_embeddings_during_crawl?: boolean | null;
+            ai_embeddings_enabled?: boolean | null;
+            ai_provider?: string | null;
+            /** Format: double */
+            ai_temperature?: number | null;
+            allow_file_delete?: boolean | null;
+            detect_changes_by_size?: boolean | null;
+            file_sorting_enabled?: boolean | null;
+            /** Format: double */
+            low_compression_threshold?: number | null;
+            /** Format: int32 */
+            max_thumb_size?: number | null;
+            max_thumbnails?: number | null;
+            max_workers?: number | null;
+            metadata_sidecar_enabled?: boolean | null;
+            metadata_thumbnails?: boolean | null;
+            /** Format: int32 */
+            monitor_interval_minutes?: number | null;
+            openai_model?: string | null;
+            openrouter_model?: string | null;
+            pdf_thumbnails?: boolean | null;
+            presupport_patterns?: string[] | null;
+            recurse_subdirs?: boolean | null;
+            trash_folder_path?: string | null;
+            use_trash_folder?: boolean | null;
+            /** Format: int32 */
+            view_thumb_size?: number | null;
+            warn_file_names?: boolean | null;
+            warn_low_compression?: boolean | null;
+            warn_nested_archive?: boolean | null;
+            warn_no_images?: boolean | null;
+            warn_no_printable?: boolean | null;
+            warn_presupported_stl?: boolean | null;
         };
         SignIn: {
             password: string;
@@ -6112,6 +6156,8 @@ export interface operations {
         responses: {
             200: {
                 headers: {
+                    /** @description The settings' revision, for `If-Match` when changing them */
+                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -6135,6 +6181,8 @@ export interface operations {
         responses: {
             200: {
                 headers: {
+                    /** @description The new revision */
+                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -6150,6 +6198,59 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    patch_settings_library: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `ETag` the settings were read with */
+                "If-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsPatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description The new revision */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The settings changed since they were read */
+            412: {
                 headers: {
                     [name: string]: unknown;
                 };

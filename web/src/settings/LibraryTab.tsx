@@ -3,11 +3,11 @@
 import { Autocomplete, Button, Card, Checkbox, Group, NumberInput, PasswordInput, SegmentedControl, SimpleGrid, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { api, type Schemas, unwrap } from "../api/client";
 import { NameCheck } from "../browser/NameCheck";
-import { formBody, type LibrarySettings, SETTINGS_QUERY, unsaved } from "./librarySettings";
+import { changedElsewhere, changedFields, formBody, type LibrarySettings, saveSettings, SETTINGS_QUERY, unsaved } from "./librarySettings";
 import { STATUS_BAR_HEIGHT } from "../shell/StatusBar";
 import { StickyActions } from "../shell/StickyActions";
 import { fetchFreeVisionModels, modelSlug } from "./openrouter";
@@ -21,10 +21,14 @@ export function LibrarySettingsForm({ editable }: { editable: boolean }) {
   const settings = useQuery(SETTINGS_QUERY);
   const [form, setForm] = useState<LibrarySettings | null>(null);
   const [patterns, setPatterns] = useState("");
+  // Changes refused because the settings were changed elsewhere: shown again on top of those.
+  const keep = useRef<Partial<LibrarySettings> | null>(null);
   useEffect(() => {
     if (settings.data) {
-      setForm(settings.data);
-      setPatterns(settings.data.presupport_patterns.join("\n"));
+      const next = { ...settings.data, ...(keep.current ?? {}) };
+      keep.current = null;
+      setForm(next);
+      setPatterns(next.presupport_patterns.join("\n"));
     }
   }, [settings.data]);
   if (!form) return null;
@@ -39,13 +43,22 @@ export function LibrarySettingsForm({ editable }: { editable: boolean }) {
     <Checkbox label={label} checked={Boolean(form[k])} disabled={!editable} onChange={(e) => set(k, e.currentTarget.checked as never)} />
   );
   const save = async () => {
+    if (!settings.data) return;
+    // Only what changed: another administrator's changes to other settings stay.
+    const body = changedFields(settings.data, formBody(form, patterns));
+    keep.current = null;
     try {
-      const body = formBody(form, patterns);
-      const saved = unwrap(await api.PUT("/api/settings/library", { body }));
+      const saved = await saveSettings(body, true);
       queryClient.setQueryData(["settings"], saved);
       notifications.show({ message: "Library settings saved." });
     } catch (err) {
-      fail(err);
+      if (!changedElsewhere(err)) return fail(err);
+      keep.current = body;
+      await queryClient.invalidateQueries({ queryKey: ["settings"] });
+      notifications.show({
+        color: "orange",
+        message: "The library settings were changed elsewhere meanwhile. They are shown again, with your changes on top: check them and save again.",
+      });
     }
   };
   return (

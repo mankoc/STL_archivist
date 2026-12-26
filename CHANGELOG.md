@@ -54,6 +54,12 @@
   or an administrator disabled the user or signed them out), only a failed read showed the sign-in screen; saving,
   deleting or starting a job showed an error and left the page as it was. Any request refused that way now shows the
   sign-in screen.
+- **Library settings: a save changes only what you changed.** Two administrators saving the
+  *Settings → Library* page at once no longer undo each other's changes: a save sends only the
+  settings that changed, and when the settings were changed elsewhere since the page read them,
+  nothing is saved: the page loads them again with your changes on top, to check and save again.
+  The sidecar switches save only themselves. API: `PATCH /api/settings/library` (every field
+  optional; `If-Match` with the `ETag` that `GET` returns, else 412). `PUT` stays for one release.
 
 ## 2026.50.3 — 2026-12-13
 

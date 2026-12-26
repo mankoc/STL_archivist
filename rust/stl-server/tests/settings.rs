@@ -55,3 +55,57 @@ async fn settings_round_trip() {
     assert!(call(s, "PUT", "/api/settings/library", Some(&admin), Some(bad)).await.status.is_client_error());
     assert_eq!(call(s, "GET", "/api/settings/library", Some(&ed), None).await.json()["max_thumbnails"], 8);
 }
+
+/// PATCH changes only the fields given, checked with the others, and is refused
+/// once the settings changed since the revision it names.
+#[tokio::test]
+async fn settings_patch_with_revisions() {
+    use axum::http::{HeaderValue, header};
+    use common::{LOCAL, request, send_from};
+    use serde_json::json;
+    let lib = empty_library();
+    let s = &lib.state;
+    let admin = lib.user("admin", Role::Admin);
+    let ed = lib.user("ed", Role::Editor);
+    let file = lib.dir.path().join("settings.json");
+    std::fs::write(&file, r#"{"color_scheme": "Windows 11 Dark", "max_workers": 3}"#).unwrap();
+    let patch = |token: &str, body: serde_json::Value, revision: Option<&str>| {
+        let mut req = request("PATCH", "/api/settings/library", Some(token), Some(body));
+        if let Some(r) = revision {
+            req.headers_mut().insert(header::IF_MATCH, HeaderValue::from_str(r).unwrap());
+        }
+        send_from(s, LOCAL, req)
+    };
+    let tag = |r: &common::Reply| r.headers[header::ETAG].to_str().unwrap().to_string();
+
+    let r = call(s, "GET", "/api/settings/library", Some(&ed), None).await;
+    let first = tag(&r);
+    assert_eq!(first.len(), 18, "a quoted tag: {first}");
+    assert_eq!(patch(&ed, json!({"max_thumbnails": 9}), Some(&first)).await.status, StatusCode::FORBIDDEN);
+
+    let r = patch(&admin, json!({"max_thumbnails": 9}), Some(&first)).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
+    assert_eq!((r.json()["max_thumbnails"].clone(), r.json()["max_workers"].clone()), (9.into(), 3.into()), "the others stay");
+    let second = tag(&r);
+    assert_ne!(second, first);
+    let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(saved, json!({"color_scheme": "Windows 11 Dark", "max_workers": 3, "max_thumbnails": 9}), "only the field given is written");
+
+    // A change made from the settings as they were before is refused.
+    let r = patch(&admin, json!({"max_workers": 5}), Some(&first)).await;
+    assert_eq!(r.status, StatusCode::PRECONDITION_FAILED);
+    assert_eq!(call(s, "GET", "/api/settings/library", Some(&ed), None).await.json()["max_workers"], 3);
+    let r = patch(&admin, json!({"max_workers": 5}), Some(&format!("W/{second}"))).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
+    let third = tag(&r);
+    assert_eq!(patch(&admin, json!({"pdf_thumbnails": false}), None).await.status, StatusCode::OK, "no revision: no check");
+
+    // Invalid values, unknown fields and wrong types are refused, nothing is written.
+    for bad in [json!({"max_workers": 0}), json!({"presupport_patterns": ["(unclosed"]}), json!({"surprise": 1}), json!({"max_workers": "many"})] {
+        assert!(patch(&admin, bad.clone(), None).await.status.is_client_error(), "{bad}");
+    }
+    let r = call(s, "GET", "/api/settings/library", Some(&ed), None).await;
+    assert_eq!((r.json()["max_workers"].clone(), r.json()["pdf_thumbnails"].clone()), (5.into(), false.into()));
+    assert_ne!(tag(&r), third, "the last change made a new revision");
+    assert_eq!(patch(&admin, json!({"max_workers": 6}), Some(&tag(&r))).await.status, StatusCode::OK);
+}

@@ -18,11 +18,12 @@ pub struct LibrarySettings(Value);
 impl LibrarySettings {
     /// The settings in `data_dir` (empty when the file is missing or unreadable).
     pub fn load(data_dir: &Path) -> Self {
-        let v = std::fs::read_to_string(data_dir.join(FILE))
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or(Value::Null);
-        LibrarySettings(v)
+        Self::parse(&std::fs::read(data_dir.join(FILE)).unwrap_or_default())
+    }
+
+    /// The settings in the file's bytes (empty when they are not JSON).
+    pub fn parse(bytes: &[u8]) -> Self {
+        LibrarySettings(serde_json::from_slice(bytes).unwrap_or(Value::Null))
     }
 
     fn get_bool(&self, key: &str, default: bool) -> bool {

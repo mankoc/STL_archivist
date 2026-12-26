@@ -301,7 +301,10 @@ line:
 
 Library settings (thumbnails per model and size, crawler warnings, sidecars, file deletion
 and sorting, AI temperature, …) live in `<data dir>/settings.json` and are edited on the
-**Settings** page by administrators.
+**Settings** page by administrators. A save changes only the settings it names
+(`PATCH /api/settings/library`), and is refused when the file changed since the page read
+it (`If-Match` with the `ETag` the settings came with); `PUT`, which replaces every setting,
+stays for one release.
 
 ### AI features
 

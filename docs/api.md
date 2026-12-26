@@ -18,7 +18,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
   or `GET /api/jobs/{id}`.
 - Writes that change the library are announced on `/api/events` as `library_changed`.
 
-## Endpoints (110)
+## Endpoints (111)
 
 - [Sign-in and sessions](#sign-in-and-sessions) (5)
 - [Users and preferences](#users-and-preferences) (7)
@@ -34,7 +34,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 - [Backups](#backups) (4)
 - [Search](#search) (1)
 - [Statistics](#statistics) (2)
-- [Library settings](#library-settings) (2)
+- [Library settings](#library-settings) (3)
 - [AI tagger](#ai-tagger) (6)
 - [Compute workers](#compute-workers) (5)
 - [Optional components](#optional-components) (1)
@@ -200,8 +200,9 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 
 | Endpoint | Description | Request | Response | Errors |
 |---|---|---|---|---|
-| `GET /api/settings/library` | The library settings. |  | 200 [Settings](#settings) |  |
-| `PUT /api/settings/library` | Change the library settings (administrators). Takes every field; the desktop app reads the same file. | body: [Settings](#settings) | 200 [Settings](#settings) | 400, 403 |
+| `GET /api/settings/library` | The library settings, with their revision as the `ETag`. |  | 200 [Settings](#settings) |  |
+| `PUT /api/settings/library` | Replace the library settings (administrators): every field. Deprecated: use `PATCH`, which sends only what changed; this goes in a later release. | body: [Settings](#settings) | 200 [Settings](#settings) | 400, 403 |
+| `PATCH /api/settings/library` | Change some library settings (administrators): the fields given, checked together with the others; the rest of the file stays. With `If-Match` (the `ETag` they were read with), refused once the settings changed meanwhile. | header `If-Match`?: string \| null<br>body: [SettingsPatch](#settingspatch) | 200 [Settings](#settings) | 400, 403, 412 |
 
 ### AI tagger
 
@@ -1505,6 +1506,41 @@ The settings, with their effective values (defaults filled in).
 | `warn_no_images` | boolean |  |
 | `warn_no_printable` | boolean |  |
 | `warn_presupported_stl` | boolean |  |
+
+### SettingsPatch
+
+Some of the settings (`PATCH`): the fields given change, the others stay. Each takes the values [`Settings`] describes.
+
+| Field | Type | Description |
+|---|---|---|
+| `ai_embeddings_during_crawl` (optional) | boolean \| null |  |
+| `ai_embeddings_enabled` (optional) | boolean \| null |  |
+| `ai_provider` (optional) | string \| null |  |
+| `ai_temperature` (optional) | number \| null |  |
+| `allow_file_delete` (optional) | boolean \| null |  |
+| `detect_changes_by_size` (optional) | boolean \| null |  |
+| `file_sorting_enabled` (optional) | boolean \| null |  |
+| `low_compression_threshold` (optional) | number \| null |  |
+| `max_thumb_size` (optional) | integer \| null |  |
+| `max_thumbnails` (optional) | integer \| null |  |
+| `max_workers` (optional) | integer \| null |  |
+| `metadata_sidecar_enabled` (optional) | boolean \| null |  |
+| `metadata_thumbnails` (optional) | boolean \| null |  |
+| `monitor_interval_minutes` (optional) | integer \| null |  |
+| `openai_model` (optional) | string \| null |  |
+| `openrouter_model` (optional) | string \| null |  |
+| `pdf_thumbnails` (optional) | boolean \| null |  |
+| `presupport_patterns` (optional) | string[] \| null |  |
+| `recurse_subdirs` (optional) | boolean \| null |  |
+| `trash_folder_path` (optional) | string \| null |  |
+| `use_trash_folder` (optional) | boolean \| null |  |
+| `view_thumb_size` (optional) | integer \| null |  |
+| `warn_file_names` (optional) | boolean \| null |  |
+| `warn_low_compression` (optional) | boolean \| null |  |
+| `warn_nested_archive` (optional) | boolean \| null |  |
+| `warn_no_images` (optional) | boolean \| null |  |
+| `warn_no_printable` (optional) | boolean \| null |  |
+| `warn_presupported_stl` (optional) | boolean \| null |  |
 
 ### SignIn
 

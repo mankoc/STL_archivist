@@ -3406,11 +3406,19 @@
         "tags": [
           "settings"
         ],
-        "summary": "The library settings.",
+        "summary": "The library settings, with their revision as the `ETag`.",
         "operationId": "get_settings_library",
         "responses": {
           "200": {
             "description": "",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The settings' revision, for `If-Match` when changing them"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3425,7 +3433,7 @@
         "tags": [
           "settings"
         ],
-        "summary": "Change the library settings (administrators). Takes every field; the\ndesktop app reads the same file.",
+        "summary": "Replace the library settings (administrators): every field. Deprecated: use\n`PATCH`, which sends only what changed; this goes in a later release.",
         "operationId": "put_settings_library",
         "requestBody": {
           "content": {
@@ -3440,6 +3448,14 @@
         "responses": {
           "200": {
             "description": "",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The new revision"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3460,6 +3476,87 @@
           },
           "403": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Change some library settings (administrators): the fields given, checked\ntogether with the others; the rest of the file stays. With `If-Match` (the\n`ETag` they were read with), refused once the settings changed meanwhile.",
+        "operationId": "patch_settings_library",
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The `ETag` the settings were read with",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The new revision"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The settings changed since they were read",
             "content": {
               "application/json": {
                 "schema": {
@@ -9882,6 +9979,194 @@
           },
           "warn_presupported_stl": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SettingsPatch": {
+        "type": "object",
+        "description": "Some of the settings (`PATCH`): the fields given change, the others stay.\nEach takes the values [`Settings`] describes.",
+        "properties": {
+          "ai_embeddings_during_crawl": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "ai_embeddings_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "ai_provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ai_temperature": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "allow_file_delete": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "detect_changes_by_size": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "file_sorting_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "low_compression_threshold": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "max_thumb_size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "max_thumbnails": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "max_workers": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "metadata_sidecar_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "metadata_thumbnails": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "monitor_interval_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "openai_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "openrouter_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pdf_thumbnails": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "presupport_patterns": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "recurse_subdirs": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "trash_folder_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "use_trash_folder": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "view_thumb_size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "warn_file_names": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "warn_low_compression": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "warn_nested_archive": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "warn_no_images": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "warn_no_printable": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "warn_presupported_stl": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         },
         "additionalProperties": false
