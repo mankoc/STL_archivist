@@ -181,3 +181,25 @@ async fn pdf_pages_become_thumbnails() {
     let p = &px[at..at + 3];
     assert!(p[0] > 200 && p[1] < 60 && p[2] < 60, "the page is red: {p:?}");
 }
+
+/// pdfium runs in a helper process: a library that is not pdfium (or a helper that fails)
+/// leaves PDF previews off, and the server goes on.
+#[test]
+fn a_broken_pdfium_turns_pdf_previews_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = dir.path().join(format!("{}pdfium{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX));
+    std::fs::write(&fake, b"not a library").unwrap();
+    let lib = library(None, Some(fake.clone()));
+    assert!(lib.state.tools.pdf(&lib.state.config).is_none());
+
+    // The helper itself: it fails, and prints nothing where its answer would be.
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_stl-server"))
+        .args(["pdf-thumb", "--pdfium"])
+        .arg(&fake)
+        .arg("--check")
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty(), "{:?}", String::from_utf8_lossy(&out.stdout));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("cannot load pdfium"));
+}

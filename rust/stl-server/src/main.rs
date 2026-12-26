@@ -41,6 +41,17 @@ const JOB_GRACE: Duration = Duration::from_secs(5);
 const RUNTIME_GRACE: Duration = Duration::from_secs(1);
 
 fn main() {
+    // The PDF helper's standard output is its answer: before logging and the runtime start.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("pdf-thumb") {
+        std::process::exit(match stl_server::tools::pdf_thumb_cli(&args[1..]) {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("{e}");
+                1
+            }
+        });
+    }
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_env("STL_LOG").unwrap_or_else(|_| EnvFilter::new("info")))
         .init();

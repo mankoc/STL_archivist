@@ -372,7 +372,7 @@ by default or Qwen2.5-VL 3B; both can be installed, and choosing an installed on
 it, recorded in `ai/models/selected.txt`), the CLIP
 encoder (`models/clip_image_encoder.onnx`, exported from `openai/clip-vit-base-patch32` by
 Xenova/clip-vit-base-patch32), ONNX Runtime 1.22.0 (the data directory; CPU, DirectML on
-Windows with DirectML 1.15.4 beside it, or CUDA on Linux) and pdfium 7881 (the data
+Windows with DirectML 1.15.4 beside it, or CUDA on Linux) and pdfium 8230 (the data
 directory). The page shows the GPUs found (Linux: the PCI display devices in sysfs; Windows:
 an NVIDIA driver) and offers CUDA for an NVIDIA card and DirectML on Windows by default;
 choosing another variant of an installed component replaces it (restart the server if ONNX
@@ -383,9 +383,12 @@ names from your own mirror instead. Components the configuration points elsewher
 alone. Installing manually works as described below.
 
 **PDF previews** (thumbnails of PDFs inside archives): pdfium from
-[pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) (build 7881): `pdfium.dll`,
+[pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) (build 8230): `pdfium.dll`,
 `libpdfium.so` or `libpdfium.dylib`, beside the server, in the data directory, or set
-`"pdfium"`.
+`"pdfium"`. PDFs come from downloaded archives, so pdfium never runs inside the server: each
+PDF is rendered by a helper process (`stl-server pdf-thumb`, at most four at once) that limits
+its own memory to 1 GB and is stopped after 30 seconds; a PDF that crashes or hangs it just
+gets no thumbnail.
 
 **AI image embeddings** (*Find by Image* and *Duplicates* by AI similarity): ONNX Runtime
 1.17 or newer (`onnxruntime.dll` / `libonnxruntime.so`, set `"onnxruntime"` if it is not

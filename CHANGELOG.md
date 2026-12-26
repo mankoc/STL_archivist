@@ -147,6 +147,10 @@
   - Third-party GitHub Actions are pinned by commit SHA, and Dependabot keeps the pins current.
   - Workflows default to read-only permissions; only the jobs that push or publish get write access.
   - Workflow inputs and step outputs reach scripts through environment variables.
+- **PDF previews render outside the server:**
+  - pdfium now runs in a helper process (`stl-server pdf-thumb`), at most four at once, never inside the server.
+  - The helper limits its own memory to 1 GB and is stopped after 30 seconds. A PDF that crashes or hangs it just gets no thumbnail, and the crawl goes on.
+  - pdfium moves to build 8230 (components and the Docker image), with `pdfium-render` 0.9.8.
 
 ## 2026.50.3 — 2026-12-13
 
