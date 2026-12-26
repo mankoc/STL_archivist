@@ -165,6 +165,11 @@ link to that model alone.
 
 ### Search and filters
 
+**Views** (left of the search box) keeps the current search, filters, sort and the table's
+columns under a name: *Save the current view…*, then pick it from the menu to come back to it
+(× deletes one). Views are yours: other users have their own. A view is the page's address,
+so a link copied from the address bar shows the same models too.
+
 Drag the filter pane's right edge to resize it (a double-click resets it). The details pane's and the Mass edit drawer's left edges work the same way. With the keyboard, Tab to an edge and use the arrow keys (Shift moves it further).
 
 - **Search** (above the table) matches titles, creators, paths and tags.
