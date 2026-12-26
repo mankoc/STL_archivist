@@ -127,6 +127,11 @@ export class Viewer {
      */
     set_offset(key: string, dx: number, dy: number): void;
     /**
+     * Draw the colours files bring (MeshPeek's "File colours": STL, OBJ, PLY and 3MF colours), or the
+     * model colour instead.
+     */
+    set_show_colors(show: boolean): void;
+    /**
      * Show or hide the build plates and volumes of slicer scenes.
      */
     set_show_plates(show: boolean): void;
@@ -193,6 +198,7 @@ export interface InitOutput {
     readonly viewer_set_color_each: (a: number, b: number) => void;
     readonly viewer_set_dark: (a: number, b: number) => void;
     readonly viewer_set_offset: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly viewer_set_show_colors: (a: number, b: number) => void;
     readonly viewer_set_show_plates: (a: number, b: number) => void;
     readonly viewer_set_style: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly viewer_set_visible: (a: number, b: number, c: number, d: number) => void;

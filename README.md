@@ -120,7 +120,7 @@ Version: 2026.51.2
 - **Model viewer** — the 3D models inside an archive (STL, OBJ, PLY, 3MF, Lychee, CHITUBOX, `.ags`)
   in the browser, with the renderer of [MeshPeek](https://github.com/mankoc/meshpeek)
   (WebGPU or WebGL2): a folder tree of the files, several shown together, per-file colour,
-  material and wireframe, a view cube; in the desktop app, **Open in MeshPeek** when it is installed (found
+  material and wireframe, the colours files bring (STL, PLY, OBJ polypaint, 3MF; a *File colours* switch), a view cube; in the desktop app, **Open in MeshPeek** when it is installed (found
   on the `PATH` or in Program Files, or chosen in *Settings → Account*)
 - **Open in packer** (desktop app) — opens a model's archive in an archive program: PeaZip
   or 7-Zip when installed, or the program chosen in *Settings → Account*

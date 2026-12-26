@@ -308,6 +308,14 @@ export class Viewer {
         wasm.viewer_set_offset(this.__wbg_ptr, ptr0, len0, dx, dy);
     }
     /**
+     * Draw the colours files bring (MeshPeek's "File colours": STL, OBJ, PLY and 3MF colours), or the
+     * model colour instead.
+     * @param {boolean} show
+     */
+    set_show_colors(show) {
+        wasm.viewer_set_show_colors(this.__wbg_ptr, show);
+    }
+    /**
      * Show or hide the build plates and volumes of slicer scenes.
      * @param {boolean} show
      */

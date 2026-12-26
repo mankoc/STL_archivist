@@ -79,7 +79,7 @@ const CUBE = 34; // half-size in CSS pixels
 const CUBE_BOX = CUBE * 2 + 24; // the cube's square, margin included
 const AXIS_TINT = { x: "230, 70, 70", y: "90, 200, 90", z: "90, 130, 255" };
 
-export function ViewerCanvas({ ref, id, files, sizes, styles, colorEach, plates, spread, focus, info, onInfoClose, onStatus, onWireframeKey, tools }: {
+export function ViewerCanvas({ ref, id, files, sizes, styles, colorEach, fileColors, plates, spread, focus, info, onInfoClose, onStatus, onWireframeKey, tools }: {
   ref?: Ref<ViewerHandle>;
   id: number;
   /** The files to show (member names). */
@@ -88,6 +88,8 @@ export function ViewerCanvas({ ref, id, files, sizes, styles, colorEach, plates,
   sizes: Record<string, number | null | undefined>;
   styles: Record<string, FileStyle>;
   colorEach: boolean;
+  /** Draw the colours files bring (STL, OBJ, PLY, 3MF); off: the model colour. */
+  fileColors: boolean;
   plates: boolean;
   /** Show the files side by side on the XY plane (spread.ts) instead of where they place themselves. */
   spread: boolean;
@@ -334,9 +336,10 @@ export function ViewerCanvas({ ref, id, files, sizes, styles, colorEach, plates,
   useEffect(() => {
     if (!ready) return;
     viewerRef.current!.set_color_each(colorEach);
+    viewerRef.current!.set_show_colors(fileColors);
     viewerRef.current!.set_show_plates(plates);
     draw();
-  }, [ready, colorEach, plates, draw]);
+  }, [ready, colorEach, fileColors, plates, draw]);
 
   // Spread out: the shown files side by side, again whenever they change; otherwise every
   // loaded file (hidden ones too) where it places itself. Switching it frames the view.

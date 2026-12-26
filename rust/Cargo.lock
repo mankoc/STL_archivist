@@ -3204,8 +3204,8 @@ dependencies = [
 
 [[package]]
 name = "meshpeek-core"
-version = "0.5.10"
-source = "git+https://github.com/mankoc/meshpeek?tag=v0.5.10#aa577389e256f3b8fa0bb6250830bfb06dc63738"
+version = "0.5.17"
+source = "git+https://github.com/mankoc/meshpeek?tag=v0.5.17#2df099a32718f57e40368602a82b392166790e74"
 dependencies = [
  "aes 0.8.4",
  "base64 0.22.1",
@@ -3224,8 +3224,8 @@ dependencies = [
 
 [[package]]
 name = "meshpeek-render"
-version = "0.5.10"
-source = "git+https://github.com/mankoc/meshpeek?tag=v0.5.10#aa577389e256f3b8fa0bb6250830bfb06dc63738"
+version = "0.5.17"
+source = "git+https://github.com/mankoc/meshpeek?tag=v0.5.17#2df099a32718f57e40368602a82b392166790e74"
 dependencies = [
  "bytemuck",
  "glam",

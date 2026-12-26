@@ -276,7 +276,10 @@ pages are in one menu at the top (Alt+4 opens it).
   files and **0**–**6** pick the standard views; the view cube (top right) turns with the
   model: clicking a face looks from that side (Top, Front, Right…), dragging the cube turns
   the view. The buttons top left switch the
-  wireframe, *Colour each model*, the build plate and **Spread out**, which puts the shown
+  wireframe, *Colour each model*, *File colours* (the colours files bring: per-triangle
+  colours in binary STLs from VisCAM, SolidView or Magics, vertex and face colours in PLY,
+  ZBrush polypaint in OBJ, colours in 3MF; off shows the model colour instead), the build
+  plate and **Spread out**, which puts the shown
   files side by side on the build plane (in rows, each file with its supports; heights stay)
   instead of where each file places them, often all on top of each other; switching it back
   returns them. Lychee and CHITUBOX scenes show their supports and build plate. Editors also
