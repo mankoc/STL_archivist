@@ -11,7 +11,8 @@ export default defineConfig({
     },
   },
   test: {
-    environment: "jsdom",
+    // Node by default: tests that need browser globals say `@vitest-environment jsdom` at their top.
+    environment: "node",
     globals: true,
     css: false,
   },

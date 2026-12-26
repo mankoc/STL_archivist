@@ -183,7 +183,8 @@ React 19 + Mantine 8 + TanStack Query/Table/Virtual. All requests go through
 hand-write API types. After a server route or schema change run `npm run gen:api` (the cargo
 test `web_client_types_are_current` enforces it). Keep view logic testable as pure functions
 next to the component (`filters.ts`, `rowBlocks.ts`, `columns.ts`, `grid.ts`, …) with a
-vitest file. Query keys a library change invalidates are listed in `api/events.ts`
+vitest file. Tests run in Node; one that needs browser globals (`window`, `document`,
+`localStorage`) starts with `// @vitest-environment jsdom`. Query keys a library change invalidates are listed in `api/events.ts`
 (`LIBRARY_KEYS`). Per-user preferences go through `/api/me/settings`; `localStorage` only for
 conveniences (wrap it in try/catch). Pages are hash routes (`shell/route.ts`).
 

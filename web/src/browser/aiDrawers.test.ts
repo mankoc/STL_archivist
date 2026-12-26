@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // The AI drawers rendered with a stand-in API: asking, the job finishing, the result shown.
 import { MantineProvider } from "@mantine/core";
 import { Notifications } from "@mantine/notifications";

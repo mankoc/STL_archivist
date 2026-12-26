@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { CARD_WIDTH, cardLayout, cardMark, clickMods, clampCard, columnsFor, GRID_CARD_KEY, infoLines, loadCardInfo, loadCardWidth, pagesFor, saveCardInfo, saveCardWidth } from "./grid";
 
 describe("grid", () => {

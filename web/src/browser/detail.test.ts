@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { detailFacts, loadTab, middlePath, moveImage, orderedImages, saveTab } from "./detail";
 
 describe("detail facts", () => {
