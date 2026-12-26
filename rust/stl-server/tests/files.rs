@@ -130,6 +130,26 @@ async fn archives_download_and_client_paths() {
     let remote = send_from(&state, REMOTE, request("GET", &format!("/api/models/{id}"), Some(&token), None)).await.json();
     assert_eq!(remote["client_path"], r"\\nas\stl\Drachen Büste.zip", "a remote client gets the mapped path");
 
+    // A record that climbs out of its library (written straight into the database:
+    // imports refuse one) names no file, though the one it points at is there.
+    let outside = state
+        .db
+        .with_tx(|c| {
+            c.execute(
+                "INSERT INTO models (title, library_id, rel_path, rel_folder, archive_hash, is_missing, to_print) \
+                 SELECT 'x', library_id, '../server.db', '', 'h2', 0, 0 FROM models WHERE id = ?1",
+                [id],
+            )?;
+            Ok::<_, rusqlite::Error>(c.last_insert_rowid())
+        })
+        .unwrap();
+    assert!(dir.path().join("server.db").is_file());
+    let r = send_from(&state, LOCAL, request("GET", &format!("/api/models/{outside}/archive"), Some(&token), None)).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let page = send_from(&state, LOCAL, request("GET", &format!("/api/models/{outside}"), Some(&token), None)).await;
+    assert_eq!(page.status, StatusCode::OK, "the record itself still shows");
+    assert!(page.json()["archive_path"].is_null(), "{:?}", page.json());
+
     std::fs::remove_file(&archive).unwrap();
     let r = send_from(&state, LOCAL, request("GET", &format!("/api/models/{id}/archive"), Some(&token), None)).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);

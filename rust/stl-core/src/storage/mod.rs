@@ -100,19 +100,24 @@ pub fn open(path: &Path) -> Result<Connection> {
 }
 
 /// `path_join(root, rel)`: an absolute path in this system's spelling;
-/// `posix_join(root, rel)`: the same in `/` form. NULL in, NULL out.
+/// `posix_join(root, rel)`: the same in `/` form, where `rel` may also be `''`
+/// (a folder: the root). NULL in, NULL out, and NULL for a `rel` that could
+/// name something outside the root ([`crate::relpath::is_valid`]): every
+/// archive path comes from here, so a row from another server or a backup
+/// that climbs out of its library names no file at all.
 /// Also `fuzzy_match(text, query)` ([`crate::fuzzy::matches`]; NULL text: 0).
 pub fn add_path_functions(conn: &Connection) -> Result<()> {
+    use crate::relpath::is_valid;
     use rusqlite::functions::FunctionFlags;
     let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
     conn.create_scalar_function("path_join", 2, flags, |ctx| {
         let root: Option<String> = ctx.get(0)?;
-        let rel: Option<String> = ctx.get(1)?;
+        let rel = ctx.get::<Option<String>>(1)?.filter(|r| is_valid(r));
         Ok(root.zip(rel).map(|(root, rel)| crate::relpath::join(&root, &rel)))
     })?;
     conn.create_scalar_function("posix_join", 2, flags, |ctx| {
         let root: Option<String> = ctx.get(0)?;
-        let rel: Option<String> = ctx.get(1)?;
+        let rel = ctx.get::<Option<String>>(1)?.filter(|r| r.is_empty() || is_valid(r));
         Ok(root.zip(rel).map(|(root, rel)| crate::relpath::posix_join(&root, &rel)))
     })?;
     conn.create_scalar_function("fuzzy_match", 2, flags, |ctx| {
@@ -467,6 +472,20 @@ fn add_missing_columns(tx: &Transaction, report: &mut MigrateReport) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn joined_paths_stay_below_their_root() {
+        let conn = Connection::open_in_memory().unwrap();
+        add_path_functions(&conn).unwrap();
+        let join = |f: &str, rel: &str| -> Option<String> { conn.query_row(&format!("SELECT {f}('/srv/stl', ?1)"), [rel], |r| r.get(0)).unwrap() };
+        assert_eq!(join("posix_join", "Studio/a.zip").as_deref(), Some("/srv/stl/Studio/a.zip"));
+        assert_eq!(join("posix_join", "").as_deref(), Some("/srv/stl"), "a folder: the root");
+        assert!(join("path_join", "Studio/a.zip").is_some());
+        assert_eq!(join("path_join", ""), None, "an archive is never the root");
+        for bad in ["../server.db", "Studio/../../x", "/etc/passwd", "C:/Windows/x", "a//b"] {
+            assert_eq!((join("path_join", bad), join("posix_join", bad)), (None, None), "{bad}");
+        }
+    }
 
     #[test]
     fn fresh_database_gets_the_whole_schema() {

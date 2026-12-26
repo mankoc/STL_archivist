@@ -29,6 +29,11 @@
   `localhost`, `127.0.0.1` or `[::1]`. Before, a web page whose name its owner pointed at the server's machine (DNS
   rebinding) could create the administrator of a new server, or of the desktop's new local library, with its own
   password. On another name of the server's machine, the setup screen now says to use `http://localhost:<port>`.
+- **Imports stay inside their library folders:** importing a library package, or a sync, accepted records whose paths
+  climbed out of their library folder (`../…`), so a damaged or crafted package, or a compromised remote server, could
+  make *Download* (open to viewers) serve any file the server can read, its own `server.db` included; delete, sort and
+  rename would act on such a path as well. Such a package is now refused before anything changes, and a record like
+  that already in a library names no file: downloads, the viewer and file operations skip it.
 
 ## 2026.50.3 — 2026-12-13
 

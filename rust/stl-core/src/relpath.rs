@@ -61,17 +61,8 @@ pub fn on_disk(path: &str) -> String {
 impl RelPath {
     /// A stored relative path, checked.
     pub fn parse(s: &str) -> Result<RelPath, String> {
-        if s.is_empty() {
-            return Err("an empty relative path".into());
-        }
-        if s.starts_with('/') || s.contains('\\') && cfg!(windows) || s.as_bytes().get(1) == Some(&b':') {
-            return Err(format!("{s:?} is not a relative path"));
-        }
-        let n: String = s.nfc().collect();
-        if n.split('/').any(|p| p.is_empty() || p == "." || p == "..") {
-            return Err(format!("{s:?} has an empty, . or .. part"));
-        }
-        Ok(RelPath(n))
+        check(s)?;
+        Ok(RelPath(s.nfc().collect()))
     }
 
     /// `abs` relative to `root`, or `None` when it is not below `root`.
@@ -116,6 +107,27 @@ impl fmt::Display for RelPath {
     }
 }
 
+/// What [`RelPath::parse`] refuses (normalizing changes none of it).
+fn check(s: &str) -> Result<(), String> {
+    if s.is_empty() {
+        return Err("an empty relative path".into());
+    }
+    if s.starts_with('/') || s.contains('\\') && cfg!(windows) || s.as_bytes().get(1) == Some(&b':') {
+        return Err(format!("{s:?} is not a relative path"));
+    }
+    if s.split('/').any(|p| p.is_empty() || p == "." || p == "..") {
+        return Err(format!("{s:?} has an empty, . or .. part"));
+    }
+    Ok(())
+}
+
+/// Whether `rel` is a relative path [`RelPath::parse`] takes: joined to a root,
+/// it names something below that root. A row from another server or a backup
+/// may hold anything; the crawler stores only such paths.
+pub fn is_valid(rel: &str) -> bool {
+    check(rel).is_ok()
+}
+
 /// `root` joined with a `/`-separated relative path (or folder; `""` gives the
 /// root), spelled with this system's separator throughout (a root stored as
 /// `F:/STL` gives `F:\STL\…` on Windows, not `F:/STL\…`).
@@ -147,9 +159,12 @@ mod tests {
     #[test]
     fn parses_only_portable_relative_paths() {
         assert_eq!(RelPath::parse("Studio/2024-01 Release/Dragon.zip").unwrap().as_str(), "Studio/2024-01 Release/Dragon.zip");
-        for bad in ["", "/abs/x.zip", "C:/x.zip", "a//b.zip", "a/./b.zip", "a/../b.zip", "a/"] {
+        for bad in ["", "/abs/x.zip", "C:/x.zip", "a//b.zip", "a/./b.zip", "a/../b.zip", "a/", "../x.zip", ".."] {
             assert!(RelPath::parse(bad).is_err(), "{bad}");
+            assert!(!is_valid(bad), "{bad}");
         }
+        assert!(is_valid("Studio/..Dragon../x.zip"), "dots inside a name");
+        assert_eq!(is_valid(r"..\x.zip"), !cfg!(windows), "a backslash is a separator only on Windows");
         // Decomposed (macOS) and composed spellings are the same path.
         let decomposed = "Bu\u{0308}ste.zip";
         assert_eq!(RelPath::parse(decomposed).unwrap().as_str(), "B\u{00fc}ste.zip");

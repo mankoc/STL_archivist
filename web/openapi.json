@@ -7094,7 +7094,7 @@
           },
           {
             "type": "object",
-            "description": "Import a library package (a backup, from this server or another one)\nfrom the backups list (administrators). Lists its folders and checks\ntheir archives under `roots` (folder uuid → root here; a folder not\ngiven keeps its root when that is a folder here). With `apply` (and\n`confirm: \"REPLACE\"`), backs this library up (`…_pre_import.7z`) and\nreplaces it with the package, the folders at their new roots; user\naccounts stay. `rules` (path starts) map the folders `roots` does not\nname; `backup_first: false` skips the backup (a sync's choice).",
+            "description": "Import a library package (a backup, from this server or another one)\nfrom the backups list (administrators). Lists its folders and checks\ntheir archives under `roots` (folder uuid → root here; a folder not\ngiven keeps its root when that is a folder here). With `apply` (and\n`confirm: \"REPLACE\"`), backs this library up (`…_pre_import.7z`) and\nreplaces it with the package, the folders at their new roots; user\naccounts stay. `rules` (path starts) map the folders `roots` does not\nname; `backup_first: false` skips the backup (a sync's choice). A\npackage whose records point outside their folders is refused.",
             "required": [
               "name",
               "kind"

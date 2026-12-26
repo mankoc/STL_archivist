@@ -81,6 +81,10 @@ pub(super) fn import_library(
     let dir = stage_package(lib, job, &src, name)?;
     let db = dir.join(backup::DB_FILE);
     let mut conn = storage::open(&db).map_err(db_err)?;
+    // A crafted package (or a remote's) could point records anywhere on this server.
+    if let Some(bad) = libraries::outside_path(&conn).map_err(db_err)? {
+        return Err(format!("the package names a file outside its library folders ({bad}); nothing was changed"));
+    }
     let folders = libraries::list(&conn).map_err(db_err)?;
     let groups = libraries::groups(&conn).map_err(db_err)?;
     if let Some(uuid) = roots.keys().find(|u| !folders.iter().any(|f| &f.uuid == *u)) {

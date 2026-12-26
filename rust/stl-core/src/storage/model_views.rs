@@ -65,8 +65,8 @@ pub fn archive_folders(conn: &Connection) -> Result<Vec<String>> {
         "SELECT DISTINCT posix_join(l.root, g.rel_folder) AS f FROM (SELECT DISTINCT library_id, rel_folder FROM models) g \
          JOIN libraries l ON l.id = g.library_id ORDER BY f",
     )?;
-    let v: Vec<String> = st.query_map([], |r| r.get(0))?.collect::<Result<_>>()?;
-    Ok(v.into_iter().filter(|f| !f.is_empty()).collect())
+    let v: Vec<Option<String>> = st.query_map([], |r| r.get(0))?.collect::<Result<_>>()?;
+    Ok(v.into_iter().flatten().filter(|f| !f.is_empty()).collect())
 }
 
 /// `{model_id: [thumbnail_path, ...]}` in image order (every id present).

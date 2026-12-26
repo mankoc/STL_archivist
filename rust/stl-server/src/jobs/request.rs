@@ -107,7 +107,8 @@ pub enum JobRequest {
     /// `confirm: "REPLACE"`), backs this library up (`…_pre_import.7z`) and
     /// replaces it with the package, the folders at their new roots; user
     /// accounts stay. `rules` (path starts) map the folders `roots` does not
-    /// name; `backup_first: false` skips the backup (a sync's choice).
+    /// name; `backup_first: false` skips the backup (a sync's choice). A
+    /// package whose records point outside their folders is refused.
     ImportLibrary {
         name: String,
         #[serde(default)]

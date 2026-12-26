@@ -25,19 +25,25 @@ fn write_zip(path: &Path, members: &[(&str, &[u8])]) {
     z.finish().unwrap();
 }
 
-async fn run(lib: &TestLib, token: &str, body: Value) -> Value {
+/// A job, run to its end (done or not).
+async fn finish(lib: &TestLib, token: &str, body: Value) -> Value {
     let r = call(&lib.state, "POST", "/api/jobs", Some(token), Some(body)).await;
     assert_eq!(r.status, StatusCode::ACCEPTED, "{:?}", r.json());
     let id = r.json()["id"].as_u64().unwrap();
     for _ in 0..300 {
         let v = call(&lib.state, "GET", &format!("/api/jobs/{id}"), Some(token), None).await.json();
         if !matches!(v["job"]["state"].as_str(), Some("queued" | "running")) {
-            assert_eq!(v["job"]["state"], "done", "{v}");
             return v;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     panic!("job {id} did not finish");
+}
+
+async fn run(lib: &TestLib, token: &str, body: Value) -> Value {
+    let v = finish(lib, token, body).await;
+    assert_eq!(v["job"]["state"], "done", "{v}");
+    v
 }
 
 async fn library() -> (TestLib, String, std::path::PathBuf) {
@@ -290,6 +296,50 @@ async fn export_and_import_with_new_roots() {
     assert_eq!(r.status, StatusCode::CONFLICT);
     assert_eq!(call(&b.state, "GET", "/api/libraries", Some(&ed), None).await.status, StatusCode::OK);
     b.state.importing.store(false, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// A package whose records climb out of their library folder (a crafted one, or
+/// a compromised remote's) is refused before anything is replaced.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_package_pointing_outside_its_folders_is_refused() {
+    let b = empty_library();
+    let admin = b.user("boss", Role::Admin);
+    let ed = b.user("ed", Role::Editor);
+    let mine = b.dir.path().join("mine");
+    write_zip(&mine.join("Orc.zip"), &[("orc.stl", b"solid o\nendsolid\n")]);
+    run(&b, &ed, json!({"kind": "crawl", "folder": mine.to_string_lossy(), "pattern": "{title}"})).await;
+
+    let work = tempfile::tempdir().unwrap();
+    let db = work.path().join("models.db");
+    stl_core::storage::migrate(&db, &stl_core::storage::Vectors::default()).unwrap();
+    let mut c = stl_core::storage::open(&db).unwrap();
+    {
+        // A folder at a root that exists here, and a record naming this server's accounts.
+        use stl_core::storage::libraries::{Target, create};
+        let tx = c.transaction().unwrap();
+        let id = create(&tx, &mine.to_string_lossy(), Target::New("Mine"), None, None).unwrap();
+        tx.execute(
+            "INSERT INTO models (title, library_id, rel_path, rel_folder, archive_hash, is_missing, to_print) VALUES ('x', ?1, '../server.db', '', 'h', 0, 0)",
+            [id],
+        )
+        .unwrap();
+        tx.commit().unwrap();
+    }
+    let store = stl_core::thumbstore::ThumbStore::open(&work.path().join("thumbs")).unwrap();
+    let package = work.path().join("crafted.7z");
+    stl_core::backup::write(&c, &store, None, &package, &stl_core::control::Control::new()).unwrap();
+    store.close();
+    let r = upload(&b, &admin, std::fs::read(&package).unwrap()).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.json());
+    let pkg = r.json()["name"].as_str().unwrap().to_string();
+
+    for body in [json!({"kind": "import_library", "name": pkg}), json!({"kind": "import_library", "name": pkg, "apply": true, "confirm": "REPLACE"})] {
+        let v = finish(&b, &admin, body).await;
+        assert_eq!(v["job"]["state"], "failed", "{v}");
+        assert!(v["job"]["message"].as_str().unwrap().contains(r#"models.rel_path "../server.db""#), "{v}");
+    }
+    assert_eq!(count(&b, "SELECT count(*) FROM models").await, 1, "nothing was replaced");
+    assert_eq!(count(&b, "SELECT count(*) FROM models WHERE title = 'Orc'").await, 1);
 }
 
 /// A package from before libraries is brought up to date when imported: the
