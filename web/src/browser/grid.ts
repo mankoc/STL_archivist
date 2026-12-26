@@ -32,6 +32,17 @@ export const CARD_INFO = [
 ] as const;
 export type CardInfo = (typeof CARD_INFO)[number]["value"];
 
+/** How a card is marked: the open model (outlined), another selected one (tinted), or neither. */
+export function cardMark(id: number, current: number | null | undefined, selected: ReadonlySet<number> | undefined): "current" | "selected" | undefined {
+  if (id === current) return "current";
+  return selected?.has(id) ? "selected" : undefined;
+}
+
+/** A click's modifiers, as the table reads them (Cmd counts as Ctrl on a Mac). */
+export function clickMods(e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): { ctrl: boolean; shift: boolean } {
+  return { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey };
+}
+
 /** The lines a card shows for `shown`, in [`CARD_INFO`] order (a missing value is blank). */
 export function infoLines(cell: Schemas["Cell"], shown: readonly CardInfo[]): string[] {
   const value: Record<CardInfo, () => string> = {

@@ -16,13 +16,15 @@ import {
 import { ImageViewer, type ViewerImage } from "./ImageViewer";
 import type { Sort } from "./ModelTable";
 
-export function GridView({ ids, selected, sort, onSort, onOpen, onContextMenu }: {
+export function GridView({ ids, selected, marked, sort, onSort, onOpen, onContextMenu }: {
   ids: number[];
+  /** The open model, and every selected one. */
   selected: number | null;
+  marked?: ReadonlySet<number>;
   /** The browser's sort (shared with the table). */
   sort: Sort | null;
   onSort: (sort: Sort | null) => void;
-  onOpen: (id: number) => void;
+  onOpen: (id: number, mods: { ctrl: boolean; shift: boolean }) => void;
   onContextMenu?: (id: number, e: React.MouseEvent) => void;
 }) {
   const queryClient = useQueryClient();
@@ -85,7 +87,7 @@ export function GridView({ ids, selected, sort, onSort, onOpen, onContextMenu }:
           }} />
       </Group>
       <Box style={{ flex: 1, minHeight: 0 }}>
-        <CellGrid count={ids.length} cell={(i) => byId.get(ids[i])} cardWidth={cardWidth} info={info} selected={selected}
+        <CellGrid count={ids.length} cell={(i) => byId.get(ids[i])} cardWidth={cardWidth} info={info} selected={selected} marked={marked}
           onOpen={onOpen} onDoubleClick={(id) => void openImages(id)} onContextMenu={onContextMenu} onRange={onRange} />
       </Box>
       {viewer && (

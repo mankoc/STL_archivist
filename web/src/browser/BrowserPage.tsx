@@ -437,9 +437,9 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
               }}
             />
           ) : view === "grid" ? (
-            <GridView ids={order} selected={selection.current} sort={sort} onSort={setSort} onOpen={(id) => {
+            <GridView ids={order} selected={selection.current} marked={selection.ids} sort={sort} onSort={setSort} onOpen={(id, mods) => {
                 setDetailsClosed(null);
-                setSelection((s) => click(s, order, id, { ctrl: false, shift: false }));
+                setSelection((s) => click(s, order, id, mods));
               }}
               onContextMenu={openMenu} />
           ) : (

@@ -119,7 +119,7 @@ export function FoldersPage() {
               <Text size="sm" c="dimmed" px="sm" pt="xs">No archives are directly in this folder: tick Include subfolders to see those below it.</Text>
             )}
             <Box style={{ flex: 1, minHeight: 0 }}>
-              <CellGrid count={cells.data?.length ?? 0} cell={(i) => cells.data?.[i]} cardWidth={cardWidth} selected={open} onOpen={setOpen} />
+              <CellGrid count={cells.data?.length ?? 0} cell={(i) => cells.data?.[i]} cardWidth={cardWidth} selected={open} onOpen={(id) => setOpen(id)} />
             </Box>
           </Stack>
         )}

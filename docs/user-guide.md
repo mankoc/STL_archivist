@@ -205,7 +205,9 @@ Drag the filter pane's right edge to resize it (a double-click resets it).
   date, file size, added, path, sculptor, collection; the arrow flips the direction) and picks what
   shows below each title (creator, file name, path, file size, date, added). Double-click an image to
   see the model's images at full size.
-- Click a row to select it; **Ctrl**-click adds or removes rows; **Shift**-click selects a range.
+- Click a row (or an image in the grid) to select it; **Ctrl**-click adds or removes rows;
+  **Shift**-click selects a range. In the grid the open model is outlined and the other selected
+  ones are tinted.
   The count of selected models shows above the table. The keys do the same (↑/↓, Shift+↑/↓,
   Space, Esc), and act on the selection: see [Keyboard and mouse](#keyboard-and-mouse), or press
   **?** (or the keyboard button above the table).

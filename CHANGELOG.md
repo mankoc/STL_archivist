@@ -110,6 +110,9 @@
   filled in and *replace* on, so the sample shows every value that changes before you apply. Mass edit's *Path
   pattern* also starts with the pattern of the selected models' folder when they share one
   (`POST /api/models/pattern`; `POST /api/libraries/folders/{id}/models` lists a folder pattern's archives).
+- **Selection in the image grid:** Ctrl-click (Cmd on a Mac) adds or removes a model and Shift-click selects a range,
+  as in the table; the open model is outlined and the other selected ones are tinted, so Mass edit, Rescan and the
+  right-click menu can act on a selection made by looking at the images.
 
 ## 2026.50.3 — 2026-12-13
 
