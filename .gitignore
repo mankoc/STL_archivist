@@ -16,6 +16,9 @@ rust/fuzz/target/
 rust/fuzz/corpus/
 rust/fuzz/artifacts/
 rust/fuzz/Cargo.lock
+# Playwright output (npm run e2e)
+web/test-results/
+web/playwright-report/
 *.pdb
 .env
 todo.md

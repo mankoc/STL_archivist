@@ -186,6 +186,10 @@
   could see (never below an unreadable folder), moves matched by hash then by unique name and size with their
   edits kept, deletion in scope and flagging elsewhere, an empty listing flagging instead of deleting, flagged
   records unflagged when found again.
+- **End-to-end smoke suite:** `npm run e2e` in `web/` (Playwright, run by hand in the installed Edge or Chrome)
+  starts the debug server on a temporary data directory with fixture archives and an administrator from
+  `stl-server create-admin`, then signs in, crawls, searches, filters, mass edits, opens the model viewer and
+  saves a setting.
 
 ## 2026.50.3 — 2026-12-13
 
