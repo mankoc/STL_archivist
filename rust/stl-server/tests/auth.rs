@@ -136,6 +136,40 @@ async fn attempts_sent_together_do_not_pass_the_lockout() {
     assert!((5..=8).contains(&checked), "{checked} of 16 passwords were checked");
 }
 
+/// A user keeps at most 200 settings (2 MB in all), also when the changes come
+/// together: the limit is checked by the write itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn settings_are_limited_per_user() {
+    let lib = empty_library();
+    let token = lib.user("mia", Role::Viewer);
+    for i in 0..195 {
+        let r = call(&lib.state, "PUT", &format!("/api/me/settings/k{i}"), Some(&token), Some(json!(i))).await;
+        assert_eq!(r.status, StatusCode::NO_CONTENT);
+    }
+    let puts: Vec<_> = (0..20)
+        .map(|i| {
+            let (s, token) = (lib.state.clone(), token.clone());
+            tokio::spawn(async move { call(&s, "PUT", &format!("/api/me/settings/more{i}"), Some(&token), Some(json!(i))).await })
+        })
+        .collect();
+    let mut stored = 0;
+    for p in puts {
+        let r = p.await.unwrap();
+        match r.status {
+            StatusCode::NO_CONTENT => stored += 1,
+            StatusCode::BAD_REQUEST => assert!(r.json()["error"].as_str().unwrap().contains("at most 200 settings"), "{:?}", r.json()),
+            other => panic!("{other}: {:?}", r.json()),
+        }
+    }
+    assert_eq!(stored, 5, "exactly up to the limit");
+    let all = call(&lib.state, "GET", "/api/me/settings", Some(&token), None).await.json();
+    assert_eq!(all.as_object().unwrap().len(), 200);
+    // A setting kept still changes, and a removed one makes room.
+    assert_eq!(call(&lib.state, "PUT", "/api/me/settings/k0", Some(&token), Some(json!("zero"))).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(call(&lib.state, "DELETE", "/api/me/settings/k1", Some(&token), None).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(call(&lib.state, "PUT", "/api/me/settings/last", Some(&token), Some(json!(1))).await.status, StatusCode::NO_CONTENT);
+}
+
 #[tokio::test]
 async fn only_admins_manage_users() {
     let lib = empty_library();

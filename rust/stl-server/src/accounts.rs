@@ -24,6 +24,10 @@ const TOUCH_SECS: i64 = 60;
 pub const MIN_PASSWORD: usize = 8;
 pub const MAX_NAME: usize = 64;
 const MAX_SETTING_BYTES: usize = 64 * 1024;
+/// The settings one user may keep: so many keys, of so many bytes in all (keys
+/// and values), so that nobody can make `server.db` grow without end.
+pub const MAX_SETTINGS: usize = 200;
+pub const MAX_SETTINGS_BYTES: usize = 2 * 1024 * 1024;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS users (
@@ -404,12 +408,28 @@ pub fn set_setting(conn: &Connection, user_id: i64, key: &str, value: &serde_jso
     if text.len() > MAX_SETTING_BYTES {
         return Err(AccountError::Invalid(format!("a setting holds at most {MAX_SETTING_BYTES} bytes")));
     }
-    conn.execute(
-        "INSERT INTO user_settings (user_id, key, value) VALUES (?1, ?2, ?3) \
-         ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
-        params![user_id, key, text],
+    // The user's other settings, as the limits count them.
+    const OTHERS: &str = "FROM user_settings WHERE user_id = ?1 AND key <> ?2";
+    // Checked by the statement that writes, so that changes sent together cannot
+    // all pass the limits before any of them is written.
+    let written = conn.execute(
+        &format!(
+            "INSERT INTO user_settings (user_id, key, value) SELECT ?1, ?2, ?3 \
+             WHERE (SELECT COUNT(*) {OTHERS}) < ?4 \
+               AND (SELECT COALESCE(SUM(LENGTH(CAST(key AS BLOB)) + LENGTH(CAST(value AS BLOB))), 0) {OTHERS}) + ?5 <= ?6 \
+             ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value"
+        ),
+        params![user_id, key, text, MAX_SETTINGS as i64, (key.len() + text.len()) as i64, MAX_SETTINGS_BYTES as i64],
     )?;
-    Ok(())
+    if written > 0 {
+        return Ok(());
+    }
+    let others: i64 = conn.query_row(&format!("SELECT COUNT(*) {OTHERS}"), params![user_id, key], |r| r.get(0))?;
+    Err(AccountError::Invalid(if others >= MAX_SETTINGS as i64 {
+        format!("you can keep at most {MAX_SETTINGS} settings: remove some first")
+    } else {
+        format!("your settings can take at most {} MB in all: remove some first", MAX_SETTINGS_BYTES / (1024 * 1024))
+    }))
 }
 
 pub fn delete_setting(conn: &Connection, user_id: i64, key: &str) -> Result<()> {
@@ -528,5 +548,40 @@ mod tests {
         assert!(matches!(set_setting(&c, u.id, "bad key", &serde_json::json!(1)), Err(AccountError::Invalid(_))));
         let big = serde_json::json!("x".repeat(MAX_SETTING_BYTES));
         assert!(matches!(set_setting(&c, u.id, "big", &big), Err(AccountError::Invalid(_))));
+    }
+
+    #[test]
+    fn settings_are_limited_per_user() {
+        let c = db();
+        let u = create_user(&c, "u", "password1", Role::Viewer).unwrap();
+        let other = create_user(&c, "o", "password1", Role::Viewer).unwrap();
+        let invalid = |r: Result<()>| match r {
+            Err(AccountError::Invalid(m)) => m,
+            other => panic!("{other:?}"),
+        };
+        // So many keys: then only those already kept change.
+        set_setting(&c, u.id, "table.columns", &serde_json::json!(["title"])).unwrap();
+        for i in 1..MAX_SETTINGS {
+            set_setting(&c, u.id, &format!("k{i}"), &serde_json::json!(i)).unwrap();
+        }
+        assert!(invalid(set_setting(&c, u.id, "one.more", &serde_json::json!(1))).contains("at most 200 settings"));
+        set_setting(&c, u.id, "table.columns", &serde_json::json!(["title", "creator"])).unwrap();
+        set_setting(&c, other.id, "one.more", &serde_json::json!(1)).expect("each user has their own");
+        delete_setting(&c, u.id, "k1").unwrap();
+        set_setting(&c, u.id, "one.more", &serde_json::json!(1)).unwrap();
+
+        // So many bytes in all, counted in bytes (not characters), the key's too.
+        let c = db();
+        let u = create_user(&c, "u", "password1", Role::Viewer).unwrap();
+        let value = serde_json::json!("é".repeat(MAX_SETTING_BYTES / 2 - 1)); // 64 KiB with its quotes
+        assert_eq!(value.to_string().len(), MAX_SETTING_BYTES);
+        let fits = MAX_SETTINGS_BYTES / (MAX_SETTING_BYTES + 3);
+        for i in 0..fits {
+            set_setting(&c, u.id, &format!("v{i:02}"), &value).unwrap();
+        }
+        assert!(invalid(set_setting(&c, u.id, "v99", &value)).contains("2 MB"));
+        set_setting(&c, u.id, "v00", &value).expect("a setting kept may change within the limit");
+        set_setting(&c, u.id, "v00", &serde_json::json!(1)).unwrap();
+        set_setting(&c, u.id, "v99", &value).expect("room again");
     }
 }

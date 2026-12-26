@@ -2412,7 +2412,7 @@
         "tags": [
           "users"
         ],
-        "summary": "Store one of your settings (the body is its JSON value, at most 64 KB).",
+        "summary": "Store one of your settings (the body is its JSON value, at most 64 KB). Each\nuser keeps at most 200 settings, of 2 MB in all.",
         "operationId": "put_me_settings_by_key",
         "parameters": [
           {

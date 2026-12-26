@@ -70,6 +70,10 @@
   moment), except from addresses where it signed in during the last 30 days. Behind a reverse proxy, list it in
   the new `trusted_proxies` setting (`server.json`, or `STL_TRUSTED_PROXIES`) so that the client address it
   forwards counts; without it, all its clients share the proxy's address, as before.
+- **Per-user settings are limited:** each user keeps at most 200 settings of 2 MB in all (column choices, saved
+  patterns and the like; a setting still holds at most 64 KB), so that no account, a viewer's included, can make
+  `server.db` grow without end. A change beyond the limit is refused with a message saying which; settings already
+  kept can still change within it, and removing one makes room.
 
 ## 2026.50.3 — 2026-12-13
 

@@ -88,7 +88,8 @@ pub async fn settings(State(lib): State<AppState>, me: CurrentUser) -> Result<Js
     Ok(Json(serde_json::Value::Object(s)))
 }
 
-/// Store one of your settings (the body is its JSON value, at most 64 KB).
+/// Store one of your settings (the body is its JSON value, at most 64 KB). Each
+/// user keeps at most 200 settings, of 2 MB in all.
 #[utoipa::path(put, path = "/api/me/settings/{key}", tag = "users", request_body = Object,
     params(("key" = String, Path, description = "Setting key: a-z, A-Z, 0-9, '.', '_', '-'")),
     responses((status = 204), (status = 400, body = crate::error::ErrorBody)))]
