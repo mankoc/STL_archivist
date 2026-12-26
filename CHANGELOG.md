@@ -151,6 +151,11 @@
   - pdfium now runs in a helper process (`stl-server pdf-thumb`), at most four at once, never inside the server.
   - The helper limits its own memory to 1 GB and is stopped after 30 seconds. A PDF that crashes or hangs it just gets no thumbnail, and the crawl goes on.
   - pdfium moves to build 8230 (components and the Docker image), with `pdfium-render` 0.9.8.
+- **Releases stop on known vulnerabilities:**
+  - The Release workflow first runs `tools/audit.py`. A RustSec vulnerability, or a high or critical npm advisory in the web client's shipped packages, stops the release.
+  - Reviewed exceptions go in `.github/audit-allowlist.txt`, with the reason.
+  - Unmaintained crates and lower severities are only reported.
+- **Security updates:** serde_json 1.0.157 (RUSTSEC-2026-0649, -0650, -0659), url 2.5.9 (RUSTSEC-2026-0592) and cookie 0.18.4 (RUSTSEC-2026-0594); yanked serde, pin-project-lite and async-executor versions replaced.
 
 ## 2026.50.3 — 2026-12-13
 

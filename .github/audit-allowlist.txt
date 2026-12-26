@@ -1,0 +1,3 @@
+# Advisories accepted after review, so they do not stop a release (tools/audit.py).
+# One per line: the id (RUSTSEC-… or GHSA-…), then after # why it does not affect
+# StlArchivist and the date of the review. Take a line off once the advisory is gone.
