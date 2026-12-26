@@ -499,6 +499,10 @@ parts. On Windows it finds Node.js, Python and the Windows SDK's `rc.exe` when t
 `PATH`. To run it before every push: `git config core.hooksPath tools/hooks` (a push that only
 deletes branches is not checked; `git push --no-verify` skips it once).
 
+A browser smoke suite runs by hand: `npm run build` and `cargo build -p stl-server`, then
+`npm run e2e` in `web/` (Playwright, in the installed Edge or Chrome): a server on a temporary data
+directory with fixture archives — sign in, crawl, search, filter, mass edit, the model viewer, a setting.
+
 ## License
 
 This project is licensed under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License](https://creativecommons.org/licenses/by-nc-sa/4.0/) (CC BY-NC-SA 4.0).

@@ -11,7 +11,8 @@
     "gen:api": "cd ../rust && cargo run -q -p stl-server -- openapi > ../web/openapi.json && cd ../web && openapi-typescript openapi.json -o src/api/schema.d.ts",
     "check:api": "openapi-typescript openapi.json -o src/api/schema.d.ts --check",
     "gen:viewer": "cd ../rust && cargo build -q -p stl-viewer --target wasm32-unknown-unknown --release && wasm-bindgen --target web --out-dir ../web/src/viewer/wasm --out-name stl_viewer target/wasm32-unknown-unknown/release/stl_viewer.wasm",
-    "lint": "eslint --max-warnings 0 ."
+    "lint": "eslint --max-warnings 0 .",
+    "e2e": "tsc -p e2e && playwright test"
   },
   "dependencies": {
     "@mantine/core": "^8.3.18",
@@ -27,6 +28,8 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.2.0",

@@ -30,6 +30,8 @@ cd rust && cargo build -p stl-server -p stl-desktop && cargo run -p stl-desktop
 cd web && npm install && npm run dev
 npm run build        # web/dist, served by stl-server
 npm test             # vitest
+npm run e2e          # Playwright smoke suite, by hand: needs web/dist (npm run build) and a debug
+                     # stl-server (cargo build -p stl-server); a server on a temporary data dir, in Edge
 npm run lint         # ESLint: React's hooks rules
 npm run gen:api      # after changing server routes or schemas, then (from the repository root)
 python tools/api_doc.py  # docs/api.md, the API reference, from web/openapi.json
