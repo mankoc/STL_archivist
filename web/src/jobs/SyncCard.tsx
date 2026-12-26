@@ -75,13 +75,13 @@ export function SyncCard({ jobs, start }: { jobs: Job[] | undefined; start: (r: 
                       Push…
                     </Button>
                     <Tooltip label="Folder rules">
-                      <ActionIcon variant="subtle" onClick={() => setRules(r)}><IconFolders size={16} /></ActionIcon>
+                      <ActionIcon variant="subtle" aria-label={`Folder rules of ${r.name}`} onClick={() => setRules(r)}><IconFolders size={16} /></ActionIcon>
                     </Tooltip>
                     <Tooltip label="Sign in again">
-                      <ActionIcon variant="subtle" onClick={() => setSignIn(r)}><IconKey size={16} /></ActionIcon>
+                      <ActionIcon variant="subtle" aria-label={`Sign in to ${r.name} again`} onClick={() => setSignIn(r)}><IconKey size={16} /></ActionIcon>
                     </Tooltip>
                     <Tooltip label="Remove">
-                      <ActionIcon variant="subtle" color="red" onClick={() => setRemoving(r)}><IconTrash size={16} /></ActionIcon>
+                      <ActionIcon variant="subtle" color="red" aria-label={`Remove ${r.name}`} onClick={() => setRemoving(r)}><IconTrash size={16} /></ActionIcon>
                     </Tooltip>
                   </Group>
                 </Table.Td>

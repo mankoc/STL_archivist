@@ -7,14 +7,14 @@ import { useDebouncedValue } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type PointerEvent as ReactPointerEvent, useEffect, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useState } from "react";
 
 import { api, unwrap } from "../api/client";
 import { reloadAfterWrite } from "../api/events";
 import { PathText } from "../PathText";
 import { StickyActions } from "../shell/StickyActions";
 import { CLEAR_PRESUPPORTS, emptyForm, FIND_FIELDS, MANUAL, type ManualField, type MassForm, parsedEffect, startPattern, toRequest } from "./massEdit";
-import { clampWidth, loadWidth, MASS_EDIT, saveWidth } from "./paneWidth";
+import { clampWidth, keyedWidth, loadWidth, MASS_EDIT, saveWidth, separatorProps } from "./paneWidth";
 import { AiPatternButton } from "./AiPatternButton";
 import { markChecked, setPrintMarks } from "./marks";
 import { LEAVE, massPrintChange, stars } from "./printing";
@@ -68,6 +68,14 @@ export function MassEditDrawer({ ids, opened, onClose, pattern: given }: {
     };
     target.addEventListener("pointermove", move);
     target.addEventListener("pointerup", up);
+  };
+  const nudge = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const wanted = keyedWidth(e.key, e.shiftKey, width, "left");
+    if (wanted === null) return;
+    e.preventDefault();
+    const w = clampWidth(wanted, window.innerWidth, MASS_EDIT.maxShare, MASS_EDIT.min);
+    setWidth(w);
+    saveWidth(w, MASS_EDIT.key);
   };
   const resetWidth = () => {
     setWidth(MASS_EDIT.fallback);
@@ -146,7 +154,9 @@ export function MassEditDrawer({ ids, opened, onClose, pattern: given }: {
           className={classes.splitter}
           style={{ right: Math.min(width, window.innerWidth) - 4 }}
           data-dragging={dragging || undefined}
+          {...separatorProps("Mass edit width", width, MASS_EDIT.min, Math.floor(window.innerWidth * MASS_EDIT.maxShare))}
           onPointerDown={startDrag}
+          onKeyDown={nudge}
           onDoubleClick={resetWidth}
           title="Drag to resize; double-click to reset"
           data-testid="mass-edit-splitter"

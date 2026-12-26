@@ -165,7 +165,7 @@ link to that model alone.
 
 ### Search and filters
 
-Drag the filter pane's right edge to resize it (a double-click resets it).
+Drag the filter pane's right edge to resize it (a double-click resets it). The details pane's and the Mass edit drawer's left edges work the same way. With the keyboard, Tab to an edge and use the arrow keys (Shift moves it further).
 
 - **Search** (above the table) matches titles, creators, paths and tags.
 - **Filter pane** — one section per field (Creators, Tags, Type, Date, Sculptor, Collection,

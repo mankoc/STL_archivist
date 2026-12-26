@@ -89,9 +89,28 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   const [openRequest, setOpenRequest] = useState<OpenRequest | null>(null);
   // What floats over the page: one dialog, drawer or menu at a time (overlays.ts).
   const [overlay, dispatch] = useReducer(overlayReducer, null);
-  const open = (o: Overlay) => dispatch({ type: "open", overlay: o });
+  // What had the focus when the first overlay opened: it gets it back when the last closes.
+  // Mantine's dialogs give it back themselves while they stay mounted; this covers the
+  // ones mounted only while open, and menus opened at the pointer.
+  const opener = useRef<HTMLElement | null>(null);
+  const remember = () => {
+    if (overlay == null && document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
+  };
+  const open = (o: Overlay) => {
+    remember();
+    dispatch({ type: "open", overlay: o });
+  };
   const close = (kind: OverlayKind) => () => dispatch({ type: "close", kind });
-  const edit = (id: number) => dispatch({ type: "edit", id });
+  const edit = (id: number) => {
+    remember();
+    dispatch({ type: "edit", id });
+  };
+  useEffect(() => {
+    if (overlay != null) return;
+    const el = opener.current;
+    opener.current = null;
+    if (el?.isConnected && (document.activeElement == null || document.activeElement === document.body)) el.focus();
+  }, [overlay]);
   const menu = shown(overlay, "menu");
   const applying = shown(overlay, "applyPattern");
   const aiCheck = shown(overlay, "aiCheck");
@@ -124,7 +143,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   const [view, setView] = useState<"table" | "grid">("table");
   // The side panes' widths, dragged by their inner edges.
   const layoutRef = useRef<HTMLDivElement>(null);
-  const { detailWidth, filterWidth, dragging, startDrag, reset } = usePaneWidths(layoutRef);
+  const { detailWidth, filterWidth, dragging, startDrag, nudge, edge, reset } = usePaneWidths(layoutRef);
   // A small screen: the filter pane slides out (its button in the toolbar), and the details open full-screen
   // when a model is clicked, until closed.
   const small = useMediaQuery(SMALL_SCREEN) ?? false;
@@ -365,7 +384,9 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
           <div
             className={`${classes.splitter} ${classes.splitterRight}`}
             data-dragging={dragging === "filter" || undefined}
+            {...edge("filter")}
             onPointerDown={startDrag("filter")}
+            onKeyDown={nudge("filter")}
             onDoubleClick={() => reset("filter")}
             title="Drag to resize; double-click to reset"
             data-testid="filter-splitter"
@@ -508,7 +529,9 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
           <div
             className={classes.splitter}
             data-dragging={dragging === "detail" || undefined}
+            {...edge("detail")}
             onPointerDown={startDrag("detail")}
+            onKeyDown={nudge("detail")}
             onDoubleClick={() => reset("detail")}
             title="Drag to resize; double-click to reset"
             data-testid="detail-splitter"

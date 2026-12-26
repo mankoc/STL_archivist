@@ -27,6 +27,35 @@ export function clampWidth(width: number, pageWidth: number, maxShare = 0.6, min
   return Math.round(Math.min(Math.max(width, min), max));
 }
 
+/** How far an arrow key moves a pane's edge (with Shift: `BIG_STEP`). */
+export const STEP = 16;
+export const BIG_STEP = 64;
+
+/**
+ * The width a key pressed on a pane's edge asks for, before `clampWidth`: the arrow
+ * towards the pane's outside widens it, the other narrows it. `edge` is the side of
+ * the pane the edge is on. Null for any other key.
+ */
+export function keyedWidth(key: string, shift: boolean, width: number, edge: "left" | "right"): number | null {
+  const step = shift ? BIG_STEP : STEP;
+  const wider = edge === "right" ? "ArrowRight" : "ArrowLeft";
+  const narrower = edge === "right" ? "ArrowLeft" : "ArrowRight";
+  return key === wider ? width + step : key === narrower ? width - step : null;
+}
+
+/** What a pane's edge is to assistive technology: a focusable separator with the pane's width. */
+export function separatorProps(label: string, width: number, min: number, max: number) {
+  return {
+    role: "separator",
+    "aria-orientation": "vertical",
+    "aria-label": label,
+    "aria-valuenow": width,
+    "aria-valuemin": min,
+    "aria-valuemax": Math.max(min, max),
+    tabIndex: 0,
+  } as const;
+}
+
 export function loadWidth(key = KEY, fallback = DEFAULT_WIDTH, min = MIN_WIDTH): number {
   try {
     const v = Number(localStorage.getItem(key));
