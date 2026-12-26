@@ -125,7 +125,8 @@ Version: 2026.51.2
 - **Open in packer** (desktop app) — opens a model's archive in an archive program: PeaZip
   or 7-Zip when installed, or the program chosen in *Settings → Account*
 - **Update check** — off until you turn it on in *Settings → Account*: a banner announces a
-  new GitHub release, and on Windows the desktop app can download and install it
+  new GitHub release, and on Windows the desktop app can download and install it (only an
+  installer signed with the release key, see [docs/releasing.md](docs/releasing.md))
 
 ## Installation
 
