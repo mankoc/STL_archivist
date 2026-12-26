@@ -171,6 +171,31 @@ impl LibrarySettings {
             .unwrap_or(MONITOR_INTERVAL_DEFAULT)
     }
 
+    /// Scheduled backups: `off`, `daily` or `weekly` ([`BACKUP_SCHEDULES`]).
+    pub fn backup_schedule(&self) -> String {
+        self.get_trimmed("backup_schedule").filter(|s| BACKUP_SCHEDULES.contains(s)).unwrap_or("off").to_string()
+    }
+
+    /// The hour (UTC, 0 to 23) scheduled backups start at.
+    pub fn backup_hour(&self) -> u32 {
+        self.get_u32_below("backup_hour", 24).unwrap_or(BACKUP_HOUR_DEFAULT)
+    }
+
+    /// The day of weekly backups: 0 is Monday, 6 Sunday.
+    pub fn backup_weekday(&self) -> u32 {
+        self.get_u32_below("backup_weekday", 7).unwrap_or(BACKUP_WEEKDAY_DEFAULT)
+    }
+
+    /// How many scheduled backups are kept (the oldest go); backups made by hand all stay.
+    pub fn backup_keep(&self) -> u32 {
+        self.get_positive_u32("backup_keep").filter(|&n| n <= BACKUP_KEEP_MAX).unwrap_or(BACKUP_KEEP_DEFAULT)
+    }
+
+    /// A `u32` below `limit`, or `None`.
+    fn get_u32_below(&self, key: &str, limit: u32) -> Option<u32> {
+        self.0.get(key).and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).filter(|&n| n < limit)
+    }
+
     pub fn low_compression_threshold(&self) -> f64 {
         self.0.get("low_compression_threshold").and_then(Value::as_f64).unwrap_or(0.95)
     }
@@ -189,6 +214,11 @@ pub const MAX_THUMBS_DEFAULT: usize = 5;
 pub const MONITOR_INTERVAL_DEFAULT: u32 = 30;
 /// A day.
 pub const MONITOR_INTERVAL_MAX: u32 = 1440;
+pub const BACKUP_SCHEDULES: [&str; 3] = ["off", "daily", "weekly"];
+pub const BACKUP_HOUR_DEFAULT: u32 = 3;
+pub const BACKUP_WEEKDAY_DEFAULT: u32 = 6;
+pub const BACKUP_KEEP_DEFAULT: u32 = 7;
+pub const BACKUP_KEEP_MAX: u32 = 365;
 
 /// `rules.LEGACY_PRESUPPORT_PATTERNS`: a saved list equal to it is upgraded to the defaults.
 const LEGACY_PRESUPPORT_PATTERNS: [&str; 3] = [r"(?<!un)[ _-]supported\.stl$", r"^sup_.*\.stl$", r"^(?:s|\[s\])_.*\.stl$"];

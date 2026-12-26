@@ -210,9 +210,10 @@ pub(super) fn clean_sidecars(lib: &Library, job: &Job) -> Result<String, String>
     Ok(msg)
 }
 
-pub(super) fn backup(lib: &Library, job: &Job) -> Result<String, String> {
-    let name = crate::api::backups::new_name();
-    let dest = crate::api::backups::dir(&lib.config.data_dir).join(&name);
+pub(super) fn backup(lib: &Library, job: &Job, scheduled: bool) -> Result<String, String> {
+    let name = if scheduled { crate::backup_schedule::scheduled_name() } else { crate::api::backups::new_name() };
+    let dir = crate::api::backups::dir(&lib.config.data_dir);
+    let dest = dir.join(&name);
     lib.job_log(job, format!("Backing up the database, thumbnails and settings to {}…", dest.display()));
     let settings = lib.config.data_dir.join(stl_core::backup::SETTINGS_FILE);
     let size = lib
@@ -220,5 +221,11 @@ pub(super) fn backup(lib: &Library, job: &Job) -> Result<String, String> {
         .with(|c| Ok::<_, rusqlite::Error>(stl_core::backup::write(c, &lib.thumbs, Some(&settings), &dest, &job.ctl)))
         .map_err(db_err)?
         .map_err(|e| e.to_string())?;
+    if scheduled {
+        let keep = crate::library_settings::LibrarySettings::load(&lib.config.data_dir).backup_keep();
+        for old in crate::backup_schedule::prune(&dir, keep as usize) {
+            lib.job_log(job, format!("Deleted the older scheduled backup {old}"));
+        }
+    }
     Ok(format!("{name}: {:.1} MB", size as f64 / (1024.0 * 1024.0)))
 }

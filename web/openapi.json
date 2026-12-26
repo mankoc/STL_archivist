@@ -7424,6 +7424,10 @@
                 "enum": [
                   "backup"
                 ]
+              },
+              "scheduled": {
+                "type": "boolean",
+                "description": "Started by the backup schedule (`backup_schedule`): named `…_auto.7z`, and\nthe oldest scheduled backups beyond `backup_keep` are deleted after it."
               }
             }
           },
@@ -10244,7 +10248,11 @@
           "ai_provider",
           "openrouter_model",
           "openai_model",
-          "monitor_interval_minutes"
+          "monitor_interval_minutes",
+          "backup_schedule",
+          "backup_hour",
+          "backup_weekday",
+          "backup_keep"
         ],
         "properties": {
           "ai_embeddings_during_crawl": {
@@ -10265,6 +10273,28 @@
           "allow_file_delete": {
             "type": "boolean",
             "description": "*Delete files* may remove archives from disk."
+          },
+          "backup_hour": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The hour scheduled backups start at, in UTC (0 to 23).",
+            "minimum": 0
+          },
+          "backup_keep": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Scheduled backups kept (1 to 365): older ones are deleted. Backups made by hand stay.",
+            "minimum": 0
+          },
+          "backup_schedule": {
+            "type": "string",
+            "description": "Scheduled backups: `off`, `daily` or `weekly`."
+          },
+          "backup_weekday": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The day of weekly backups: 0 is Monday, 6 Sunday.",
+            "minimum": 0
           },
           "detect_changes_by_size": {
             "type": "boolean",
@@ -10404,6 +10434,36 @@
               "boolean",
               "null"
             ]
+          },
+          "backup_hour": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "backup_keep": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "backup_schedule": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "backup_weekday": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
           },
           "detect_changes_by_size": {
             "type": [

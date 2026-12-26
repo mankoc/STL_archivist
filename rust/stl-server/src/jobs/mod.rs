@@ -567,7 +567,7 @@ fn run(lib: &Library, job: &Job) -> Result<String, String> {
         JobRequest::GenerateSidecars => generate_sidecars(lib, job),
         JobRequest::RemoveSidecars => remove_sidecars(lib, job),
         JobRequest::CleanSidecars => clean_sidecars(lib, job),
-        JobRequest::Backup => backup(lib, job),
+        JobRequest::Backup { scheduled } => backup(lib, job, scheduled),
         JobRequest::ImportLibrary { name, roots, rules, apply, backup_first, .. } => {
             import_library(lib, job, &name, &roots, &rules, apply, backup_first)
         }

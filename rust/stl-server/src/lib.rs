@@ -18,6 +18,7 @@ pub mod error;
 pub mod jobs;
 pub mod library_settings;
 pub mod maint;
+pub mod backup_schedule;
 pub mod monitor;
 mod names;
 pub mod peer;
