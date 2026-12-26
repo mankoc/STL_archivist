@@ -502,7 +502,10 @@ at the bottom of the page.
   (buttons, selections and highlights: one of 13 colours, saved for your account); in the
   desktop app also the MeshPeek program **Open in MeshPeek** runs.
 - **Library** (changed by administrators, shown to everyone; once something is changed, a bar at
-  the bottom offers **Save** and **Undo changes**):
+  the bottom offers **Save** and **Undo changes**; *Save* stores only the settings you changed, so
+  another administrator's changes to other settings stay, and when the settings were changed
+  elsewhere since the page read them it saves nothing: the page shows them again with your
+  changes on top, to check and save again):
   - *Crawler* — thumbnails per archive, thumbnail size, the size of model viewer captures
     (the thumbnail size unless set), parallel workers, crawl subfolders, **make thumbnails of
     PDFs** (on by default: a PDF's first page becomes one of the archive's thumbnails, with

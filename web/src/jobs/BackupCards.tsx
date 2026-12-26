@@ -8,14 +8,14 @@ import { useEffect, useState } from "react";
 
 import { api, unwrap } from "../api/client";
 import { formatSize } from "../format";
-import { type LibrarySettings, SETTINGS_QUERY } from "../settings/librarySettings";
+import { type LibrarySettings, saveSettings, SETTINGS_QUERY } from "../settings/librarySettings";
 import { ImportDialog } from "./ImportDialog";
 import type { Job, JobRequest } from "./jobs";
 import { backupName } from "./transfer";
 
 /**
  * Sidecars: whether the server writes them and with thumbnails (administrators;
- * saved as soon as ticked, over the saved settings), and their jobs (editors).
+ * each saved as soon as ticked, alone), and their jobs (editors).
  */
 export function SidecarCard({ editor, admin, start }: { editor: boolean; admin: boolean; start: (r: JobRequest) => Promise<void> }) {
   const [confirm, setConfirm] = useState(false);
@@ -25,7 +25,7 @@ export function SidecarCard({ editor, admin, start }: { editor: boolean; admin: 
   const change = async (patch: Partial<LibrarySettings>) => {
     if (!s) return;
     try {
-      const saved = unwrap(await api.PUT("/api/settings/library", { body: { ...s, ...patch } }));
+      const saved = await saveSettings(patch, false);
       queryClient.setQueryData(["settings"], saved);
       notifications.show({ message: "Sidecar settings saved." });
     } catch (err) {

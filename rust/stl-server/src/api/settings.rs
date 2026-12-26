@@ -1,16 +1,23 @@
 //! The library's settings (`settings.json`, shared with the desktop app): what
 //! the crawler and sidecars use. Anyone signed in reads them, administrators
 //! change them. Keys this server does not know are kept as they are.
+//!
+//! Each answer carries the file's revision as its `ETag`; a change sent with it
+//! in `If-Match` is refused (412) once the file changed meanwhile.
+
+use std::sync::Mutex;
 
 use axum::Json;
 use axum::extract::State;
+use axum::http::{HeaderMap, HeaderName, StatusCode, header};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use utoipa::ToSchema;
 
 use crate::accounts::Role;
 use crate::auth::CurrentUser;
 use crate::library_settings::{FILE, LibrarySettings};
-use crate::{ApiError, AppState};
+use crate::{ApiError, AppState, Library};
 
 /// The settings, with their effective values (defaults filled in).
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
@@ -66,6 +73,69 @@ pub struct Settings {
     pub openai_model: String,
     /// Monitored folders are checked this often (minutes, 1 to 1440).
     pub monitor_interval_minutes: u32,
+}
+
+/// Some of the settings (`PATCH`): the fields given change, the others stay.
+/// Each takes the values [`Settings`] describes.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsPatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_thumbnails: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_thumb_size: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pdf_thumbnails: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view_thumb_size: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_workers: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recurse_subdirs: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detect_changes_by_size: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata_sidecar_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata_thumbnails: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warn_presupported_stl: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warn_no_images: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warn_nested_archive: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warn_no_printable: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warn_file_names: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warn_low_compression: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub low_compression_threshold: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub presupport_patterns: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_embeddings_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_embeddings_during_crawl: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow_file_delete: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub use_trash_folder: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trash_folder_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_sorting_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_temperature: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_provider: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub openrouter_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub openai_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monitor_interval_minutes: Option<u32>,
 }
 
 impl Settings {
@@ -143,45 +213,150 @@ impl Settings {
     }
 }
 
-/// The library settings.
-#[utoipa::path(get, path = "/api/settings/library", tag = "settings", responses((status = 200, body = Settings)))]
-pub async fn get(State(lib): State<AppState>, _me: CurrentUser) -> Result<Json<Settings>, ApiError> {
-    Ok(Json(lib.run(|lib| Ok(Settings::current(&LibrarySettings::load(&lib.config.data_dir)))).await?))
+/// The settings and their revision (`ETag`).
+type Revised = ([(HeaderName, String); 1], Json<Settings>);
+
+/// Settings changes, one at a time: a revision check and its write go together.
+static WRITE: Mutex<()> = Mutex::new(());
+
+/// The settings file's bytes (none when it is missing): its values and its
+/// revision come from one read.
+fn read_file(lib: &Library) -> Vec<u8> {
+    std::fs::read(lib.config.data_dir.join(FILE)).unwrap_or_default()
 }
 
-/// Change the library settings (administrators). Takes every field; the
-/// desktop app reads the same file.
-#[utoipa::path(put, path = "/api/settings/library", tag = "settings", request_body = Settings,
-    responses((status = 200, body = Settings), (status = 400, body = crate::error::ErrorBody),
-              (status = 403, body = crate::error::ErrorBody)))]
-pub async fn put(State(lib): State<AppState>, me: CurrentUser, Json(new): Json<Settings>) -> Result<Json<Settings>, ApiError> {
+/// The revision of the settings file's `bytes`, as an `ETag`.
+fn revision(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(bytes);
+    format!("\"{}\"", digest[..8].iter().map(|b| format!("{b:02x}")).collect::<String>())
+}
+
+/// Whether `If-Match` lets a change apply to revision `current`: no header,
+/// `*`, or the same tag (also as a weak one, as proxies that compress make it).
+fn matches(headers: &HeaderMap, current: &str) -> bool {
+    let Some(v) = headers.get(header::IF_MATCH) else { return true };
+    v.to_str().is_ok_and(|v| v.split(',').map(str::trim).any(|t| t == "*" || t.trim_start_matches("W/") == current))
+}
+
+/// Write `fields` (checked settings fields) into `settings.json` over what it
+/// has, its other keys kept: the settings saved, their revision, and whether
+/// the file name check's warnings changed with them. Under [`WRITE`].
+fn store(lib: &Library, before: &[u8], fields: Map<String, Value>) -> Result<(Settings, String, bool), ApiError> {
+    let path = lib.config.data_dir.join(FILE);
+    let checked_names = LibrarySettings::parse(before).warn_file_names();
+    let mut doc: Map<String, Value> = serde_json::from_slice(before).unwrap_or_default();
+    doc.extend(fields);
+    // Write beside, then replace: a crash never leaves half a file.
+    let tmp = path.with_extension("json.tmp");
+    let text = serde_json::to_string_pretty(&doc).expect("json serialises");
+    std::fs::write(&tmp, &text).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| ApiError::internal(e.to_string()))?;
+    let saved = Settings::current(&LibrarySettings::parse(text.as_bytes()));
+    // The file name check turned on or off: its warnings come or go at once.
+    let changed = saved.warn_file_names != checked_names && lib.refresh_names(&stl_core::storage::names::Scope::All);
+    Ok((saved, revision(text.as_bytes()), changed))
+}
+
+/// The library settings, with their revision as the `ETag`.
+#[utoipa::path(get, path = "/api/settings/library", tag = "settings",
+    responses((status = 200, body = Settings, headers(("ETag" = String, description = "The settings' revision, for `If-Match` when changing them")))))]
+pub async fn get(State(lib): State<AppState>, _me: CurrentUser) -> Result<Revised, ApiError> {
+    let (settings, rev) = lib
+        .run(|lib| {
+            let bytes = read_file(lib);
+            Ok((Settings::current(&LibrarySettings::parse(&bytes)), revision(&bytes)))
+        })
+        .await?;
+    Ok(([(header::ETAG, rev)], Json(settings)))
+}
+
+/// Change some library settings (administrators): the fields given, checked
+/// together with the others; the rest of the file stays. With `If-Match` (the
+/// `ETag` they were read with), refused once the settings changed meanwhile.
+#[utoipa::path(patch, path = "/api/settings/library", tag = "settings", request_body = SettingsPatch,
+    params(("If-Match" = Option<String>, Header, description = "The `ETag` the settings were read with")),
+    responses((status = 200, body = Settings, headers(("ETag" = String, description = "The new revision"))),
+              (status = 400, body = crate::error::ErrorBody), (status = 403, body = crate::error::ErrorBody),
+              (status = 412, description = "The settings changed since they were read", body = crate::error::ErrorBody)))]
+pub async fn patch(State(lib): State<AppState>, me: CurrentUser, headers: HeaderMap, Json(change): Json<SettingsPatch>) -> Result<Revised, ApiError> {
     me.require(Role::Admin)?;
-    new.validate()?;
-    let (saved, warnings_changed) = lib
+    let Value::Object(fields) = serde_json::to_value(&change).expect("settings serialise") else {
+        unreachable!("a struct serialises to an object")
+    };
+    let (saved, rev, warnings_changed) = lib
         .run(move |lib| {
-            let path = lib.config.data_dir.join(FILE);
-            let checked_names = LibrarySettings::load(&lib.config.data_dir).warn_file_names();
-            let mut doc: serde_json::Map<String, serde_json::Value> = std::fs::read_to_string(&path)
-                .ok()
-                .and_then(|t| serde_json::from_str(&t).ok())
-                .unwrap_or_default();
-            let serde_json::Value::Object(fields) = serde_json::to_value(&new).expect("settings serialise") else {
+            let _one = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+            let before = read_file(lib);
+            if !matches(&headers, &revision(&before)) {
+                return Err(ApiError::new(StatusCode::PRECONDITION_FAILED, "the library settings were changed since they were read: load them again"));
+            }
+            // The settings as they would be, checked as a whole.
+            let Value::Object(mut next) = serde_json::to_value(Settings::current(&LibrarySettings::parse(&before))).expect("settings serialise") else {
                 unreachable!("a struct serialises to an object")
             };
-            doc.extend(fields);
-            // Write beside, then replace: a crash never leaves half a file.
-            let tmp = path.with_extension("json.tmp");
-            let text = serde_json::to_string_pretty(&doc).expect("json serialises");
-            std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| ApiError::internal(e.to_string()))?;
-            let saved = Settings::current(&LibrarySettings::load(&lib.config.data_dir));
-            // The file name check turned on or off: its warnings come or go at once.
-            let changed = saved.warn_file_names != checked_names && lib.refresh_names(&stl_core::storage::names::Scope::All);
-            Ok((saved, changed))
+            next.extend(fields.clone());
+            let next: Settings = serde_json::from_value(Value::Object(next)).map_err(|e| ApiError::bad_request(e.to_string()))?;
+            next.validate()?;
+            store(lib, &before, fields)
         })
         .await?;
     if warnings_changed {
         lib.changed("models");
     }
     tracing::info!(by = %me.user.name, "library settings changed");
-    Ok(Json(saved))
+    Ok(([(header::ETAG, rev)], Json(saved)))
+}
+
+/// Replace the library settings (administrators): every field. Deprecated: use
+/// `PATCH`, which sends only what changed; this goes in a later release.
+#[utoipa::path(put, path = "/api/settings/library", tag = "settings", request_body = Settings,
+    responses((status = 200, body = Settings, headers(("ETag" = String, description = "The new revision"))),
+              (status = 400, body = crate::error::ErrorBody), (status = 403, body = crate::error::ErrorBody)))]
+pub async fn put(State(lib): State<AppState>, me: CurrentUser, Json(new): Json<Settings>) -> Result<Revised, ApiError> {
+    me.require(Role::Admin)?;
+    new.validate()?;
+    let Value::Object(fields) = serde_json::to_value(&new).expect("settings serialise") else {
+        unreachable!("a struct serialises to an object")
+    };
+    let (saved, rev, warnings_changed) = lib
+        .run(move |lib| {
+            let _one = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+            store(lib, &read_file(lib), fields)
+        })
+        .await?;
+    if warnings_changed {
+        lib.changed("models");
+    }
+    tracing::info!(by = %me.user.name, "library settings changed");
+    Ok(([(header::ETAG, rev)], Json(saved)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_patch_has_every_setting_and_nothing_else() {
+        let all = serde_json::to_value(Settings::current(&LibrarySettings::parse(b""))).unwrap();
+        let patch: SettingsPatch = serde_json::from_value(all.clone()).expect("every setting can be patched");
+        assert_eq!(serde_json::to_value(&patch).unwrap(), all);
+        assert_eq!(serde_json::to_value(SettingsPatch::default()).unwrap(), serde_json::json!({}), "only the fields given");
+    }
+
+    #[test]
+    fn if_match() {
+        let with = |v: &str| {
+            let mut h = HeaderMap::new();
+            h.insert(header::IF_MATCH, v.parse().unwrap());
+            h
+        };
+        let current = revision(b"{}");
+        assert!(matches(&HeaderMap::new(), &current), "no header: no check");
+        assert!(matches(&with(&current), &current));
+        assert!(matches(&with(&format!("W/{current}")), &current), "made weak by a proxy");
+        assert!(matches(&with(&format!("\"other\", {current}")), &current));
+        assert!(matches(&with("*"), &current));
+        assert!(!matches(&with(&revision(b"")), &current));
+        assert_ne!(revision(b""), current);
+    }
 }

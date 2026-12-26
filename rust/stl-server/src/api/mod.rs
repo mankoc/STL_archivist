@@ -110,6 +110,7 @@ pub const DOWNLOAD_CHUNK: usize = 256 * 1024;
         files::create_folder,
         files::download,
         settings::get,
+        settings::patch,
         settings::put,
         archive::files,
         archive::archive_files,
@@ -246,7 +247,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/files/browse", get(files::browse))
         .route("/api/files/folder", post(files::create_folder))
         .route("/api/models/{id}/archive", get(files::download))
-        .route("/api/settings/library", get(settings::get).put(settings::put))
+        .route("/api/settings/library", get(settings::get).patch(settings::patch).put(settings::put))
         .route("/api/models/{id}/files", get(archive::files))
         .route("/api/models/{id}/archive-files", get(archive::archive_files))
         .route("/api/models/{id}/viewable", get(archive::viewable))
