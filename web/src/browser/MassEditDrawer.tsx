@@ -10,6 +10,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { type PointerEvent as ReactPointerEvent, useEffect, useState } from "react";
 
 import { api, unwrap } from "../api/client";
+import { reloadAfterWrite } from "../api/events";
 import { PathText } from "../PathText";
 import { StickyActions } from "../shell/StickyActions";
 import { CLEAR_PRESUPPORTS, emptyForm, FIND_FIELDS, MANUAL, type ManualField, type MassForm, parsedEffect, startPattern, toRequest } from "./massEdit";
@@ -126,7 +127,7 @@ export function MassEditDrawer({ ids, opened, onClose, pattern: given }: {
       if (checked) await markChecked(queryClient, ids);
       const printing = massPrintChange(queue, rating);
       if (printing) await setPrintMarks(queryClient, ids, printing);
-      for (const key of ["rows", "tree", "model", "editor", "lookups"]) await queryClient.invalidateQueries({ queryKey: [key] });
+      await reloadAfterWrite(queryClient, ["rows", "tree", "model", "editor", "lookups"]);
       onClose();
     } catch (err) {
       notifications.show({ color: "red", title: "Not saved", message: (err as Error).message });

@@ -1,6 +1,6 @@
 // The server's event stream (`/api/events`): library changes invalidate what
 // the views show; job events update the job list. Reconnects with backoff.
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import type { Schemas } from "./client";
@@ -32,6 +32,24 @@ const ROW_KEYS = ["ids", "rows", "model", "editor", "grid", "folder-cells"] as c
 /** The query keys to reload after the changes `whats`. */
 export function staleKeys(whats: Set<string>): readonly string[] {
   return whats.size > 0 && [...whats].every((w) => w === "rows") ? ROW_KEYS : LIBRARY_KEYS;
+}
+
+/** The stream is connected: the server's announcements of library changes arrive. */
+let live = false;
+
+/**
+ * What a page reloads itself after a write the server announces (`announce_changes`):
+ * only the keys outside `LIBRARY_KEYS` while the stream is connected, since its
+ * announcement reloads the others; all of them while it is down.
+ */
+export function ownReloads(keys: readonly string[], streamUp: boolean): string[] {
+  const library: readonly string[] = LIBRARY_KEYS;
+  return streamUp ? keys.filter((k) => !library.includes(k)) : [...keys];
+}
+
+/** After a library write: reload `keys` that the event stream will not ([`ownReloads`]). */
+export async function reloadAfterWrite(queryClient: QueryClient, keys: readonly string[]): Promise<void> {
+  for (const key of ownReloads(keys, live)) await queryClient.invalidateQueries({ queryKey: [key] });
 }
 
 /** How long library changes are gathered into one reload. */
@@ -68,6 +86,8 @@ export interface StreamHandlers {
   /** The stream is back after a break (a server restart, sleep, the network): what
    * happened meanwhile was missed. */
   reconnected: () => void;
+  /** The socket opened (`true`) or closed. */
+  connected?: (up: boolean) => void;
 }
 
 /**
@@ -84,6 +104,7 @@ export function followEvents(url: string, on: StreamHandlers, open: (url: string
     socket = open(url);
     socket.onopen = () => {
       retry = 1000;
+      on.connected?.(true);
       if (opened) on.reconnected();
       opened = true;
     };
@@ -97,6 +118,7 @@ export function followEvents(url: string, on: StreamHandlers, open: (url: string
       on.event(event);
     };
     socket.onclose = () => {
+      on.connected?.(false);
       if (!stopped) {
         timer = setTimeout(connect, retry);
         retry = Math.min(retry * 2, 30000);
@@ -146,8 +168,12 @@ export function useServerEvents(onEvent?: (e: ServerEvent) => void): void {
         reload.call();
         void queryClient.invalidateQueries({ queryKey: ["jobs"] });
       },
+      connected: (up) => {
+        live = up;
+      },
     });
     return () => {
+      live = false;
       stop();
       reload.cancel();
     };

@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, type Schemas, unwrap } from "../api/client";
+import { reloadAfterWrite } from "../api/events";
 import { hasRole, useUser } from "../auth/user";
 import { dialogOf, useDialog } from "../dialog";
 import { SimilarModal } from "./SimilarModal";
@@ -58,7 +59,7 @@ export function LookupsPage() {
 function useInvalidate() {
   const queryClient = useQueryClient();
   return async () => {
-    for (const key of ["lookups", "tree", "rows", "model"]) await queryClient.invalidateQueries({ queryKey: [key] });
+    await reloadAfterWrite(queryClient, ["lookups", "tree", "rows", "model"]);
   };
 }
 

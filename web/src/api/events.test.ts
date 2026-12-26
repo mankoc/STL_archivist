@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { coalesced, followEvents, LIBRARY_KEYS, staleKeys } from "./events";
+import { coalesced, followEvents, LIBRARY_KEYS, ownReloads, staleKeys } from "./events";
 
 /** Enough of a WebSocket for `followEvents`: the test opens, sends and drops it. */
 class FakeSocket {
@@ -25,7 +25,7 @@ describe("followEvents", () => {
   afterEach(() => void vi.useRealTimers());
 
   const follow = () => {
-    const on = { event: vi.fn(), reconnected: vi.fn() };
+    const on = { event: vi.fn(), reconnected: vi.fn(), connected: vi.fn() };
     const stop = followEvents("ws://x/api/events", on, (url) => new FakeSocket(url) as unknown as WebSocket);
     return { on, stop };
   };
@@ -34,6 +34,7 @@ describe("followEvents", () => {
     const { on } = follow();
     const first = FakeSocket.made[0];
     first.onopen?.();
+    expect(on.connected).toHaveBeenLastCalledWith(true);
     expect(on.reconnected).not.toHaveBeenCalled();
     first.onmessage?.({ data: JSON.stringify({ type: "jobs_cleared" }) });
     first.onmessage?.({ data: "not JSON" });
@@ -41,6 +42,7 @@ describe("followEvents", () => {
     expect(on.event).toHaveBeenCalledWith({ type: "jobs_cleared" });
 
     first.onclose?.();
+    expect(on.connected).toHaveBeenLastCalledWith(false);
     vi.advanceTimersByTime(1000);
     expect(FakeSocket.made).toHaveLength(2);
     FakeSocket.made[1].onopen?.();
@@ -109,5 +111,16 @@ describe("staleKeys", () => {
 
   it("covers a model's archive views and the statistics (a rescan changes them)", () => {
     for (const key of ["model-files", "model-viewable", "model-warnings", "stats"]) expect(LIBRARY_KEYS).toContain(key);
+  });
+});
+
+describe("ownReloads", () => {
+  it("leaves library data to the event stream while it is connected", () => {
+    expect(ownReloads(["libraries", "folder-patterns", "shared-pattern"], true)).toEqual(["shared-pattern"]);
+    expect(ownReloads(["rows", "tree"], true)).toEqual([]);
+  });
+
+  it("reloads everything itself while the stream is down", () => {
+    expect(ownReloads(["rows", "tree", "shared-pattern"], false)).toEqual(["rows", "tree", "shared-pattern"]);
   });
 });

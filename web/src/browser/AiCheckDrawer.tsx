@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
 import { api, unwrap } from "../api/client";
+import { reloadAfterWrite } from "../api/events";
 import { PathText } from "../PathText";
 import { percent } from "../jobs/jobs";
 import { type AiIssue, applyIssues, canApply, formOf } from "./aiFields";
@@ -80,7 +81,7 @@ export function AiCheckDrawer({ ids, opened, onClose, onEdit }: { ids: number[];
       title: "AI check",
       message: `Applied ${count(done.length, "change")}${failed.length ? `; failed: ${failed.join("; ")}` : ""}.`,
     });
-    for (const key of ["rows", "tree", "model", "editor", "lookups"]) void queryClient.invalidateQueries({ queryKey: [key] });
+    void reloadAfterWrite(queryClient, ["rows", "tree", "model", "editor", "lookups"]);
   };
 
   return (

@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { api, type Schemas, unwrap } from "../api/client";
+import { reloadAfterWrite } from "../api/events";
 import { PathText } from "../PathText";
 import { StickyActions } from "../shell/StickyActions";
 import { formOf, mergeAiFields } from "./aiFields";
@@ -87,9 +88,7 @@ export function EditorDrawer({ id, onClose }: { id: number | null; onClose: () =
     try {
       unwrap(await api.PUT("/api/models/{id}/editor", { params: { path: { id: id! } }, body: form }));
       notifications.show({ message: "Saved." });
-      for (const key of ["rows", "tree", "model", "editor", "lookups"]) {
-        await queryClient.invalidateQueries({ queryKey: [key] });
-      }
+      await reloadAfterWrite(queryClient, ["rows", "tree", "model", "editor", "lookups"]);
       onClose();
     } catch (err) {
       notifications.show({ color: "red", title: "Could not save", message: (err as Error).message });

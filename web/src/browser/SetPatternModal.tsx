@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, unwrap } from "../api/client";
+import { reloadAfterWrite } from "../api/events";
 import { usePrefs } from "../settings/useUserSetting";
 import { AiPatternButton } from "./AiPatternButton";
 import { NameCheck } from "./NameCheck";
@@ -53,7 +54,7 @@ export function SetPatternModal({ place, onClose, onCrawl, onApply }: {
     try {
       const body = { folder_patterns: { folders: place.folders, pattern: typed, below } };
       unwrap(await api.PATCH("/api/libraries/folders/{id}", { params: { path: { id: place.id } }, body }));
-      for (const key of ["libraries", "folder-patterns", "shared-pattern"]) void queryClient.invalidateQueries({ queryKey: [key] });
+      void reloadAfterWrite(queryClient, ["libraries", "folder-patterns", "shared-pattern"]);
       if (then === "apply" && onApply) {
         const scope = { folders: place.folders, below };
         const { ids } = unwrap(await api.POST("/api/libraries/folders/{id}/models", { params: { path: { id: place.id } }, body: scope }));
