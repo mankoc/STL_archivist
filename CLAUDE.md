@@ -239,4 +239,7 @@ by hand) signs the installer with minisign; the app installs only updates signed
 is disabled on GitHub, as is `meshpeek.yml`'s): the installer on the rolling `nightly` pre-release and
 `<image>:nightly` / `<image>:nightly-<commit>`, built with `STL_BUILD="nightly <commit>"`
 (`stl_core::BUILD`, shown beside the version). The app's update check reads GitHub's latest
-release, which skips pre-releases.
+release, which skips pre-releases. In workflows, third-party actions are pinned by commit SHA with
+the version as a comment (`.github/dependabot.yml` moves them), `permissions: contents: read` is
+the default with `write` only on the jobs that need it, and inputs and outputs reach `run:`
+scripts through `env:`, never as `${{ … }}` inside the script.

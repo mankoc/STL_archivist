@@ -13,11 +13,13 @@ on:
 concurrency: release
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   prepare:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # commits the version, merges into main, tags and drafts the release
     outputs:
       version: ${{ steps.release.outputs.version }}
     steps:
@@ -124,6 +126,8 @@ jobs:
   publish:
     needs: [prepare, installer, deb, sign]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # uploads the files and publishes the release
     steps:
       - uses: actions/download-artifact@v4
         with:

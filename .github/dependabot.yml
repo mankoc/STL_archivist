@@ -1,0 +1,12 @@
+# Keeps the GitHub Actions pinned by commit (S16 of the review) up to date: Dependabot moves
+# each pin and its version comment together, in one weekly pull request into development.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: development
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
