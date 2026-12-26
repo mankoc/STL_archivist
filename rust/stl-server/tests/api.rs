@@ -119,6 +119,11 @@ async fn ids_filter_search_and_sort() {
     assert_eq!(v["ids"].as_array().unwrap().len(), 3);
     let (_, v) = f.post("/api/models/ids", json!({"filter": {"exclude": {"path": ["F:/lib/Alice"]}}})).await;
     assert_eq!(v["ids"], json!([f.ids[2]]));
+    // Directly in a folder (the Folders tab): not the folders below it.
+    let (_, v) = f.post("/api/models/ids", json!({"filter": {"include": {"folder": ["F:/lib/Bob"]}}})).await;
+    assert_eq!(v["ids"], json!([f.ids[2]]));
+    let (_, v) = f.post("/api/models/ids", json!({"filter": {"include": {"folder": ["F:/lib"]}}})).await;
+    assert_eq!(v["ids"], json!([]), "nothing directly in the root");
 }
 
 #[tokio::test]

@@ -26,6 +26,11 @@ pub const FACETS: &[&str] = &[
     "release", "scale", "presupports", "warning", "filetype",
 ];
 
+/// Facets that are no filter-pane section, for the Library's Folders tab: `folder` is the
+/// archives directly in a folder (absolute, as the Path section spells it), `subtree` those
+/// in it or below it, as `path` but on top of the Path section's own values, not beside them.
+pub const OTHER_FACETS: &[&str] = &["folder", "subtree"];
+
 /// Keys accepted by the has-value / no-value group filters (`GROUPS`).
 pub const GROUPS: &[&str] = &[
     "creator", "tag", "source", "date", "sculptor", "collection", "subcollection", "category",
@@ -197,6 +202,16 @@ fn conditions(spec: &FilterSpec, t: &str, skip: Option<&str>, path_table: Option
     if want("path") {
         path_conditions(spec, t, path_table, &mut out);
     }
+    for (facet, matcher) in [("folder", direct_matches as fn(&str, &[&str]) -> Option<Sql>), ("subtree", subtree_matches)] {
+        if !want(facet) {
+            continue;
+        }
+        for (vs, exclude) in sides(spec, facet) {
+            if let Some(s) = matcher(t, &FilterSpec::texts(vs).collect::<Vec<_>>()) {
+                out.push(if exclude { Sql::with(format!("NOT ({})", s.text), s.params) } else { s });
+            }
+        }
+    }
     if want("date") {
         out.extend(sides(spec, "date").map(|(vs, exclude)| date_condition(t, vs, exclude)));
     }
@@ -330,6 +345,28 @@ fn path_matches(t: &str, paths: &[String]) -> Option<Sql> {
     let params: Vec<Value> =
         paths.iter().map(|p| Value::Text(format!("{}/%", like_literal(p.trim_end_matches('/'))))).collect();
     let parts = vec![format!("replace({}, '\\', '/') LIKE ? ESCAPE '!'", archive_path_of(t)); params.len()];
+    Some(Sql::with(format!("({})", parts.join(" OR ")), params))
+}
+
+/// The archives in one of `folders` or below it.
+fn subtree_matches(t: &str, folders: &[&str]) -> Option<Sql> {
+    path_matches(t, &folders.iter().map(|f| f.to_string()).collect::<Vec<_>>())
+}
+
+/// The archives directly in one of `folders`, not in the folders below them.
+fn direct_matches(t: &str, folders: &[&str]) -> Option<Sql> {
+    if folders.is_empty() {
+        return None;
+    }
+    let path = format!("replace({}, '\\', '/')", archive_path_of(t));
+    let mut parts = Vec::new();
+    let mut params = Vec::new();
+    for folder in folders {
+        let prefix = format!("{}/", folder.replace('\\', "/").trim_end_matches('/'));
+        parts.push(format!("({path} LIKE ? ESCAPE '!' AND instr(substr({path}, ?), '/') = 0)"));
+        params.push(Value::Text(format!("{}%", like_literal(&prefix))));
+        params.push(Value::Integer(prefix.chars().count() as i64 + 1));
+    }
     Some(Sql::with(format!("({})", parts.join(" OR ")), params))
 }
 
@@ -1534,6 +1571,40 @@ mod tests {
         assert!(ids(&folder, "").is_empty(), "`_` is no wildcard: A and B do not match");
         assert!(ids(&FilterSpec::default(), "R_d").is_empty());
         assert!(ids(&FilterSpec::default(), "%").is_empty());
+    }
+
+    #[test]
+    fn archives_directly_in_a_folder() {
+        let (_dir, pool) = sample();
+        let ids = |include: &[&str], exclude: &[&str]| {
+            let mut spec = FilterSpec::default();
+            let texts = |v: &[&str]| v.iter().map(|s| FilterValue::Text(s.to_string())).collect::<Vec<_>>();
+            if !include.is_empty() {
+                spec.include.insert("folder".into(), texts(include));
+            }
+            if !exclude.is_empty() {
+                spec.exclude.insert("folder".into(), texts(exclude));
+            }
+            let mut out = pool.with(|c| table_ids(c, &spec, &Search::default(), None)).unwrap();
+            out.sort();
+            out
+        };
+        assert_eq!(ids(&["F:/lib/A"], &[]), vec![1], "Red, not Blue in A/sub");
+        assert_eq!(ids(&["F:/lib/A/sub"], &[]), vec![2]);
+        assert_eq!(ids(&["F:/lib/A/"], &[]), vec![1], "a trailing slash");
+        assert_eq!(ids(&["F:\\lib\\B"], &[]), vec![3], "backslashes");
+        assert_eq!(ids(&["F:/lib"], &[]), vec![4], "the root's own");
+        assert_eq!(ids(&["F:/lib/A", "F:/lib/B"], &[]), vec![1, 3]);
+        assert_eq!(ids(&[], &["F:/lib/A"]), vec![2, 3, 4]);
+        assert!(ids(&["F:/lib/_"], &[]).is_empty(), "`_` is no wildcard");
+        // With its subfolders, on top of the Path section's values.
+        let mut spec = FilterSpec::default();
+        spec.include.insert("subtree".into(), vec![FilterValue::Text("F:/lib/A".into())]);
+        let mut found = pool.with(|c| table_ids(c, &spec, &Search::default(), None)).unwrap();
+        found.sort();
+        assert_eq!(found, vec![1, 2]);
+        spec.include.insert("path".into(), vec![FilterValue::Text("F:/lib/B".into())]);
+        assert!(pool.with(|c| table_ids(c, &spec, &Search::default(), None)).unwrap().is_empty(), "both apply");
     }
 
     #[test]

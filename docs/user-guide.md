@@ -131,7 +131,7 @@ without folders goes too, and **Remove library** removes all its folders. A fold
 inside another: an archive belongs to the deepest folder above it, and the outer folder's
 crawls skip the inner one. The browser has a **Library** filter section and column, and its
 **Path** section lists each library by name, then its folders, then their sub-folders. Elsewhere
-(dialogs, Duplicates, the Folders page, job names) a path shows as the library's name and the
+(dialogs, Duplicates, job names) a path shows as the library's name and the
 folder in it, *Miniatures › Studio/Dragon.zip*; hover for the full path, which the Path column
 and copying still give.
 
@@ -286,15 +286,22 @@ pages are in one menu at the top (Alt+4 opens it).
   example for an image added by hand). **←** / **→** or the side arrows step through the
   model's images; the link at the top right opens the original in a new tab.
 
-### Folders page
+### Folders tab
 
-Shows the folders that hold catalogued archives as a tree (the first level open; the box
-above it filters, showing every match open). A folder with nothing but one folder in it
-shares its row (`F: / STL`); folders without archives of their own are dimmed. Click a
-folder (or press **Enter** on it) to see its archives as thumbnails and open it; its arrow
-opens or closes it. **Include subfolders** adds the archives below it. The slider above the
-thumbnails changes their size (remembered in this browser). Click a thumbnail for
-the model's details.
+The **Folders** tab at the top of the Library's filter pane (beside **Filters**) shows the
+libraries and their folders as a tree. Click a folder to list the archives directly in it, in
+the table or the image grid, with the filters still applying; **Include subfolders** adds the
+archives below it. It is the place to put a folder whose names the crawler read wrongly
+right: a bar above the list names the folder and how many models it shows, and offers
+
+- **Select all** — selects every model shown (Ctrl- and Shift-click pick some);
+- **Set pattern…** — the folder's [path pattern](#path-patterns); **Save and apply…** opens
+  Mass edit with the fields the new pattern reads, for the models in the folder;
+- **Rescan** and **Mass edit…** — for the selected models, or every model shown when none is.
+
+The folder, the tab and *Include subfolders* are part of the address, so a link or the browser's
+back button returns to the same folder. (The Tools → Folders page this replaces still opens
+here: `#/folders` goes to the Folders tab.)
 
 ### Statistics
 

@@ -11,12 +11,16 @@ export interface LibraryState {
   sort: Sort | null;
   /** The open model (the selection's current one). */
   model: number | null;
+  /** The side pane's tab, and in the Folders tab the folder shown (with its subfolders or not). */
+  tab: "filters" | "folders";
+  folder: string | null;
+  subfolders: boolean;
 }
 
-export const EMPTY_STATE: LibraryState = { filter: EMPTY, search: "", sort: null, model: null };
+export const EMPTY_STATE: LibraryState = { filter: EMPTY, search: "", sort: null, model: null, tab: "filters", folder: null, subfolders: false };
 
 /** Parameters that are not facets. */
-const RESERVED = new Set(["q", "sort", "model", "has", "none", "ids"]);
+const RESERVED = new Set(["q", "sort", "model", "has", "none", "ids", "tab", "in", "sub"]);
 
 function encodeValue(v: FilterValue): string {
   return typeof v === "string" && !v.startsWith("~") ? v : `~${JSON.stringify(v)}`;
@@ -44,6 +48,11 @@ export function encodeLibrary(state: LibraryState): string {
   if (f.no_value?.length) p.append("none", f.no_value.join(","));
   if (f.ids != null) p.append("ids", f.ids.join(","));
   if (state.sort) p.append("sort", `${state.sort.descending ? "-" : ""}${state.sort.column}`);
+  if (state.tab === "folders") {
+    p.append("tab", "folders");
+    if (state.folder != null) p.append("in", state.folder);
+    if (state.subfolders) p.append("sub", "1");
+  }
   if (state.model != null) p.append("model", String(state.model));
   const query = p.toString().replace(/\+/g, "%20");
   return query ? `#/library?${query}` : "#/library";
@@ -63,6 +72,7 @@ export function decodeLibrary(hash: string): LibraryState {
   let noValue: string[] = [];
   let sort: Sort | null = null;
   let model: number | null = null;
+  const tab = p.get("tab") === "folders" ? "folders" : "filters";
   for (const [name, raw] of p) {
     if (name === "has") hasValue = raw.split(",").filter(Boolean);
     else if (name === "none") noValue = raw.split(",").filter(Boolean);
@@ -77,7 +87,15 @@ export function decodeLibrary(hash: string): LibraryState {
       (map[facet] ??= []).push(v);
     }
   }
-  return { filter: { include, exclude, has_value: hasValue, no_value: noValue, ids }, search: p.get("q") ?? "", sort, model };
+  return {
+    filter: { include, exclude, has_value: hasValue, no_value: noValue, ids },
+    search: p.get("q") ?? "",
+    sort,
+    model,
+    tab,
+    folder: tab === "folders" ? (p.get("in") || null) : null,
+    subfolders: tab === "folders" && p.get("sub") === "1",
+  };
 }
 
 /** Whether the change from `before` to `after` gets its own history entry: a model opening does

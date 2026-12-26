@@ -46,6 +46,13 @@ interface Props {
   onChange: (spec: FilterSpec) => void;
   /** A folder of the Path section was right-clicked (none: the browser's own menu). */
   onFolderMenu?: (folder: string, e: MouseEvent) => void;
+  /** The Folders tab: a click on a folder chooses it (and opens it) instead of filtering. */
+  pick?: Pick;
+}
+
+interface Pick {
+  chosen: string | null;
+  onChoose: (folder: string) => void;
 }
 
 /** Open a section and bring it into view (a filter chip was clicked); `n` changes each time. */
@@ -96,27 +103,33 @@ function ValueRow(props: {
   depth?: number;
   /** The row has children: whether they show, and showing or hiding them. */
   expand?: { open: boolean; onToggle: () => void };
+  /** The Folders tab: a click chooses the row (no filter mark); `chosen` marks it. */
+  onChoose?: () => void;
+  chosen?: boolean;
 }) {
   const { expand } = props;
   return (
     <UnstyledButton
       className={classes.value}
       data-mark={props.mark}
+      data-chosen={props.chosen || undefined}
       onClick={(e: MouseEvent) => {
+        if (props.onChoose) return props.onChoose();
         const action = rowClick(e.detail, expand != null);
         if (action === "toggle") expand?.onToggle();
         if (action === "filter") props.onClick?.();
       }}
-      onDoubleClick={expand && props.onClick}
+      onDoubleClick={props.onChoose ? undefined : expand && props.onClick}
       onContextMenu={props.onContextMenu && ((e: MouseEvent) => {
         e.preventDefault();
         props.onContextMenu?.(e);
       })}
-      style={{ paddingLeft: 8 + (props.depth ?? 0) * 14 }}
+      style={{ paddingLeft: 8 + (props.depth ?? 0) * 14, background: props.chosen ? "var(--mantine-primary-color-light)" : undefined }}
+      aria-current={props.chosen || undefined}
     >
       <Group gap={6} wrap="nowrap">
         {expand ? <Toggle open={expand.open} onClick={expand.onToggle} /> : <Box w={16} />}
-        <MarkIcon mark={props.mark} expandable={expand != null && props.onClick != null} onClick={props.onClick} />
+        {!props.onChoose && <MarkIcon mark={props.mark} expandable={expand != null && props.onClick != null} onClick={props.onClick} />}
         <Text size="sm" truncate flex={1}>
           {props.label}
         </Text>
@@ -434,25 +447,43 @@ function Collections({ tree, spec, onChange, search }: Props & { search: string 
   );
 }
 
+/** The Folders tab: the Path section's tree at full height, narrowed by the filters (with their
+ * counts); a click on a folder shows its archives and opens it, a right-click its menu. */
+export function FoldersTree({ tree, spec, chosen, onChoose, onFolderMenu }: {
+  tree: FilterTree;
+  spec: FilterSpec;
+  chosen: string | null;
+  onChoose: (folder: string) => void;
+  onFolderMenu?: (folder: string, e: MouseEvent) => void;
+}) {
+  return (
+    <div className={classes.pane} data-testid="folders-tree">
+      <PathTree tree={tree} spec={spec} onChange={() => {}} onFolderMenu={onFolderMenu} pick={{ chosen, onChoose }} />
+    </div>
+  );
+}
+
 /** The Path section: each library, its folders' roots and the folders below
  * them; folders outside every library folder as a plain tree. */
-function PathTree({ tree, spec, onChange, onFolderMenu }: Props) {
+function PathTree({ tree, spec, onChange, onFolderMenu, pick }: Props) {
   const libs = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
   const folders = useMemo(() => shownFolders(tree, spec), [tree, spec]);
   const t = useMemo(() => (libs.data ? libraryFolderTree(folders, libs.data) : null), [folders, libs.data]);
-  if (!t) return <>{folderTree(folders).map((n) => <Folder key={n.path} node={n} depth={0} tree={tree} spec={spec} onChange={onChange} onFolderMenu={onFolderMenu} />)}</>;
+  if (!t) return <>{folderTree(folders).map((n) => <Folder key={n.path} node={n} depth={0} tree={tree} spec={spec} onChange={onChange} onFolderMenu={onFolderMenu} pick={pick} />)}</>;
   return (
     <>
-      {t.libraries.map((l) => <LibraryFolders key={l.id} lib={l} tree={tree} spec={spec} onChange={onChange} onFolderMenu={onFolderMenu} />)}
-      {t.other.map((n) => <Folder key={n.path} node={n} depth={0} tree={tree} spec={spec} onChange={onChange} onFolderMenu={onFolderMenu} />)}
+      {t.libraries.map((l) => <LibraryFolders key={l.id} lib={l} tree={tree} spec={spec} onChange={onChange} onFolderMenu={onFolderMenu} pick={pick} />)}
+      {t.other.map((n) => <Folder key={n.path} node={n} depth={0} tree={tree} spec={spec} onChange={onChange} onFolderMenu={onFolderMenu} pick={pick} />)}
     </>
   );
 }
 
 /** A library in the Path section: a value of the Library facet, over its folders' roots (by their last
  * name), or over the folders in its folder when it has only one. */
-function LibraryFolders({ lib, tree, spec, onChange, onFolderMenu }: { lib: LibraryNode } & Props) {
+function LibraryFolders({ lib, tree, spec, onChange, onFolderMenu, pick }: { lib: LibraryNode } & Props) {
   const [open, setOpen] = useState(true);
+  // A library with one folder stands for that folder's root: choosing it shows the root's own archives.
+  const root = lib.roots.length === 1 ? lib.roots[0].path : null;
   return (
     <Box>
       <ValueRow
@@ -460,15 +491,19 @@ function LibraryFolders({ lib, tree, spec, onChange, onFolderMenu }: { lib: Libr
         count={countOf(tree, "library", String(lib.id))}
         mark={markOf(spec, "library", lib.id)}
         onClick={() => onChange(cycleValue(spec, "library", lib.id))}
+        onContextMenu={pick && root != null && onFolderMenu ? (e) => onFolderMenu(root, e) : undefined}
         expand={{ open, onToggle: () => setOpen(!open) }}
+        onChoose={pick && (() => (root != null ? (pick.onChoose(root), setOpen(true)) : setOpen(!open)))}
+        chosen={pick != null && root != null && pick.chosen === root}
       />
-      {open && (lib.roots.length === 1 ? lib.roots[0].children : lib.roots).map((n) => <Folder key={n.path} node={n} depth={1} tree={tree} spec={spec} onChange={onChange} onFolderMenu={onFolderMenu} />)}
+      {open && (lib.roots.length === 1 ? lib.roots[0].children : lib.roots).map((n) => <Folder key={n.path} node={n} depth={1} tree={tree} spec={spec} onChange={onChange} onFolderMenu={onFolderMenu} pick={pick} />)}
     </Box>
   );
 }
 
-function Folder({ node, depth, tree, spec, onChange, onFolderMenu }: { node: FolderNode; depth: number } & Props) {
-  const [open, setOpen] = useState(depth < 1);
+function Folder({ node, depth, tree, spec, onChange, onFolderMenu, pick }: { node: FolderNode; depth: number } & Props) {
+  // Open on the way to the chosen folder (a link to the Folders tab).
+  const [open, setOpen] = useState(depth < 1 || (pick?.chosen?.startsWith(`${node.path}/`) ?? false));
   return (
     <Box>
       <ValueRow
@@ -479,8 +514,13 @@ function Folder({ node, depth, tree, spec, onChange, onFolderMenu }: { node: Fol
         onContextMenu={onFolderMenu && ((e) => onFolderMenu(node.path, e))}
         depth={depth}
         expand={node.children.length ? { open, onToggle: () => setOpen(!open) } : undefined}
+        onChoose={pick && (() => {
+          pick.onChoose(node.path);
+          setOpen(true);
+        })}
+        chosen={pick?.chosen === node.path}
       />
-      {open && node.children.map((c) => <Folder key={c.path} node={c} depth={depth + 1} tree={tree} spec={spec} onChange={onChange} onFolderMenu={onFolderMenu} />)}
+      {open && node.children.map((c) => <Folder key={c.path} node={c} depth={depth + 1} tree={tree} spec={spec} onChange={onChange} onFolderMenu={onFolderMenu} pick={pick} />)}
     </Box>
   );
 }

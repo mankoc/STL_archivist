@@ -59,6 +59,22 @@ export function prune(sel: Selection, order: number[]): Selection {
 }
 
 /**
+ * `prune` after the list changed under the same filters (an edit took models out of
+ * it): when the open model is gone and nothing else stays selected, the next model
+ * of `previous` still in the list opens instead (else the one before it), so that
+ * fixing models one after another does not close the details each time.
+ */
+export function pruneTo(sel: Selection, order: number[], previous: number[]): Selection {
+  const kept = prune(sel, order);
+  if (sel.current == null || kept.current != null || kept.ids.size > 0) return kept;
+  const at = previous.indexOf(sel.current);
+  if (at < 0) return kept;
+  const present = new Set(order);
+  const next = [...previous.slice(at + 1), ...previous.slice(0, at).reverse()].find((i) => present.has(i));
+  return next == null ? kept : { ids: new Set([next]), anchor: next, current: next };
+}
+
+/**
  * A right-click on row `id`: the selection after it and the rows its menu acts
  * on, in table order. Inside the selection it acts on the whole selection; on
  * any other row that row is selected alone first, as in a file manager.

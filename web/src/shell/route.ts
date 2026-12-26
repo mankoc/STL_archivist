@@ -4,11 +4,16 @@ import { useEffect, useState } from "react";
 
 import { lastLibraryHash } from "../browser/urlState";
 
-export const PAGES = ["library", "folders", "find", "duplicates", "libraries", "jobs", "stats", "settings", "help"] as const;
+export const PAGES = ["library", "find", "duplicates", "libraries", "jobs", "stats", "settings", "help"] as const;
 export type Page = (typeof PAGES)[number];
 
 /** Pages (or settings tabs) that became something else: where their links lead now. */
-const MOVED: Record<string, string> = { maintenance: "settings/maintenance", "settings/patterns": "libraries", lookups: "settings/tags" };
+const MOVED: Record<string, string> = {
+  maintenance: "settings/maintenance",
+  "settings/patterns": "libraries",
+  lookups: "settings/tags",
+  folders: "library?tab=folders",
+};
 
 /** `hash` with a moved page's address replaced by its new one (else unchanged). */
 export function currentHash(hash: string): string {

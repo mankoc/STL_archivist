@@ -23,7 +23,7 @@ export function FolderMenu({ at, onClose, queueJob, onApply }: {
   // None for a folder outside every library folder (above their roots, say).
   const here = at ? folderPlace(at.folder, libraries.data ?? []) : null;
   /** *Set pattern…* is open for this folder. */
-  const [place, setPlace] = useState<PatternPlace | null>(null);
+  const [patternFor, setPatternFor] = useState<string | null>(null);
   return (
     <>
       <Menu opened={at != null} onChange={(o) => !o && onClose()} position="bottom-start" withinPortal>
@@ -47,21 +47,37 @@ export function FolderMenu({ at, onClose, queueJob, onApply }: {
           <Menu.Item
             leftSection={<IconTemplate size={14} />}
             disabled={!here}
-            onClick={() => here && setPlace({ id: here.id, root: here.root, folders: [here.rel], pattern: here.own, fallback: here.library })}
+            onClick={() => at && setPatternFor(at.folder)}
             data-testid="set-pattern-item"
           >
             Set pattern…
           </Menu.Item>
         </Menu.Dropdown>
       </Menu>
-      {place && (
-        <SetPatternModal
-          place={place}
-          onClose={() => setPlace(null)}
-          onCrawl={(folder) => void queueJob({ kind: "crawl", folder, in_library: true }, "Crawl")}
-          onApply={onApply}
-        />
-      )}
+      <FolderPatternModal folder={patternFor} onClose={() => setPatternFor(null)} queueJob={queueJob} onApply={onApply} />
     </>
+  );
+}
+
+/** *Set pattern…* for `folder` (absolute, as the Path section spells it); nothing while it is null
+ * or outside every library folder. */
+export function FolderPatternModal({ folder, onClose, queueJob, onApply }: {
+  folder: string | null;
+  onClose: () => void;
+  queueJob: (body: JobRequest, what: string) => Promise<void>;
+  onApply?: (ids: number[], pattern: string) => void;
+}) {
+  const libraries = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
+  const here = folder != null ? folderPlace(folder, libraries.data ?? []) : null;
+  if (!here) return null;
+  const place: PatternPlace = { id: here.id, root: here.root, folders: [here.rel], pattern: here.own, fallback: here.library };
+  return (
+    <SetPatternModal
+      key={folder}
+      place={place}
+      onClose={onClose}
+      onCrawl={(f) => void queueJob({ kind: "crawl", folder: f, in_library: true }, "Crawl")}
+      onApply={onApply}
+    />
   );
 }

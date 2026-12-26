@@ -113,6 +113,7 @@
 - **Selection in the image grid:** Ctrl-click (Cmd on a Mac) adds or removes a model and Shift-click selects a range,
   as in the table; the open model is outlined and the other selected ones are tinted, so Mass edit, Rescan and the
   right-click menu can act on a selection made by looking at the images.
+- **Folders tab:** the Tools → Folders page became a *Folders* tab in the Library's filter pane. A folder lists the archives directly in it (or below it, with *Include subfolders*) in the table or the grid, with the filters still applying, and a bar above the list selects them all, sets the folder's path pattern (*Save and apply…* opens Mass edit with it), and rescans or mass edits the selection (or everything shown). The folder is kept in the address; `#/folders` links open the tab. The filter specification gains the `folder` and `subtree` facets.
 
 ## 2026.50.3 — 2026-12-13
 

@@ -41,6 +41,14 @@ describe("the Library's address", () => {
     expect(d.filter.include).toEqual({ tag: ["12"], sculptor: [12] });
   });
 
+  it("keeps the Folders tab, its folder and its subfolders", () => {
+    const s = state({ tab: "folders", folder: "F:/lib/Elves & Co", subfolders: true, model: 4 });
+    expect(encodeLibrary(s)).toBe("#/library?tab=folders&in=F%3A%2Flib%2FElves%20%26%20Co&sub=1&model=4");
+    expect(decodeLibrary(encodeLibrary(s))).toEqual(s);
+    expect(decodeLibrary("#/library?in=F:/x&sub=1"), "no folder outside the tab").toEqual(EMPTY_STATE);
+    expect(encodeLibrary(state({ folder: "F:/x" })), "the Filters tab keeps no folder").toBe("#/library");
+  });
+
   it("leaves out what it does not understand", () => {
     const d = decodeLibrary("#/library?model=abc&tag=~{broken&sort=&ids=1,x,3");
     expect(d.model).toBeNull();

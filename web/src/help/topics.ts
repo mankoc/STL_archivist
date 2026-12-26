@@ -85,7 +85,7 @@ export const TOPICS: Topic[] = [
         ["**Library**", "Browsing, searching, filtering and editing models; the AI tagger, mass edit and archive actions on a selection"],
         ["**Libraries**", "Libraries and their folders: add, crawl, monitor, rename, move, remove, their path patterns"],
         ["**Jobs**", "Every background job with its log (the status bar opens it too)"],
-        ["Tools → **Folders**", "Browsing archives folder by folder, as thumbnails"],
+        ["Library → **Folders** tab", "Archives folder by folder: select, set the folder's pattern, rescan, mass edit"],
         ["Tools → **Find by Image**", "Models whose pictures look like one you drop"],
         ["Tools → **Duplicates**", "Archives sharing files or images; models with similar metadata"],
         ["Tools → **Statistics**", "Totals, rankings and the distribution of any column"],
@@ -147,7 +147,7 @@ export const TOPICS: Topic[] = [
         "**Move to another library…** (a folder's ⋯ menu) takes the folder with its records — edits, tags and thumbnails stay, nothing is re-read — to another library or a new one; a library left without folders goes.",
         "Each folder can be **monitored**, **crawled**, [moved](libraries) or **removed** on its own: removing a folder sends its records to the folder around it, if one contains it, or deletes them; a library left without folders goes too.",
         "**Remove library** removes all its folders the same way. The archive files are never touched.",
-        "In the browser, the **Library** filter section and column show which library a model is in; the **Path** section lists each library by name, then its folders (by their last name, when it has several), then their sub-folders. Elsewhere — dialogs, Duplicates, the Folders page, job names — a path shows as the library's name and the folder in it (*Miniatures › Studio/Dragon.zip*); hover for the full path on the server, which the **Path** column and copying still give.",
+        "In the browser, the **Library** filter section and column show which library a model is in; the **Path** section lists each library by name, then its folders (by their last name, when it has several), then their sub-folders. Elsewhere — dialogs, Duplicates, job names — a path shows as the library's name and the folder in it (*Miniatures › Studio/Dragon.zip*); hover for the full path on the server, which the **Path** column and copying still give.",
       ] },
       { h: "Moving a folder" },
       { steps: [

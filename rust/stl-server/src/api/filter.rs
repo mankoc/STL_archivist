@@ -30,7 +30,8 @@ pub struct DateDto {
 }
 
 /// Include/exclude values per facet (`creator`, `tag`, `path`, `date`,
-/// `sculptor`, …), has-value / no-value groups and an optional id list.
+/// `sculptor`, …; `folder`: archives directly in a folder, not below it),
+/// has-value / no-value groups and an optional id list.
 /// Lookup facets take ids, `date` takes `{year, month}`, the others text.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -47,7 +48,7 @@ impl FilterSpecDto {
         let mut spec = queries::FilterSpec::default();
         for (src, dst) in [(&self.include, &mut spec.include), (&self.exclude, &mut spec.exclude)] {
             for (facet, values) in src {
-                if !queries::FACETS.contains(&facet.as_str()) {
+                if !queries::FACETS.contains(&facet.as_str()) && !queries::OTHER_FACETS.contains(&facet.as_str()) {
                     return Err(ApiError::bad_request(format!("unknown facet {facet:?}")));
                 }
                 if values.is_empty() {
