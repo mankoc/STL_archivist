@@ -121,6 +121,9 @@
 - **Faster web tests:** vitest runs in Node by default; only the seven test files that need browser globals start a jsdom (`// @vitest-environment jsdom`). The run takes about 5.6 s instead of 7.9 s.
 - **One dialog at a time on the Library page:** its drawers, dialogs and menus are one state, so choosing an item in a context menu that opens a dialog no longer has the closing menu shut the dialog again, and the Libraries card and the lookup editors open one dialog at a time the same way.
 - **Your settings save one way everywhere:** the column order, shown columns, saved patterns, appearance and account switches show a change at once and, when the server refuses it, go back and say so (a refused column change used to stay until the page reloaded).
+- **Fewer silent failures:**
+  - When a folder's METADATA.7z cannot store its pictures, the import is now reported in the crawl's log and the archives are read instead. Before, their records arrived without pictures and nothing was said.
+  - Clearing a library no longer ignores a failure to clear its image search vectors.
 
 ## 2026.50.3 — 2026-12-13
 

@@ -409,7 +409,12 @@ pub fn clear_all(tx: &Transaction) -> Result<()> {
     ] {
         tx.execute(&format!("DELETE FROM {table}"), [])?;
     }
-    tx.execute(&format!("DELETE FROM {}", super::schema_sql::VECTOR_TABLE), []).ok();
+    // The embeddings' table exists once a CLIP model has given its dimension. Image ids
+    // are reused: a vector left behind would describe the next image given its id.
+    let vectors = tx.query_row("SELECT 1 FROM sqlite_master WHERE name = ?1", [super::schema_sql::VECTOR_TABLE], |_| Ok(())).optional()?;
+    if vectors.is_some() {
+        tx.execute(&format!("DELETE FROM {}", super::schema_sql::VECTOR_TABLE), [])?;
+    }
     Ok(())
 }
 
@@ -450,6 +455,27 @@ pub fn set_dhashes(tx: &Transaction, rows: &[(i64, String)]) -> Result<()> {
 mod dialog_tests {
     use super::*;
     use crate::storage::{Vectors, migrate, open};
+
+    #[test]
+    fn clearing_empties_the_vectors_and_needs_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lib.db");
+        migrate(&path, &Vectors::default()).unwrap();
+        let mut conn = open(&path).unwrap();
+        conn.execute_batch(crate::storage::schema_sql::VECTOR_TABLE_CREATE).unwrap();
+        let embedding = format!("[{}]", vec!["0.5"; 512].join(","));
+        conn.execute("INSERT INTO image_vec (image_id, embedding) VALUES (7, ?1)", [&embedding]).unwrap();
+        let tx = conn.transaction().unwrap();
+        clear_all(&tx).unwrap();
+        let left: i64 = tx.query_row("SELECT count(*) FROM image_vec", [], |r| r.get(0)).unwrap();
+        assert_eq!(left, 0, "a vector left behind would describe the next image 7");
+        tx.execute_batch("DROP TABLE image_vec").unwrap();
+        tx.commit().unwrap();
+        // A library without the table: its connections have no trigger on it either.
+        let mut conn = open(&path).unwrap();
+        let tx = conn.transaction().unwrap();
+        clear_all(&tx).unwrap();
+    }
 
     #[test]
     fn dialog_writes() {
