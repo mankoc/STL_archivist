@@ -120,6 +120,8 @@ pub(super) fn update_folders(lib: &Library, job: &Job, folders: Vec<String>) -> 
     let several = folders.len() > 1;
     let new_paths = Mutex::new(Vec::new());
     let (mut new, mut updated, mut unchanged) = (0, 0, 0);
+    // A folder crawled alone moves and deletes in its own crawl; several defer to the end.
+    let (mut moved_n, mut deleted_n) = (0, 0);
     let mut crawled = Vec::new();
     // What is flagged under these is gone: their listings were complete.
     let mut listed = Vec::new();
@@ -131,6 +133,7 @@ pub(super) fn update_folders(lib: &Library, job: &Job, folders: Vec<String>) -> 
         match crawl_folder(lib, job, folder.clone(), None, false, None, several, Some(&new_paths), None) {
             Ok(s) => {
                 (new, updated, unchanged) = (new + s.new, updated + s.updated, unchanged + s.unchanged);
+                (moved_n, deleted_n) = (moved_n + s.moved, deleted_n + s.deleted);
                 crawled.push(folder.clone());
                 if !s.listing_incomplete {
                     listed.push(folder.clone());
@@ -139,7 +142,6 @@ pub(super) fn update_folders(lib: &Library, job: &Job, folders: Vec<String>) -> 
             Err(e) => lib.job_log(job, format!("ERROR {folder}: {e}")),
         }
     }
-    let (mut moved_n, mut deleted_n) = (0, 0);
     if several && !job.stopped() {
         let new_paths = new_paths.into_inner().unwrap_or_else(|e| e.into_inner());
         update(job, |i| i.phase = Some("Cross-folder move detection…".into()));
@@ -156,7 +158,7 @@ pub(super) fn update_folders(lib: &Library, job: &Job, folders: Vec<String>) -> 
         }
         job.unrecord_moved(&moved.iter().map(|(_, new)| new.as_str()).collect::<Vec<_>>());
         job.record(Change::Deleted, deleted.iter().cloned());
-        (moved_n, deleted_n) = (moved.len(), deleted.len());
+        (moved_n, deleted_n) = (moved_n + moved.len(), deleted_n + deleted.len());
         job.touch_sidecars(moved.into_iter().flat_map(|(a, b)| [a, b]).chain(deleted));
     }
     Ok(format!("{} folder(s): {new} new, {updated} updated, {unchanged} unchanged, {moved_n} moved between folders, {deleted_n} deleted", crawled.len()))
