@@ -757,6 +757,8 @@ fn unpack_zip(archive: &Path, into: &Path, picks: Option<&[(&str, &str)]>) -> Re
 
 /// Unpack a `.tar.gz` as [`unpack_zip`], without the top `strip` folders.
 fn unpack_tar(archive: &Path, into: &Path, strip: usize, picks: Option<&[(&str, &str)]>) -> Result<(), String> {
+    fs::create_dir_all(into).map_err(|e| e.to_string())?;
+    let root = into.canonicalize().map_err(|e| format!("{}: {e}", into.display()))?;
     let gz = flate2::read::GzDecoder::new(File::open(archive).map_err(|e| e.to_string())?);
     let mut tar = tar::Archive::new(gz);
     tar.set_preserve_permissions(true);
@@ -774,14 +776,46 @@ fn unpack_tar(archive: &Path, into: &Path, strip: usize, picks: Option<&[(&str, 
                 None => return Err(format!("{}: unsafe member {name:?}", archive.display())),
             },
         };
+        let kind = entry.header().entry_type();
+        if kind.is_hard_link() {
+            // `unpack` would take its target from where the server runs.
+            return Err(format!("{}: hard link {name:?}", archive.display()));
+        }
+        if kind.is_symlink() {
+            // Symlinks stay links (the llama.cpp libraries' version names), pointing inside.
+            let link = entry.link_name().map_err(|e| e.to_string())?.ok_or_else(|| format!("{}: link {name:?} without a target", archive.display()))?;
+            let rel = target.strip_prefix(into).map_err(|e| e.to_string())?;
+            if !link_stays_inside(rel.parent().unwrap_or(Path::new("")), &link) {
+                return Err(format!("{}: link {name:?} points outside ({})", archive.display(), link.display()));
+            }
+        }
         if let Some(dir) = target.parent() {
             fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            // An earlier link in the path must not lead out of the folder either.
+            let real = dir.canonicalize().map_err(|e| format!("{}: {e}", dir.display()))?;
+            if !real.starts_with(&root) {
+                return Err(format!("{}: member {name:?} would be written outside", archive.display()));
+            }
         }
-        // Symlinks stay links (the llama.cpp libraries' version names);
-        // `unpack` refuses links pointing outside the destination.
+        // `unpack` writes where it is told: the checks above keep that inside `into`.
         entry.unpack(&target).map_err(|e| format!("{}: {e}", target.display()))?;
     }
     picks.map_or(Ok(()), |p| check_picks(archive, into, p))
+}
+
+/// Whether a link in folder `dir` (relative to the unpacking folder) to `link` stays inside
+/// that folder: a relative target that never climbs above it.
+fn link_stays_inside(dir: &Path, link: &Path) -> bool {
+    let mut depth = dir.components().filter(|c| matches!(c, PathPart::Normal(_))).count();
+    for part in link.components() {
+        match part {
+            PathPart::Normal(p) if !p.to_string_lossy().contains(':') => depth += 1,
+            PathPart::CurDir => {}
+            PathPart::ParentDir if depth > 0 => depth -= 1,
+            _ => return false, // above the folder, absolute, a drive or a stream name
+        }
+    }
+    true
 }
 
 /// Run a RAR self-extractor silently into `into`, then name its files as
@@ -1193,6 +1227,68 @@ mod tests {
             t.append_data(&mut h, n, *d).unwrap();
         }
         t.into_inner().unwrap().finish().unwrap()
+    }
+
+    /// A `.tar.gz` of links: `(name, target, hard)`, then a file `file`.
+    fn tgz_links(links: &[(&str, &str, bool)], file: Option<&str>) -> Vec<u8> {
+        let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        let mut t = tar::Builder::new(gz);
+        for (n, target, hard) in links {
+            let mut h = tar::Header::new_gnu();
+            h.set_entry_type(if *hard { tar::EntryType::Link } else { tar::EntryType::Symlink });
+            h.set_size(0);
+            t.append_link(&mut h, n, target).unwrap();
+        }
+        if let Some(f) = file {
+            let mut h = tar::Header::new_gnu();
+            h.set_size(1);
+            h.set_mode(0o644);
+            h.set_cksum();
+            t.append_data(&mut h, f, &b"x"[..]).unwrap();
+        }
+        t.into_inner().unwrap().finish().unwrap()
+    }
+
+    #[test]
+    fn tar_links_stay_inside_the_folder() {
+        assert!(link_stays_inside(Path::new("lib"), Path::new("libllama.so.1")));
+        assert!(link_stays_inside(Path::new("lib/x"), Path::new("../y")));
+        assert!(!link_stays_inside(Path::new(""), Path::new("../outside")));
+        assert!(!link_stays_inside(Path::new("lib"), Path::new("../../outside")));
+        assert!(!link_stays_inside(Path::new(""), Path::new("/usr/lib")));
+        assert!(!link_stays_inside(Path::new(""), Path::new("C:/Windows")));
+        let dir = tempfile::tempdir().unwrap();
+        for (links, file) in [
+            (&[("lib", "/usr/lib", false)][..], Some("lib/x")),
+            (&[("lib", "../outside", false)][..], Some("lib/x")),
+            (&[("passwd", "/etc/passwd", true)][..], None),
+            (&[("copy", "bin/real", true)][..], None),
+        ] {
+            let archive = dir.path().join("a.tar.gz");
+            std::fs::write(&archive, tgz_links(links, file)).unwrap();
+            let into = dir.path().join("into");
+            let err = unpack_tar(&archive, &into, 0, None).unwrap_err();
+            assert!(err.contains("link"), "{links:?}: {err}");
+            assert!(!dir.path().join("outside").exists());
+            let _ = std::fs::remove_dir_all(&into);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn tar_links_inside_the_folder_unpack() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive = dir.path().join("a.tar.gz");
+        std::fs::write(&archive, tgz_links(&[("lib/libx.so", "libx.so.1", false)], Some("lib/libx.so.1"))).unwrap();
+        let into = dir.path().join("into");
+        unpack_tar(&archive, &into, 0, None).unwrap();
+        assert_eq!(std::fs::read(into.join("lib/libx.so")).unwrap(), b"x");
+        // A link left by an earlier member does not lead a later one outside.
+        std::fs::create_dir_all(dir.path().join("outside")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("outside"), into.join("out")).unwrap();
+        std::fs::write(&archive, tgz_of(&[("out/x", b"x")])).unwrap();
+        assert!(unpack_tar(&archive, &into, 0, None).unwrap_err().contains("outside"));
+        assert!(!dir.path().join("outside/x").exists());
     }
 
     fn asset(file: &'static str, body: &[u8], unpack: Unpack, to: &'static str) -> Asset {
