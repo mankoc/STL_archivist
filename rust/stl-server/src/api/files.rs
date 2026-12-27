@@ -12,7 +12,7 @@ use axum::Json;
 use axum::body::Body;
 use axum::extract::{Path as UrlPath, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use serde::{Deserialize, Serialize};
 use stl_core::storage::{duplicates, model_editor};
 use utoipa::ToSchema;
@@ -257,29 +257,40 @@ pub async fn create_folder(State(lib): State<AppState>, me: CurrentUser, Json(re
     Ok(Json(created))
 }
 
-/// Download a model's archive file.
+/// Download a model's archive file. `Range` and conditional requests are answered, so an
+/// interrupted download can resume.
 #[utoipa::path(get, path = "/api/models/{id}/archive", tag = "files",
     params(("id" = i64, Path, description = "Model id")),
     responses((status = 200, description = "The archive file", content_type = "application/octet-stream"),
-              (status = 404, body = crate::error::ErrorBody)))]
-pub async fn download(State(lib): State<AppState>, _me: CurrentUser, UrlPath(id): UrlPath<i64>) -> Result<Response, ApiError> {
+              (status = 206, description = "The range asked for", content_type = "application/octet-stream"),
+              (status = 304, description = "Not modified since the time asked about"),
+              (status = 404, body = crate::error::ErrorBody),
+              (status = 416, description = "The range is outside the file")))]
+pub async fn download(State(lib): State<AppState>, _me: CurrentUser, UrlPath(id): UrlPath<i64>, req: axum::extract::Request) -> Result<Response, ApiError> {
     let path = lib.run(move |lib| Ok(lib.db.with(|c| model_editor::archive_paths(c, &[id]))?.remove(&id))).await?;
     let path = stl_core::relpath::on_disk(&path.ok_or_else(|| ApiError::not_found(format!("no model {id}")))?);
-    let file = tokio::fs::File::open(&path).await.map_err(|_| ApiError::not_found("the archive is not on disk"))?;
-    let len = file.metadata().await.map(|m| m.len()).ok();
+    if !tokio::fs::metadata(&path).await.is_ok_and(|m| m.is_file()) {
+        return Err(ApiError::not_found("the archive is not on disk"));
+    }
     let name = Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "archive".into());
     // RFC 6266: an ASCII fallback plus the UTF-8 name.
     let ascii: String = name.chars().map(|c| if c.is_ascii() && c != '"' && c != '\\' { c } else { '_' }).collect();
     let utf8: String = name.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
     let disposition = format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{utf8}");
-    let mut resp = Body::from_stream(tokio_util::io::ReaderStream::with_capacity(file, crate::api::DOWNLOAD_CHUNK)).into_response();
+    // The file by the path looked up above (never one the client names), with `Range`,
+    // `If-Range`, `If-Modified-Since` and the length handled.
+    let served = {
+        use tower::ServiceExt;
+        tower_http::services::ServeFile::new(&path).with_buf_chunk_size(crate::api::DOWNLOAD_CHUNK).oneshot(req).await
+    };
+    let mut resp = match served {
+        Ok(r) => r.map(Body::new),
+        Err(never) => match never {},
+    };
     let h = resp.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
     if let Ok(v) = HeaderValue::from_str(&disposition) {
         h.insert(header::CONTENT_DISPOSITION, v);
-    }
-    if let Some(len) = len {
-        h.insert(header::CONTENT_LENGTH, HeaderValue::from(len));
     }
     Ok(resp)
 }
