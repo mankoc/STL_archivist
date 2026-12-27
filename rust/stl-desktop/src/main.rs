@@ -372,6 +372,22 @@ fn new_window_target(url: &Url, servers: &HashSet<String>) -> NewWindow {
     if servers.contains(&url.origin().ascii_serialization()) { NewWindow::App } else { NewWindow::Browser }
 }
 
+/// Where the main window may go: the launcher (the app's own pages), a connected server
+/// (`servers`: [`Shell::granted`]'s origins) and its `blob:` pages, `about:blank`. Another web
+/// address opens in the browser: a server page cannot show some other site in the app's
+/// own window (where it could ask for a password).
+fn navigation_target(url: &Url, servers: &HashSet<String>) -> NewWindow {
+    let launcher = url.scheme() == "tauri" || (matches!(url.scheme(), "http" | "https") && url.host_str() == Some("tauri.localhost"));
+    if launcher || url.as_str() == "about:blank" {
+        return NewWindow::App;
+    }
+    match url.scheme() {
+        "http" | "https" | "blob" if servers.contains(&url.origin().ascii_serialization()) => NewWindow::App,
+        "http" | "https" => NewWindow::Browser,
+        _ => NewWindow::Refused,
+    }
+}
+
 fn navigate(app: &AppHandle, url: Url) -> Result<(), String> {
     let window = app.get_webview_window(MAIN).ok_or("the window is closed")?;
     window.navigate(url).map_err(|e| e.to_string())?;
@@ -1280,6 +1296,20 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .on_document_title_changed(|w, title| {
             let _ = w.set_title(&title);
         })
+        .on_navigation({
+            let app = handle.clone();
+            move |url| {
+                let servers = app.state::<Shell>().granted.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                match navigation_target(url, &servers) {
+                    NewWindow::App => true,
+                    NewWindow::Browser => {
+                        open_in_browser(url.as_str());
+                        false
+                    }
+                    NewWindow::Refused => false,
+                }
+            }
+        })
         .on_new_window({
             let app = handle.clone();
             move |url, _features| {
@@ -1479,6 +1509,16 @@ mod tests {
         assert_eq!(target("http://127.0.0.1:9999/"), NewWindow::Browser);
         assert_eq!(target("file:///C:/Windows/notepad.exe"), NewWindow::Refused);
         assert_eq!(target("javascript:alert(1)"), NewWindow::Refused);
+        let nav = |u: &str| super::navigation_target(&Url::parse(u).unwrap(), &servers);
+        assert_eq!(nav("http://tauri.localhost/index.html"), NewWindow::App, "the launcher (Windows)");
+        assert_eq!(nav("tauri://localhost/index.html"), NewWindow::App, "the launcher (macOS, Linux)");
+        assert_eq!(nav("http://127.0.0.1:8770/#/library"), NewWindow::App);
+        assert_eq!(nav("blob:http://127.0.0.1:8770/0b6c2a4e-1d2f-4a6b-9c3d-2e1f0a9b8c7d"), NewWindow::App);
+        assert_eq!(nav("about:blank"), NewWindow::App);
+        assert_eq!(nav("https://evil.example/login"), NewWindow::Browser);
+        assert_eq!(nav("blob:https://evil.example/x"), NewWindow::Refused);
+        assert_eq!(nav("data:text/html,<p>sign in</p>"), NewWindow::Refused);
+        assert_eq!(nav("file:///C:/x.html"), NewWindow::Refused);
     }
 
     #[test]

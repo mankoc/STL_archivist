@@ -25,6 +25,17 @@ async function busy(button, label, work) {
 
 let servers = [];
 
+/** Plain http to another computer (loopback is fine). */
+function unencrypted(address) {
+  try {
+    const u = new URL(address);
+    const host = u.hostname.replace(/^\[|\]$/g, "");
+    return u.protocol === "http:" && !(host === "localhost" || host === "::1" || /^127\./.test(host));
+  } catch {
+    return false;
+  }
+}
+
 function render() {
   const list = $("servers");
   list.replaceChildren();
@@ -42,6 +53,13 @@ function render() {
     const url = document.createElement("span");
     url.className = "url";
     url.textContent = s.name ? s.url : "";
+    if (unencrypted(s.url)) {
+      const warn = document.createElement("span");
+      warn.className = "warn";
+      warn.textContent = "Not encrypted";
+      warn.title = "Plain http to another computer: anyone on the network between can read the traffic and change the pages. Use https where you can.";
+      url.append(" ", warn);
+    }
     const go = document.createElement("button");
     go.textContent = "Connect";
     go.addEventListener("click", () => busy(go, "Connecting…", async () => {

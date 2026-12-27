@@ -84,6 +84,7 @@ li {
 li:last-child { border-bottom: none; }
 li .name { font-weight: 600; }
 li .url { color: var(--muted); flex: 1; overflow-wrap: anywhere; }
+li .warn { color: #b45309; font-size: 0.85em; white-space: nowrap; }
 
 .check { display: flex; gap: 8px; align-items: center; margin: 0 4px 12px; color: var(--muted); }
 .check input { margin: 0; }
