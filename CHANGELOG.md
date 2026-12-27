@@ -200,6 +200,7 @@
 - **Safer component unpacking:** downloaded `.tar.gz` components may hold symbolic links only to places inside their own folder, no hard links, and no member is written through a link that leads out of the folder (before, only each download's pinned checksum stood in the way).
 - **Local AI model server locked down:** the `llama-server` the server starts now takes a new random API key each time (other programs on the machine can no longer use the model) and no longer serves its web page.
 - **Desktop window stays on your servers:** the app's window goes only to the launcher and the servers you connected to; a page sending it elsewhere opens that address in your browser instead. The launcher marks servers reached over plain http on another computer as *Not encrypted*.
+- **No folders named after Windows devices:** *New folder* refuses `CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9` (also with an extension) on every system, as Windows clients could not open them.
 
 ## 2026.50.3 — 2026-12-13
 
