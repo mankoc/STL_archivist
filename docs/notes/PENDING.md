@@ -9,11 +9,9 @@ confirmed. Reproduce each problem before changing it, and turn the reproduction 
 
 - [ ] Work through `FEATURE_REVIEW_CHECKLIST.md`, starting with the items marked (UI). Edge with Python Playwright
       can drive the real UI on this machine.
-- [ ] Decide whether to commit the checklist and `RELEASE_NOTES_NEXT.md`.
+- [ ] Decide whether to commit the checklist. (Release notes go under `## Unreleased` in `CHANGELOG.md`.)
 - [ ] Quit the desktop app after an edit and check the sidecar was written, and try a real update. The server side of
       quitting is checked (a real server, an edit, stdin closed: the sidecar is written); the app itself isn't.
-- [ ] Release 2026.45.41 or later: 2026.45.40 went out without the fixes for warnings in the detail pane and for filtering
-      by Path with other filters. `RELEASE_NOTES_NEXT.md` still holds the 2026.45.40 notes: start it again from the changelog.
 
 ## Speed and memory
 
@@ -22,8 +20,3 @@ Measured as fine, so not worth changing: `prepare_cached` (saves 2 µs a stateme
 
 ## Code structure
 
-
-## Project setup
-
-- [ ] Add ESLint (needs npm to update `package-lock.json`). The audit job in CI reports only, and could fail runs once
-      it's clean.

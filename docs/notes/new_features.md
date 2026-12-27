@@ -36,7 +36,7 @@ thousands of models, and the AI with its components installed.
 
 - *Lookups*: renamed *Tags & names* and moved into Settings, as a tab (decided).
 - The thumbnail column: on by default (decided).
-- Keep the Folders page, or make it a mode of the Library page.
+- The Folders page: it becomes a Folders tab of the Library, in four steps (decided 2026-12-26, U8 in the improvement plan: done).
 - Hide *Delete files…* in the menus when deleting is off, as *Sort files…* now is: yes, done in part 1.
 
 ## 1. Quick wins (`feature/ui-quick-wins`)

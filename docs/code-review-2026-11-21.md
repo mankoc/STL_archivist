@@ -1,5 +1,7 @@
 # StlArchivist code review — 2026-11-21
 
+> **Addressed in 2026.48.0.** Kept as a record; the findings below are fixed or were decided against.
+
 A review of the whole repository at `development` (`76efbf6`), done as six parallel reviews:
 
 - `stl-core` storage
