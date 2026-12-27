@@ -155,6 +155,9 @@ stl_database/
   files in `cargo test` (`STL_MUTATIONS=<n>` for more); `rust/fuzz/` holds the cargo-fuzz
   targets (nightly, by hand, outside the workspace). A crash found becomes a test with its input
   in `stl-core/tests/data/`. A new reader of outside files gets a seed in both.
+- **Golden outputs:** `stl-core/tests/golden.rs` pins the dHash and the CLIP input tensor of a few
+  images: a dependency upgrade that fails it changes stored hashes or embeddings. Update the values only
+  for a deliberate change, with a changelog note (and for dHash a new format number).
 - **PDF / CLIP:** `tools.rs` loads pdfium and ONNX Runtime at runtime (never link them); a
   missing library disables the feature. CLIP preprocessing is `stl_core::clip`.
 - **AI tagger:** `ai.rs` runs `llama-server` as a child (never link llama.cpp) or uses
