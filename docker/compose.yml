@@ -15,6 +15,14 @@ services:
     image: ${STLARCHIVIST_IMAGE:-mankoc/stlarchivist:latest}
     container_name: stlarchivist
     restart: unless-stopped
+    # The image's own health check, spelled out (docker ps shows "healthy"): the server
+    # asks its /api/auth/status. Lengthen start_period for a very large library.
+    healthcheck:
+      test: ["CMD", "stl-server", "health"]
+      interval: 30s
+      timeout: 15s
+      start_period: 2m
+      retries: 3
     ports:
       - "8770:8770"
     volumes:

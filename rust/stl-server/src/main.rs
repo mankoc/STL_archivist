@@ -81,6 +81,7 @@ async fn command() -> i32 {
         Some("restore") => restore(&args[1..]),
         Some("components") => stl_server::components::cli(&args[1..]),
         Some("libraries") => libraries(&args[1..]),
+        Some("health") => tokio::task::block_in_place(|| stl_server::health::cli(&args[1..])),
         Some("worker") => {
             // Started by the desktop app with a pipe for its input: it ends with the app,
             // even when the app is killed (it holds no library to close).

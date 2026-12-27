@@ -205,6 +205,7 @@
 - **Roots at the top of a disk documented:** a root (or library) at `/` or a drive such as `D:\` gives editors that whole disk; the deployment guide says so, and tests pin it.
 - **Resumable archive downloads:** archive downloads answer `Range` and conditional requests, so a browser or download manager can resume a large download that broke off.
 - **Command palette.** Ctrl+K on any page opens a palette: type to go to a page, crawl a library (editors), back up now (admins), search the library, or open a model by name (fuzzy). The library's search keeps `/`; Ctrl+K moved to the palette.
+- **Docker health check.** The image has a `HEALTHCHECK` (and `compose.yml` spells it out): `docker ps` shows whether the server answers. It runs the new `stl-server health [--url URL | --bind ADDRESS]`, which asks `/api/auth/status` and exits 0 or 1 (the image has no curl).
 
 ## 2026.50.3 — 2026-12-13
 

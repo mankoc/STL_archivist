@@ -205,6 +205,9 @@ docker run -d --name stl -p 8770:8770 -v /srv/stl-data:/data -v /srv/STL:/librar
 docker exec -it stl stl-server create-admin admin
 ```
 
+The image has a health check (`stl-server health`, which asks the server's
+`/api/auth/status`), so `docker ps` shows whether the server answers.
+
 Or use Docker Compose with `docker/compose.override.yml` to customize paths for your setup.
 Create or edit `docker/compose.override.yml` with your data and library paths:
 
