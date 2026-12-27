@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.52.2 — 2026-12-27
 
 - **Mass edit replaces by default:** *Parsed and typed values replace existing ones* and AI fill's *Replace filled
   fields* start on. In the path pattern's sample, a value that replaces one the model has is highlighted; with the
