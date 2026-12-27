@@ -60,7 +60,7 @@ Version: 2026.51.2
   lists grouped by first letter) shown as removable chips above the table; the search, filters,
   sort and open model are kept in the address (reload, bookmark, *Copy link*; Back closes a model),
   saved views (search, filters, sort and columns under a name, per user), a thumbnail column with a larger preview,
-  ⚠ before titles with warnings, keyboard shortcuts (↑/↓, Space, Enter, Ctrl+M, F2…; ? lists them), a details pane
+  ⚠ before titles with warnings, keyboard shortcuts (↑/↓, Space, Enter, Ctrl+M, F2…; ? lists them), a command palette on every page (Ctrl+K: go to a page, crawl a library, back up, open a model by name), a details pane
   that folds away and sums up a multi-selection,
   search in chosen fields (optionally fuzzy: accents ignored, typos tolerated) or by field with boolean operators (`title="batman" OR creator="loot studios"`), a sortable virtualised table with in-place editing (suggesting the values in the library), selectable columns and
   (optionally) rows with warnings highlighted, paths relative to their library, links in the

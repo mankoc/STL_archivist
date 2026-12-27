@@ -105,3 +105,19 @@ test("save a library setting", async () => {
   await page.reload();
   await expect(page.getByLabel(/^Draw a picture of the largest model file/)).toBeChecked({ checked: !before });
 });
+
+test("open a page and a model from the command palette", async () => {
+  await page.goto("/#/library");
+  await page.keyboard.press("Control+K");
+  const input = page.getByPlaceholder("Go to a page, run an action, or find a model…");
+  await input.fill("jobs");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#\/jobs/);
+  await expect(input).toBeHidden();
+  await page.keyboard.press("Control+K");
+  await expect(input).toBeVisible();
+  await input.fill("knight");
+  await page.getByRole("button", { name: /Knight/ }).first().click();
+  await expect(page).toHaveURL(/model=\d+/);
+  await expect(page.getByTestId("page-error")).toHaveCount(0);
+});

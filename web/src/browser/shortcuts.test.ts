@@ -22,8 +22,9 @@ describe("shortcuts", () => {
   });
   it("list a feature with two keys once", () => {
     const rows = shortcutRows();
-    expect(rows.filter((r) => r.label === "Search")).toEqual([{ label: "Search", keys: "/ or Ctrl+K" }]);
-    expect(rows.at(-1)).toEqual({ label: "Go to Settings", keys: "Alt+5" });
+    expect(rows.filter((r) => r.label === "Search")).toEqual([{ label: "Search", keys: "/" }]);
+    expect(rows.at(-2)).toEqual({ label: "Go to Settings", keys: "Alt+5" });
+    expect(rows.at(-1)).toEqual({ label: "Command palette: pages, actions, models", keys: "Ctrl+K" });
   });
   it("step through the rows, stopping at the ends", () => {
     expect(step([4, 5, 6], null, 1)).toBe(4);
