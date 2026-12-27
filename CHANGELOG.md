@@ -211,6 +211,7 @@
 - **Library settings stay within their ranges when read.** A hand-edited `settings.json` with, say, `max_workers: 1000` or `max_thumb_size: 100000` is now used within the ranges the Settings page allows (1–64 workers, thumbnails up to 10,000 pixels, …) instead of as is. A backup or sync package with such values is still refused.
 - **Warnings explain from the stored file list:** the Files tab's warning details (which files raise *Models with presupported stl* or *Nested archives*) now come from the file list the last crawl or rescan stored, instead of opening the archive each time. An archive that is missing from disk still has its responsible files marked, where before its warnings said they were "raised by something the archive lacks" and that its files "cannot be listed" above the list of them.
 - **Update all counts what it deletes:** with a single library folder, *Update all* deleted the records of archives gone from disk but its summary said "0 deleted" (and "0 moved"); it now counts them, as it did with several folders.
+- **The *Checked* button shows its name:** in the details pane's *To check* box, the button was squeezed to "Che"; the text beside it now wraps instead.
 
 ## 2026.50.3 — 2026-12-13
 
