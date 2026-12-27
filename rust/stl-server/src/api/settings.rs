@@ -206,16 +206,17 @@ impl Settings {
     }
 
     fn validate(&self) -> Result<(), ApiError> {
-        if !(1..=10_000).contains(&self.max_thumb_size) {
+        use crate::library_settings::{AI_TEMPERATURE_MAX, MAX_THUMBNAILS_MAX, MAX_WORKERS_MAX, THUMB_SIZE_MAX};
+        if !(1..=THUMB_SIZE_MAX).contains(&self.max_thumb_size) {
             return Err(ApiError::bad_request("max_thumb_size is 1 to 10000 pixels"));
         }
-        if !(1..=10_000).contains(&self.view_thumb_size) {
+        if !(1..=THUMB_SIZE_MAX).contains(&self.view_thumb_size) {
             return Err(ApiError::bad_request("view_thumb_size is 1 to 10000 pixels"));
         }
-        if self.max_thumbnails > 1000 {
+        if self.max_thumbnails > MAX_THUMBNAILS_MAX {
             return Err(ApiError::bad_request("max_thumbnails is at most 1000"));
         }
-        if !(1..=64).contains(&self.max_workers) {
+        if !(1..=MAX_WORKERS_MAX).contains(&self.max_workers) {
             return Err(ApiError::bad_request("max_workers is 1 to 64"));
         }
         if !(0.0..=1.0).contains(&self.low_compression_threshold) {
@@ -236,7 +237,7 @@ impl Settings {
         if !(1..=crate::library_settings::BACKUP_KEEP_MAX).contains(&self.backup_keep) {
             return Err(ApiError::bad_request("backup_keep is 1 to 365"));
         }
-        if !(0.0..=2.0).contains(&self.ai_temperature) {
+        if !(0.0..=AI_TEMPERATURE_MAX).contains(&self.ai_temperature) {
             return Err(ApiError::bad_request("ai_temperature is between 0 and 2"));
         }
         if !crate::library_settings::AI_PROVIDERS.contains(&self.ai_provider.as_str()) {
@@ -262,7 +263,11 @@ impl Settings {
 /// a folder of this server and stays.
 pub(crate) fn imported(bytes: &[u8]) -> Result<Map<String, Value>, String> {
     serde_json::from_slice::<Map<String, Value>>(bytes).map_err(|e| format!("the package's settings: {e}"))?;
-    let settings = Settings::current(&LibrarySettings::parse(bytes));
+    let read = LibrarySettings::parse(bytes);
+    if let Some(e) = read.out_of_range() {
+        return Err(format!("the package's settings: {e}; nothing was changed"));
+    }
+    let settings = Settings::current(&read);
     settings.validate().map_err(|e| format!("the package's settings: {}; nothing was changed", e.message))?;
     let Value::Object(mut fields) = serde_json::to_value(settings).expect("settings serialise") else {
         unreachable!("a struct serialises to an object")

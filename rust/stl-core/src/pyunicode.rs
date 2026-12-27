@@ -51,6 +51,11 @@ pub fn py_isspace(c: char) -> bool {
     c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
 }
 
+/// `str.split()` with no arguments: runs of whitespace separate, none at the ends.
+pub fn py_split(s: &str) -> impl Iterator<Item = &str> {
+    s.split(py_isspace).filter(|w| !w.is_empty())
+}
+
 /// `str.strip()` with no arguments.
 pub fn py_strip(s: &str) -> &str {
     s.trim_matches(py_isspace)
@@ -84,6 +89,18 @@ pub fn py_splitlines(s: &str) -> Vec<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What Python 3.12 gives for the same strings.
+    #[test]
+    fn split_strip_and_lines_like_python() {
+        let s = "\u{1f}a\u{a0} b\u{2003}\u{1c}c\n";
+        assert_eq!(py_split(s).collect::<Vec<_>>(), ["a", "b", "c"]);
+        assert_eq!(py_strip(s), "a\u{a0} b\u{2003}\u{1c}c");
+        assert!(!py_isspace('\u{200b}'), "zero width space is not whitespace");
+        assert_eq!(py_splitlines("a\r\nb\rc\u{85}d\u{2028}e\u{0c}\n"), ["a", "b", "c", "d", "e", ""]);
+        assert_eq!(py_splitlines("x\n\ny"), ["x", "", "y"]);
+        assert!(py_splitlines("").is_empty());
+    }
 
     #[test]
     fn digits_like_python() {
