@@ -3782,7 +3782,7 @@
         "tags": [
           "library"
         ],
-        "summary": "Which archive members trigger each of the model's stored warnings (the\narchive's catalog is read now).",
+        "summary": "Which archive members trigger each of the model's stored warnings, from the catalog the\nlast crawl or rescan stored (the archive itself only for a model without one).",
         "operationId": "get_models_by_id_warnings",
         "parameters": [
           {

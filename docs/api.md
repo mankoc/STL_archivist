@@ -85,7 +85,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 | `GET /api/models/{id}/files` | The printable files the crawl stored for a model, by name. | path `id`: integer | 200 [StlFile](#stlfile)[] |  |
 | `POST /api/models/{id}/view` | Model files of the archive, loaded for the viewer in one pass over the archive: a bundle (`stl_core::view::encode_bundle`) of each file's scene (models, supports, build plates) in MeshPeek's wire format (`meshpeek_core::wire`), or why it has none. A file is at most 1 GB, the files together too; the server loads two requests at a time. | path `id`: integer<br>body: [ViewRequest](#viewrequest) | 200 `application/octet-stream` | 400, 404, 413, 422 |
 | `GET /api/models/{id}/viewable` | The model files in the archive the viewer can show (STL, OBJ, PLY, 3MF, Lychee and CHITUBOX files), from the archive's catalog read now, by name. | path `id`: integer | 200 [ViewableFile](#viewablefile)[] | 404, 422 |
-| `GET /api/models/{id}/warnings` | Which archive members trigger each of the model's stored warnings (the archive's catalog is read now). | path `id`: integer | 200 [WarningDetails](#warningdetails) | 404 |
+| `GET /api/models/{id}/warnings` | Which archive members trigger each of the model's stored warnings, from the catalog the last crawl or rescan stored (the archive itself only for a model without one). | path `id`: integer | 200 [WarningDetails](#warningdetails) | 404 |
 | `POST /api/views/folder` | Thumbnail cells for the archives in a folder (and its subfolders), by path. | body: [FolderRequest](#folderrequest) | 200 [Cell](#cell)[] |  |
 | `POST /api/views/grid` | Thumbnail cells for models, in the order asked. | body: [GridRequest](#gridrequest) | 200 [Cell](#cell)[] | 400 |
 
