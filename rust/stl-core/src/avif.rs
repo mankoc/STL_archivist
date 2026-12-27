@@ -50,8 +50,22 @@ pub fn decode(data: &[u8]) -> Result<(u32, u32, Vec<u8>), Error> {
     }
 }
 
+/// The largest picture decoded, in pixels (8192 × 8192; the RGB alone is 192 MB), and the
+/// longest side. A larger one is [`Error::Unsupported`], refused from its sequence header
+/// before anything is allocated, and by the decoder's own limit should the frame differ.
+pub const MAX_PIXELS: u32 = 8192 * 8192;
+pub const MAX_SIDE: u32 = 16384;
+
 /// [`decode`] in this process: may abort it on a damaged picture.
 pub fn decode_here(data: &[u8]) -> Result<(u32, u32, Vec<u8>), Error> {
+    decode_within(data, MAX_PIXELS)
+}
+
+fn too_large(w: u32, h: u32) -> Error {
+    Error::Unsupported(format!("picture of {w} x {h} pixels, larger than this reader takes"))
+}
+
+fn decode_within(data: &[u8], max_pixels: u32) -> Result<(u32, u32, Vec<u8>), Error> {
     // avif-parse asserts on some damaged boxes (a `debug_assert`, a panic in debug builds):
     // a damaged picture is an error like any other.
     let parsed = std::panic::catch_unwind(|| avif_parse::read_avif(&mut &data[..]))
@@ -60,7 +74,13 @@ pub fn decode_here(data: &[u8]) -> Result<(u32, u32, Vec<u8>), Error> {
         avif_parse::Error::Unsupported(m) => Error::Unsupported(m.to_string()),
         other => Error::Decode(other.to_string()),
     })?;
-    let mut decoder = Decoder::new()?;
+    if let Ok(meta) = avif.primary_item_metadata() {
+        let (w, h) = (meta.max_frame_width.get(), meta.max_frame_height.get());
+        if w > MAX_SIDE || h > MAX_SIDE || u64::from(w) * u64::from(h) > u64::from(max_pixels) {
+            return Err(too_large(w, h));
+        }
+    }
+    let mut decoder = Decoder::new(max_pixels)?;
     let pic = decoder.decode(&avif.primary_item)?;
     to_rgb(pic)
 }
@@ -72,7 +92,8 @@ struct Decoder {
 }
 
 impl Decoder {
-    fn new() -> Result<Self, Error> {
+    /// A decoder refusing frames of more than `max_pixels`.
+    fn new(max_pixels: u32) -> Result<Self, Error> {
         unsafe {
             let mut settings = MaybeUninit::<Dav1dSettings>::uninit();
             dav1d_default_settings(NonNull::from(&mut settings).cast());
@@ -81,6 +102,7 @@ impl Decoder {
             settings.n_threads = 1;
             settings.max_frame_delay = 1;
             settings.apply_grain = 1;
+            settings.frame_size_limit = max_pixels;
             let mut ctx = None;
             ok(dav1d_open(Some(NonNull::from(&mut ctx)), Some(NonNull::from(settings))).0)?;
             Ok(Decoder { ctx, picture: None })
@@ -295,6 +317,18 @@ mod tests {
     fn refuses_what_is_no_avif() {
         assert!(matches!(decode(b"\0\0\0\x18ftypavif not really"), Err(Error::Decode(_))));
         assert!(decode(&fixture("quads_420.avif")[..100]).is_err(), "truncated");
+    }
+
+    #[test]
+    fn a_picture_over_the_size_limit_is_refused() {
+        let data = fixture("quads_444.avif");
+        // 64 x 48: refused from its header with one pixel less allowed...
+        assert!(matches!(decode_within(&data, 64 * 48 - 1), Err(Error::Unsupported(_))));
+        assert!(decode_within(&data, 64 * 48).is_ok());
+        // ...and by the decoder itself, without the header check.
+        let avif = avif_parse::read_avif(&mut &data[..]).unwrap();
+        assert!(Decoder::new(64 * 48 - 1).unwrap().decode(&avif.primary_item).is_err());
+        assert!(Decoder::new(64 * 48).unwrap().decode(&avif.primary_item).is_ok());
     }
 
     /// Found by the mutation tests: a meta box with bytes left over, which avif-parse
