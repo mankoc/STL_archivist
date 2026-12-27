@@ -39,6 +39,18 @@ export function SetPatternModal({ place, onClose, onCrawl, onApply }: {
 }) {
   const queryClient = useQueryClient();
   const [pattern, setPattern] = useState(place.pattern);
+  // Until the pattern is edited here, it follows the stored one: a dialog opened again
+  // just after a save, before the libraries have reloaded, fills in once they have.
+  const [edited, setEdited] = useState(false);
+  const [stored, setStored] = useState(place.pattern);
+  if (place.pattern !== stored) {
+    setStored(place.pattern);
+    if (!edited) setPattern(place.pattern);
+  }
+  const edit = (p: string) => {
+    setEdited(true);
+    setPattern(p);
+  };
   const [below, setBelow] = useState(false);
   const [saving, setSaving] = useState(false);
   const libraries = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
@@ -86,22 +98,22 @@ export function SetPatternModal({ place, onClose, onCrawl, onApply }: {
           }
           placeholder={isRoot ? undefined : place.fallback}
           value={pattern}
-          onChange={(e) => setPattern(e.currentTarget.value)}
+          onChange={(e) => edit(e.currentTarget.value)}
           data-autofocus
           data-testid="set-pattern-input"
         />
-        <PatternChips pattern={pattern} onChange={setPattern} mode="parse" />
+        <PatternChips pattern={pattern} onChange={edit} mode="parse" />
         <Group gap="xs">
           <PatternTools
             pattern={pattern}
-            onChange={setPattern}
+            onChange={edit}
             mode="parse"
             more={[
               { label: "Saved in Sort files", patterns: savedPatterns(prefs?.[SAVED_PATTERNS]) },
               { label: "Used by folders", patterns: usedPatterns(libraries.data ?? []) },
             ]}
           />
-          {folder !== undefined && <AiPatternButton folder={folder} onPattern={setPattern} />}
+          {folder !== undefined && <AiPatternButton folder={folder} onPattern={edit} />}
         </Group>
         <Checkbox
           label={isRoot ? "Also for the folders below it: they forget the patterns of their own" : "Also set on the folders below"}
