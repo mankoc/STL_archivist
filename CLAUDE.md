@@ -210,7 +210,8 @@ commands: start/stop/state, its folder's components through `stl-server componen
 picking its folder, and `install_update`, which takes only a version and builds the GitHub
 address itself; runtime capability in `grant`). The worker commands act for the calling
 page's origin only; links opening a new window go through `new_window_target` (a granted
-server's pages in an app window, other web pages in the default browser, nothing else); component changes run the server binary, never code in the shell. Installer
+server's pages in an app window, other web pages in the default browser, nothing else), and the
+main window's own navigation through `navigation_target` (the launcher and granted servers only); component changes run the server binary, never code in the shell. Installer
 settings are in `tauri.bundle.json`, merged only by `cargo tauri build --config …`, so plain
 builds need neither the web client nor the server built.
 
