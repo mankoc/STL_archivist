@@ -213,6 +213,9 @@
 - **Update all counts what it deletes:** with a single library folder, *Update all* deleted the records of archives gone from disk but its summary said "0 deleted" (and "0 moved"); it now counts them, as it did with several folders.
 - **The *Checked* button shows its name:** in the details pane's *To check* box, the button was squeezed to "Che"; the text beside it now wraps instead.
 - ***Set pattern…* shows the pattern just saved:** opening it again right after saving a folder's pattern showed the pattern from before (or none) until the page was reloaded; the field now fills in with the saved one as soon as the libraries reload, unless you have started typing.
+- **Release audit:** advisory RUSTSEC-2026-0724 (zbus, a D-Bus client library) is accepted after review: only the
+  Linux desktop app uses zbus, for *Show in folder*, and the worst case is that this one action fails. No version
+  of the library Tauri uses for it has the fix yet.
 
 ## 2026.50.3 — 2026-12-13
 
