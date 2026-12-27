@@ -229,7 +229,6 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
     selectAll: () => selectEvery(true),
     clear: () => setSelection(NONE),
     search: () => searchRef.current?.focus(),
-    searchAlt: () => searchRef.current?.focus(),
     edit: () => editor && selection.current != null && edit(selection.current),
     massEdit: () => editor && some && open({ kind: "massEdit" }),
     view: () => {

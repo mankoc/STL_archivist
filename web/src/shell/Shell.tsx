@@ -35,6 +35,7 @@ import splash from "../help/splash.jpg";
 import { type Page, usePage } from "./route";
 import { SMALL_SCREEN } from "./screen";
 import { STATUS_BAR_HEIGHT, StatusBar } from "./StatusBar";
+import { CommandPalette } from "./CommandPalette";
 import { UpdateBanner } from "./UpdateBanner";
 import { CHECK_UPDATES } from "./updates";
 
@@ -239,6 +240,7 @@ export function Shell({ user }: { user: Schemas["User"] }) {
         </AppShell.Header>
         <AppShell.Main style={{ height: "100vh", paddingTop: 48, paddingBottom: STATUS_BAR_HEIGHT, display: "flex", flexDirection: "column" }}>
           <UpdateBanner enabled={prefs?.[CHECK_UPDATES] === true} />
+          <CommandPalette />
           {/* The library stays mounted while another page shows: its filters, open folders,
               selection and scroll position are there when it comes back. */}
           <div style={{ display: page === "library" ? "contents" : "none" }} data-testid="library-page">

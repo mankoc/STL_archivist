@@ -204,6 +204,7 @@
 - **Server timeouts:** the server closes connections whose client takes more than 30 seconds to send a request's headers or stays idle that long between requests, so slow or idle clients can no longer hold connections open indefinitely.
 - **Roots at the top of a disk documented:** a root (or library) at `/` or a drive such as `D:\` gives editors that whole disk; the deployment guide says so, and tests pin it.
 - **Resumable archive downloads:** archive downloads answer `Range` and conditional requests, so a browser or download manager can resume a large download that broke off.
+- **Command palette.** Ctrl+K on any page opens a palette: type to go to a page, crawl a library (editors), back up now (admins), search the library, or open a model by name (fuzzy). The library's search keeps `/`; Ctrl+K moved to the palette.
 
 ## 2026.50.3 — 2026-12-13
 

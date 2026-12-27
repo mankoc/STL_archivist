@@ -18,7 +18,7 @@ export function SearchBox({ initial = "", options, onOptions, onSearch, inputRef
   onOptions: (o: SearchOptions) => void;
   /** The text, once typing pauses. */
   onSearch: (text: string) => void;
-  /** The input, to focus it (`/`, Ctrl+K, the search chip). */
+  /** The input, to focus it (`/`, the search chip). */
   inputRef?: Ref<HTMLInputElement>;
 }) {
   const [text, setText] = useState(initial);
