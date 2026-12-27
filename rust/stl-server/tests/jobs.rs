@@ -539,7 +539,7 @@ async fn update_folders_keeps_records_moved_between_folders() {
     let id = submit(&lib, &ed, json!({"kind": "update_folders"})).await;
     let v = wait(&lib, &ed, id).await;
     assert_eq!(v["job"]["state"], "done", "{v}");
-    assert!(v["job"]["message"].as_str().unwrap().starts_with("2 folder(s)"), "{v}");
+    assert!(v["job"]["message"].as_str().unwrap().ends_with("1 moved between folders, 1 deleted"), "{v}");
     assert_eq!(v["job"]["counts"], json!({"new": 0, "updated": 0, "deleted": 1}), "{v}");
     assert_eq!(v["changes"]["new"], json!([]), "Dragon moved: not new");
     assert_eq!(v["changes"]["deleted"], json!([a.join("Gone.zip").to_string_lossy()]), "{v}");
@@ -551,6 +551,13 @@ async fn update_folders_keeps_records_moved_between_folders() {
         .unwrap();
     assert_eq!(title, "Edited");
     assert_eq!(path, b.join("Dragon.zip").to_string_lossy());
+
+    // One folder alone: its own crawl deletes, and the message counts it.
+    std::fs::remove_file(a.join("Stays.zip")).unwrap();
+    write_zip(&a.join("Other.zip"), &[("other.stl", b"solid o\nendsolid\n")]);
+    let id = submit(&lib, &ed, json!({"kind": "update_folders", "folders": [a.to_string_lossy()]})).await;
+    let v = wait(&lib, &ed, id).await;
+    assert_eq!(v["job"]["message"], "1 folder(s): 1 new, 0 updated, 0 unchanged, 0 moved between folders, 1 deleted", "{v}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

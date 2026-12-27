@@ -210,6 +210,7 @@
 - **AVIF pictures over 64 megapixels are refused** (or with a side over 16,384 pixels): read from the picture's header before decoding, and enforced by the decoder too. Before, such a picture was decoded at full size until the server's helper ran out of memory and was killed.
 - **Library settings stay within their ranges when read.** A hand-edited `settings.json` with, say, `max_workers: 1000` or `max_thumb_size: 100000` is now used within the ranges the Settings page allows (1–64 workers, thumbnails up to 10,000 pixels, …) instead of as is. A backup or sync package with such values is still refused.
 - **Warnings explain from the stored file list:** the Files tab's warning details (which files raise *Models with presupported stl* or *Nested archives*) now come from the file list the last crawl or rescan stored, instead of opening the archive each time. An archive that is missing from disk still has its responsible files marked, where before its warnings said they were "raised by something the archive lacks" and that its files "cannot be listed" above the list of them.
+- **Update all counts what it deletes:** with a single library folder, *Update all* deleted the records of archives gone from disk but its summary said "0 deleted" (and "0 moved"); it now counts them, as it did with several folders.
 
 ## 2026.50.3 — 2026-12-13
 
