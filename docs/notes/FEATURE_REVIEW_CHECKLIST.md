@@ -4,6 +4,11 @@ For versions 2026.45.22 to 2026.45.28, before tagging a release. Use a copy of a
 tests cover the server side of everything here, but **none of the new screens has been opened in a browser
 yet**, so the items marked (UI) have never been seen running.
 
+**2026-12-27, UI pass in Edge** (Playwright on a debug server with crafted archives, 2026.52.0): every (UI) item
+below was seen running and is ticked. It found and fixed: warnings on a missing archive marked no files (#164),
+*Update all* reporting "0 deleted" for a single folder (#165), the *To check* box's *Checked* button squeezed to
+"Che" (#166), and *Set pattern…* opened right after a save showing the old pattern (#167).
+
 ## New features
 
 ### Merge similar (Lookups page)
@@ -14,30 +19,31 @@ yet**, so the items marked (UI) have never been seen running.
 - [x] *Sounds alike* and *Shared words* give sensible results on your real tags. *Shared words* is the likeliest
       to be noisy: `dragon` pairs with `red dragon`.
 - [x] (UI) Clicking a name merges the pair; the list refreshes and the models show the kept name.
-- [ ] (UI) *Merge the two selected* works on the Tags and Scales tabs (it failed before).
-- [ ] Subcollections with the same name in different collections are not offered as a pair.
+- [x] (UI) *Merge the two selected* works on the Tags and Scales tabs (it failed before).
+- [x] Subcollections with the same name in different collections are not offered as a pair.
 - [ ] On your largest tag list the scan feels quick. It hasn't been timed on a big library.
 - [ ] Decide: sculptors and releases have no Lookups tab, so they can't be merged. Is that enough?
 
 ### Files window highlights warnings
 
-- [ ] (UI) On a model with *Nested archives* or *Models with presupported stl*, the responsible files are orange
+- [x] (UI) On a model with *Nested archives* or *Models with presupported stl*, the responsible files are orange
       with a warning icon, and hovering names the warning.
-- [ ] (UI) Folders holding those files are orange, including when closed.
-- [ ] (UI) The header reads "N files, M with a warning", and the CRC column is gone.
-- [ ] (UI) A warning raised by something absent (*Archive without images*) highlights nothing.
-- [ ] (UI) A model with no warnings looks as before, and its archive isn't opened for this.
-- [ ] (UI) An archive that's missing from disk still shows its stored file list.
+- [x] (UI) Folders holding those files are orange, including when closed.
+- [x] (UI) The header reads "N files, M with a warning", and the CRC column is gone.
+- [x] (UI) A warning raised by something absent (*Archive without images*) highlights nothing.
+- [x] (UI) A model with no warnings looks as before, and its archive isn't opened for this (since #164 no model's
+      archive is: warnings explain from the stored file list).
+- [x] (UI) An archive that's missing from disk still shows its stored file list, and marks its files (#164).
 
 ### Per-folder path patterns
 
-- [ ] (UI) *Set pattern…* appears in the Path section's right-click menu, pre-filled with the folder's
-      current pattern.
+- [x] (UI) *Set pattern…* appears in the Path section's right-click menu, pre-filled with the folder's
+      current pattern (also right after saving one, since #167).
 - [ ] Start it on a subfolder: the fields fill from the new pattern, read from the library's root.
-- [ ] (UI) The Libraries page lists it under the library folder as `folder: pattern`.
+- [x] (UI) The Libraries page lists it under the library folder as `folder: pattern`.
 - [ ] A later full crawl, a monitored crawl and *Update all* all use it for new archives in that folder.
 - [ ] Rescan fills an emptied field from the pattern, and leaves filled fields alone.
-- [ ] An empty pattern in the dialog goes back to the library's, and the Libraries line disappears.
+- [x] An empty pattern in the dialog goes back to the library's, and the Libraries line disappears.
 - [ ] Decide: stored patterns can only be changed through that dialog, and aren't saved in `METADATA.7z`
       sidecars. Is that enough?
 
