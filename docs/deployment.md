@@ -216,6 +216,12 @@ seconds: it stops the running job, cancels queued ones and writes the sidecars o
 edits. Versions up to 2026.45.41 ignored the signal, and Docker killed the server after ten
 seconds.
 
+**Health.** The image checks itself every 30 seconds (`docker ps` shows `healthy` or
+`unhealthy`): `stl-server health` asks the server's `/api/auth/status` on the address in
+`STL_BIND` and exits 0 or 1. The check allows two minutes for a large library to open; raise
+`start_period` in `compose.yml` if yours takes longer. Outside Docker,
+`stl-server health --url http://host:8770` checks any server (a monitor, a script).
+
 **Publishing (maintainers).** `.github/workflows/docker.yml` builds the image; the Release
 workflow pushes `<version>` and `latest`, the Nightly workflow `nightly` and `nightly-<commit>`
 (development builds, not for everyday use). It needs, under *Settings → Secrets and variables → Actions* of the

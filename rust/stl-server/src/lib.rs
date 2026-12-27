@@ -15,6 +15,7 @@ pub mod components;
 pub mod config;
 pub mod dupes;
 pub mod error;
+pub mod health;
 pub mod jobs;
 pub mod library_settings;
 pub mod maint;

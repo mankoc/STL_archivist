@@ -58,4 +58,7 @@ ENV STL_DATA_DIR=/data \
 USER stl
 VOLUME /data
 EXPOSE 8770
+# The image has no curl: the server asks itself (/api/auth/status on STL_BIND). Opening a
+# large library on a cold disk can take a while, hence the start period.
+HEALTHCHECK --interval=30s --timeout=15s --start-period=2m --retries=3 CMD ["stl-server", "health"]
 ENTRYPOINT ["stl-server"]
