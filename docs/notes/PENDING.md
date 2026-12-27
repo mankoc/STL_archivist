@@ -7,8 +7,8 @@ confirmed. Reproduce each problem before changing it, and turn the reproduction 
 
 ## Before the next release
 
-- [ ] Work through `FEATURE_REVIEW_CHECKLIST.md`, starting with the items marked (UI). Edge with Python Playwright
-      can drive the real UI on this machine.
+- [ ] Work through `FEATURE_REVIEW_CHECKLIST.md`. Its (UI) items were done in Edge on 2026-12-27 (four fixes, #164 to
+      #167); what is left needs a real library, real drives and shares, or a decision.
 - [ ] Decide whether to commit the checklist. (Release notes go under `## Unreleased` in `CHANGELOG.md`.)
 - [ ] Quit the desktop app after an edit and check the sidecar was written, and try a real update. The server side of
       quitting is checked (a real server, an edit, stdin closed: the sidecar is written); the app itself isn't.
