@@ -202,6 +202,7 @@
 - **Desktop window stays on your servers:** the app's window goes only to the launcher and the servers you connected to; a page sending it elsewhere opens that address in your browser instead. The launcher marks servers reached over plain http on another computer as *Not encrypted*.
 - **No folders named after Windows devices:** *New folder* refuses `CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9` (also with an extension) on every system, as Windows clients could not open them.
 - **Server timeouts:** the server closes connections whose client takes more than 30 seconds to send a request's headers or stays idle that long between requests, so slow or idle clients can no longer hold connections open indefinitely.
+- **Roots at the top of a disk documented:** a root (or library) at `/` or a drive such as `D:\` gives editors that whole disk; the deployment guide says so, and tests pin it.
 
 ## 2026.50.3 — 2026-12-13
 
