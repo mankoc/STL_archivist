@@ -444,7 +444,10 @@ pair (Qwen Research License). Any other vision GGUF llama.cpp supports works thr
 ```
 
 The server starts `llama-server` on the first request (loading takes from seconds on a GPU
-to a minute or two on a CPU), and stops it after ten idle minutes or when it stops. To use a
+to a minute or two on a CPU), and stops it after ten idle minutes or when it stops. It listens on a free loopback port with a
+new random API key for each start (`LLAMA_API_KEY`) and without its web page, so other programs
+on the machine cannot use it; a `llama_server` set in `server.json` must accept both
+(`--api-key`, `--no-webui`: llama.cpp builds since 2025 do). To use a
 model server that is already running (any OpenAI-compatible endpoint with vision), set
 `{"ai": {"url": "http://127.0.0.1:8080"}}` instead.
 
