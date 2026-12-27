@@ -198,6 +198,7 @@
 - **Ask the library, groundwork:** an evaluation set of 56 questions (`docs/notes/ask-eval.jsonl`) with a fixture library, and the draft of the planner it measures (`stl_core::ask`: plans, name grounding, query views, schema card, prompt, a read-only query runner). Nothing users see yet: the feature waits for the evaluation's scores against real models (`docs/notes/TODO.md`, phase 1).
 - **Worker token in the credential store:** the desktop app keeps the compute worker's token in Windows' Credential Manager or the macOS keychain instead of `servers.json` (Linux keeps the file). A token saved by an older version moves there the next time the app saves its settings.
 - **Safer component unpacking:** downloaded `.tar.gz` components may hold symbolic links only to places inside their own folder, no hard links, and no member is written through a link that leads out of the folder (before, only each download's pinned checksum stood in the way).
+- **Local AI model server locked down:** the `llama-server` the server starts now takes a new random API key each time (other programs on the machine can no longer use the model) and no longer serves its web page.
 
 ## 2026.50.3 — 2026-12-13
 

@@ -233,6 +233,8 @@ struct Launch {
 struct Running {
     child: Child,
     base: String,
+    /// Its `--api-key`, new for each start: other programs on the machine cannot use it.
+    key: String,
 }
 
 impl Drop for Running {
@@ -300,6 +302,14 @@ fn agent(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder().timeout_global(Some(timeout)).build().into()
 }
 
+/// A random key for a started `llama-server` (32 bytes, hex).
+fn new_key() -> String {
+    use argon2::password_hash::rand_core::{OsRng, RngCore};
+    let mut bytes = [0u8; 32];
+    OsRng.fill_bytes(&mut bytes);
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 fn free_port() -> Result<u16, String> {
     let l = std::net::TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
     Ok(l.local_addr().map_err(|e| e.to_string())?.port())
@@ -318,17 +328,17 @@ impl AiRuntime {
         }
     }
 
-    /// The base URL of a ready model server, starting one when needed.
-    fn ensure(self: &Arc<Self>, config: &Config, ctl: &Control, log: &dyn Fn(String)) -> Result<String, String> {
+    /// The base URL of a ready model server and its key, starting one when needed.
+    fn ensure(self: &Arc<Self>, config: &Config, ctl: &Control, log: &dyn Fn(String)) -> Result<(String, Option<String>), String> {
         *self.last_used.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
         if let Some(url) = &config.ai.url {
-            return Ok(url.trim_end_matches('/').to_string());
+            return Ok((url.trim_end_matches('/').to_string(), None));
         }
-        let ready = || -> Option<String> {
+        let ready = || -> Option<(String, Option<String>)> {
             let mut guard = self.running.lock().unwrap_or_else(|e| e.into_inner());
             let r = guard.as_mut()?;
             if matches!(r.child.try_wait(), Ok(None)) {
-                return Some(r.base.clone());
+                return Some((r.base.clone(), Some(r.key.clone())));
             }
             *guard = None; // it exited
             None
@@ -342,9 +352,12 @@ impl AiRuntime {
         }
         let spec = launch_spec(config)?;
         let port = free_port()?;
+        let key = new_key();
         let mut cmd = Command::new(&spec.exe);
         cmd.arg("-m").arg(&spec.model).arg("--mmproj").arg(&spec.mmproj);
         cmd.args(["--host", "127.0.0.1", "--port", &port.to_string(), "-c", &N_CTX.to_string()]);
+        // Only this server may ask (`/health` stays open), and no web page is served.
+        cmd.args(["--no-webui"]).env("LLAMA_API_KEY", &key);
         if let Some(n) = spec.gpu_layers {
             cmd.args(["-ngl", &n.to_string()]);
         }
@@ -354,7 +367,7 @@ impl AiRuntime {
         tracing::info!(exe = %spec.exe.display(), port, "starting llama-server");
         let child = cmd.spawn().map_err(|e| format!("cannot start {}: {e}", spec.exe.display()))?;
         stl_proc::end_with_parent(&child);
-        let mut running = Running { child, base: format!("http://127.0.0.1:{port}") };
+        let mut running = Running { child, base: format!("http://127.0.0.1:{port}"), key };
         let deadline = Instant::now() + STARTUP_TIMEOUT;
         let health = format!("{}/health", running.base);
         let client = agent(Duration::from_secs(3));
@@ -375,10 +388,10 @@ impl AiRuntime {
             }
             std::thread::sleep(Duration::from_secs(1));
         }
-        let base = running.base.clone();
+        let endpoint = (running.base.clone(), Some(running.key.clone()));
         *self.running.lock().unwrap_or_else(|e| e.into_inner()) = Some(running);
         self.watch_idle();
-        Ok(base)
+        Ok(endpoint)
     }
 
     /// Stop the started model server once it has been idle for [`IDLE`].
@@ -415,20 +428,21 @@ impl AiRuntime {
     /// One answer from the model (started when needed): output that looks
     /// corrupted restarts a started model server and is asked for once more.
     pub fn ask(self: &Arc<Self>, config: &Config, ctl: &Control, log: &dyn Fn(String), p: Prompt) -> Result<String, String> {
-        let base = self.ensure(config, ctl, log)?;
-        let reply = self.chat(&base, p)?;
+        let endpoint = self.ensure(config, ctl, log)?;
+        let reply = self.chat(&endpoint, p)?;
         if stl_core::ai_tagging::is_corrupted_output(&reply) && config.ai.url.is_none() {
             log("The model is in a bad state: reloading it…".into());
             self.restart();
-            let base = self.ensure(config, ctl, log)?;
-            return self.chat(&base, p);
+            let endpoint = self.ensure(config, ctl, log)?;
+            return self.chat(&endpoint, p);
         }
         Ok(reply)
     }
 
-    fn chat(&self, base: &str, p: Prompt) -> Result<String, String> {
+    fn chat(&self, (base, key): &(String, Option<String>), p: Prompt) -> Result<String, String> {
         *self.last_used.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
-        complete(&format!("{base}/v1/chat/completions"), None, p)
+        let local = key.as_deref().map(|key| Remote { key, model: "", openrouter: false });
+        complete(&format!("{base}/v1/chat/completions"), local, p)
     }
 }
 
@@ -459,7 +473,9 @@ fn complete(url: &str, remote: Option<Remote>, p: Prompt) -> Result<String, Stri
     let client: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(REQUEST_TIMEOUT)).http_status_as_error(false).build().into();
     let mut req = client.post(url).content_type("application/json");
     if let Some(r) = remote {
-        body["model"] = r.model.into();
+        if !r.model.is_empty() {
+            body["model"] = r.model.into();
+        }
         if r.openrouter {
             // The short answers asked for leave no room for thinking. (Other
             // servers may refuse fields they do not know, such as Gemini's.)
