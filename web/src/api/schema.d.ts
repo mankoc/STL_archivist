@@ -1428,8 +1428,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Which archive members trigger each of the model's stored warnings (the
-         *     archive's catalog is read now).
+         * Which archive members trigger each of the model's stored warnings, from the catalog the
+         *     last crawl or rescan stored (the archive itself only for a model without one).
          */
         get: operations["get_models_by_id_warnings"];
         put?: never;

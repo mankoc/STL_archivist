@@ -51,8 +51,8 @@ pub async fn archive_files(State(lib): State<AppState>, _me: CurrentUser, Path(i
     Ok(Json(rows.into_iter().map(|(name, size, crc)| ArchiveFile { name, size, crc: format!("{:08x}", crc as u32) }).collect()))
 }
 
-/// Which archive members trigger each of the model's stored warnings (the
-/// archive's catalog is read now).
+/// Which archive members trigger each of the model's stored warnings, from the catalog the
+/// last crawl or rescan stored (the archive itself only for a model without one).
 #[utoipa::path(get, path = "/api/models/{id}/warnings", tag = "library", params(("id" = i64, Path)),
     responses((status = 200, body = WarningDetails), (status = 404, body = crate::error::ErrorBody)))]
 pub async fn warnings(State(lib): State<AppState>, _me: CurrentUser, Path(id): Path<i64>) -> Result<Json<WarningDetails>, ApiError> {

@@ -279,34 +279,47 @@ fn name_note(line: &str, pattern: &str, expected: &names::Expected) -> Option<St
     }
 }
 
-/// Warning Details: which archive members trigger each stored warning line
-/// (every check on, as the desktop's `_WarningDetailRunnable`).
+/// The archive's members as `(name, size)`: the catalog the last crawl or rescan stored, or,
+/// for a model catalogued before file lists were stored, the archive's own; an error says
+/// why neither could be had.
+fn members_for_warnings(lib: &Library, id: i64, path: Option<&str>) -> Result<Vec<(String, Option<u64>)>, String> {
+    let stored = lib.db.with(|c| stl_core::storage::model_views::archive_files(c, id)).unwrap_or_default();
+    if !stored.is_empty() {
+        return Ok(stored.into_iter().map(|(name, size, _)| (name, size.and_then(|s| u64::try_from(s).ok()))).collect());
+    }
+    let on_disk = path.map(stl_core::relpath::on_disk);
+    match on_disk.as_deref().map(Path::new).filter(|p| p.is_file()) {
+        None => Err("The archive is no longer at the catalogued path, and no file list is stored for it.".to_string()),
+        Some(p) => match stl_core::archive::list_members(p) {
+            Err(e) => Err(format!("The archive could not be read: {e}")),
+            Ok(members) if members.is_empty() => Err("The archive could not be opened, so its files cannot be listed.".into()),
+            Ok(members) => Ok(members.into_iter().map(|m| (m.name, m.size)).collect()),
+        },
+    }
+}
+
+/// Warning Details: which archive members trigger each stored warning line (every check on,
+/// as the desktop's `_WarningDetailRunnable`), from the stored catalog: the archive is
+/// opened only for a model without one, so an archive gone from disk still explains.
 pub fn warning_details(lib: &Library, id: i64, path: Option<&str>, warning: Option<&str>) -> WarningDetails {
     let name = lib.db.with(|c| names::explain(c, id)).unwrap_or_default();
     let lines: Vec<String> = warning.unwrap_or("").split('\n').map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect();
     let mut matches: Vec<(&'static str, Vec<String>)> = Vec::new();
     let mut sizes: std::collections::HashMap<String, Option<u64>> = std::collections::HashMap::new();
-    let on_disk = path.map(stl_core::relpath::on_disk);
-    let error = match on_disk.as_deref().map(Path::new).filter(|p| p.is_file()) {
-        None => Some("The archive is no longer at the catalogued path, so its files cannot be listed.".to_string()),
-        Some(p) => match stl_core::archive::list_members(p) {
-            Err(e) => Some(format!("The archive could not be read: {e}")),
-            Ok(members) if members.is_empty() => Some("The archive could not be opened, so its files cannot be listed.".into()),
-            Ok(members) => {
-                let names: Vec<String> = members.iter().map(|m| m.name.clone()).collect();
-                for m in members {
-                    sizes.insert(m.name, m.size);
+    let error = match members_for_warnings(lib, id, path) {
+        Err(e) => Some(e),
+        Ok(members) => {
+            let names: Vec<String> = members.iter().map(|(n, _)| n.clone()).collect();
+            sizes.extend(members);
+            let settings = LibrarySettings::load(&lib.config.data_dir);
+            match PresupportPatterns::new(Some(&settings.presupport_patterns())) {
+                Ok(pats) => {
+                    matches = rules::explain_warnings(&names, Checks::default(), &pats);
+                    pats.gave_up().first().cloned()
                 }
-                let settings = LibrarySettings::load(&lib.config.data_dir);
-                match PresupportPatterns::new(Some(&settings.presupport_patterns())) {
-                    Ok(pats) => {
-                        matches = rules::explain_warnings(&names, Checks::default(), &pats);
-                        pats.gave_up().first().cloned()
-                    }
-                    Err(e) => Some(e.to_string()),
-                }
+                Err(e) => Some(e.to_string()),
             }
-        },
+        }
     };
     let sections = lines
         .into_iter()

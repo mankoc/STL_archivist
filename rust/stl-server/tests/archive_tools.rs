@@ -91,6 +91,12 @@ async fn files_warnings_rescan_and_thumbnails() {
     assert_eq!(w["sections"][0]["warning"], "Archive without images", "{w}");
     assert_eq!(w["sections"][0]["members"], json!([]));
     assert_eq!(call(&lib.state, "GET", "/api/models/9999/warnings", Some(&ed), None).await.status, StatusCode::NOT_FOUND);
+    // From the stored catalog: an archive gone from disk still names its member.
+    let moved = lib.dir.path().join("Dragon.zip.away");
+    std::fs::rename(root.join("Studio").join("Dragon.zip"), &moved).unwrap();
+    let w = call(&lib.state, "GET", &format!("/api/models/{dragon}/warnings"), Some(&ed), None).await.json();
+    assert_eq!((&w["error"], &w["sections"][0]["members"][0]["name"]), (&Value::Null, &json!("dragon_presupported.stl")), "{w}");
+    std::fs::rename(&moved, root.join("Studio").join("Dragon.zip")).unwrap();
 
     // Rescan picks up a changed archive: an image now, so the warning goes.
     write_zip(&root.join("Studio").join("Knight.zip"), &[("knight.stl", b"solid k2\nendsolid\n"), ("k.png", &red)]);
