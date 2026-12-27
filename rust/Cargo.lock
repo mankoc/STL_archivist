@@ -5301,6 +5301,7 @@ dependencies = [
  "stl-proc",
  "tempfile",
  "unicode-normalization",
+ "ureq",
  "url",
  "uuid",
  "windows-sys 0.61.2",

@@ -70,19 +70,19 @@ and runs it.
 
 Goal: measure whether the local model produces correct plans before building the feature.
 
-- [ ] **1.1 Evaluation set.** Write `docs/notes/ask-eval.jsonl`: 40–60 real questions, each with the expected plan
+- [x] **1.1 Evaluation set.** Write `docs/notes/ask-eval.jsonl`: 40–60 real questions, each with the expected plan
       kind and the expected result (model ids or result rows) against a fixture library. Cover misspelled names,
       two-field searches, negation, years, warnings, counts, top-N, group-by, "largest", "without images",
       non-English questions, and ambiguous questions (expected `clarify`).
-- [ ] **1.2 Fixture library.** A script or test helper that builds a small library with known creators, sculptors,
+- [x] **1.2 Fixture library.** A script or test helper that builds a small library with known creators, sculptors,
       collections, tags, years and warnings (reuse the server test helpers' zip writer), so expected results are
       stable.
-- [ ] **1.3 Schema card draft.** List the views and columns the model may use, each with a one-line meaning and
+- [x] **1.3 Schema card draft.** List the views and columns the model may use, each with a one-line meaning and
       example values; 5–8 worked examples (question → plan). Measure its size in tokens: target ≤ 2.5k, to fit
       `N_CTX = 8192` with the question and names.
-- [ ] **1.4 Name grounding draft.** For a question, the candidate names per kind (cap about 20 per kind) with
+- [x] **1.4 Name grounding draft.** For a question, the candidate names per kind (cap about 20 per kind) with
       `relevant_names` and `fuzzy::matches`; check that "stalyn quito"-style misspellings reach the right name.
-- [ ] **1.5 Runner.** A throwaway binary or ignored test that sends each evaluation question to a model (local
+- [x] **1.5 Runner.** A throwaway binary or ignored test that sends each evaluation question to a model (local
       Qwen3-VL-4B, Qwen2.5-VL-3B, and one remote model), with and without `json_schema`, and records: valid JSON,
       correct kind, plan runs, correct result, latency.
 - [ ] **1.6 Go/no-go.** Local model: ≥ 80 % correct `search` plans and ≥ 60 % correct `sql` plans, valid JSON
@@ -90,6 +90,27 @@ Goal: measure whether the local model produces correct plans before building the
       recommend a remote model for `sql`, or stop.
 - [ ] **1.7 Write down the results** in this file (scores per model, typical failures, prompt changes made), and
       adjust the schema card and examples before phase 2.
+
+**Done (2026-12-27):** `docs/notes/ask-eval.jsonl` holds 56 questions (32 `search`, 21 `sql`, 3 `clarify`;
+Spanish, German and French among them), each with a reference plan and the expected titles or rows. The fixture
+library (15 models: creators, sculptors, collections, releases, tags, scales, files, warnings, prints) is built in
+`stl-core/tests/ask_eval.rs`, whose `reference_plans_give_the_expected_results` runs every reference plan on each
+`cargo test`. The drafts are in `stl_core::ask`: plan types, parser and JSON schema, the search plan's filter, name
+grounding (`candidate_names`, `fuzzy::matches` per name; "stalin quito" reaches "Stalyn Quito", "elan vital"
+"Élan Vital"), the query views (temporary on the runner's connection; paths relative to their library; a
+`v_model_warnings` view over Q8's codes), the schema card from one `CARD` list, seven worked examples, the prompt
+(about 4.6k characters, ~1.2k tokens with the card) and a read-only runner (one statement, `readonly`, a 2 s
+interrupt, 500 rows). Not measured yet: no model was available where this was written. To measure (1.6), run
+`ask_model` against each model, with and without `json_schema`:
+
+```text
+STL_ASK_URL=http://127.0.0.1:8080/v1 STL_ASK_MODEL=qwen3-vl-4b cargo test -p stl-core --test ask_eval -- --ignored --nocapture
+STL_ASK_SCHEMA=0 …   # without response_format
+STL_ASK_URL=https://openrouter.ai/api/v1 STL_ASK_KEY=… STL_ASK_MODEL=<model> …
+```
+
+It prints each question's outcome and, per kind, valid JSON, right kind, plan runs and right result: the numbers 1.6
+asks for. Phase 2 waits for them.
 
 ## Phase 2: core (`stl-core`, new module `ask`)
 
