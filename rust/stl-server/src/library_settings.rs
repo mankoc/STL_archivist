@@ -7,6 +7,23 @@ use serde_json::Value;
 
 pub const FILE: &str = "settings.json";
 pub const MAX_THUMB_SIZE_DEFAULT: u32 = 512;
+/// The ranges the settings API accepts. The readers clamp to them too, so a hand-edited or
+/// imported `settings.json` (`max_workers: 1000`) is used within them.
+pub const THUMB_SIZE_MAX: u32 = 10_000;
+pub const MAX_THUMBNAILS_MAX: usize = 1000;
+pub const MAX_WORKERS_MAX: usize = 64;
+pub const AI_TEMPERATURE_MAX: f64 = 2.0;
+
+/// `(key, lowest, highest)` of the numbers above, for checking a file as written (a package's
+/// settings are refused, not clamped).
+pub const RANGES: [(&str, f64, f64); 6] = [
+    ("max_thumb_size", 1.0, THUMB_SIZE_MAX as f64),
+    ("view_thumb_size", 1.0, THUMB_SIZE_MAX as f64),
+    ("max_thumbnails", 0.0, MAX_THUMBNAILS_MAX as f64),
+    ("max_workers", 1.0, MAX_WORKERS_MAX as f64),
+    ("ai_temperature", 0.0, AI_TEMPERATURE_MAX),
+    ("low_compression_threshold", 0.0, 1.0),
+];
 pub const AI_PROVIDERS: [&str; 3] = ["local", "openrouter", "openai"];
 /// The model asked at the OpenAI-compatible endpoint (Gemini's by default).
 pub const OPENAI_MODEL_DEFAULT: &str = "gemini-flash-lite-latest";
@@ -26,6 +43,14 @@ impl LibrarySettings {
         LibrarySettings(serde_json::from_slice(bytes).unwrap_or(Value::Null))
     }
 
+    /// The first number of [`RANGES`] outside its range, as `"max_workers is 1 to 64"`.
+    pub fn out_of_range(&self) -> Option<String> {
+        RANGES.iter().find_map(|&(key, lo, hi)| {
+            let v = self.0.get(key)?.as_f64()?;
+            (!(lo..=hi).contains(&v)).then(|| format!("{key} is {lo} to {hi}"))
+        })
+    }
+
     fn get_bool(&self, key: &str, default: bool) -> bool {
         self.0.get(key).and_then(Value::as_bool).unwrap_or(default)
     }
@@ -41,12 +66,12 @@ impl LibrarySettings {
     }
 
     pub fn max_thumb_size(&self) -> u32 {
-        self.get_positive_u32("max_thumb_size").unwrap_or(MAX_THUMB_SIZE_DEFAULT)
+        self.get_positive_u32("max_thumb_size").unwrap_or(MAX_THUMB_SIZE_DEFAULT).min(THUMB_SIZE_MAX)
     }
 
     /// Longest edge of a thumbnail made from a model viewer capture; default: [`Self::max_thumb_size`].
     pub fn view_thumb_size(&self) -> u32 {
-        self.get_positive_u32("view_thumb_size").unwrap_or_else(|| self.max_thumb_size())
+        self.get_positive_u32("view_thumb_size").map_or_else(|| self.max_thumb_size(), |n| n.min(THUMB_SIZE_MAX))
     }
 
     /// Crawls and the monitor take an archive of the stored size as unchanged, whatever its time.
@@ -79,7 +104,7 @@ impl LibrarySettings {
     }
 
     pub fn max_thumbnails(&self) -> usize {
-        self.0.get("max_thumbnails").and_then(Value::as_u64).map_or(MAX_THUMBS_DEFAULT, |n| n as usize)
+        self.0.get("max_thumbnails").and_then(Value::as_u64).map_or(MAX_THUMBS_DEFAULT, |n| n.min(MAX_THUMBNAILS_MAX as u64) as usize)
     }
 
     /// Default: half the logical CPUs, clamped to 2..=8 (`_platform_defaults`).
@@ -88,7 +113,7 @@ impl LibrarySettings {
         self.0
             .get("max_workers")
             .and_then(Value::as_u64)
-            .map_or_else(|| (cpus / 2).clamp(2, 8), |n| (n as usize).max(1))
+            .map_or_else(|| (cpus / 2).clamp(2, 8), |n| n.clamp(1, MAX_WORKERS_MAX as u64) as usize)
     }
 
     pub fn recurse_subdirs(&self) -> bool {
@@ -148,7 +173,7 @@ impl LibrarySettings {
 
     /// The AI tagger's sampling temperature (`get_ai_temperature`).
     pub fn ai_temperature(&self) -> f64 {
-        self.0.get("ai_temperature").and_then(Value::as_f64).unwrap_or(0.2)
+        self.0.get("ai_temperature").and_then(Value::as_f64).unwrap_or(0.2).clamp(0.0, AI_TEMPERATURE_MAX)
     }
 
     /// Where the AI tagger's model runs: `local` (llama-server or a compute
@@ -203,7 +228,7 @@ impl LibrarySettings {
     }
 
     pub fn low_compression_threshold(&self) -> f64 {
-        self.0.get("low_compression_threshold").and_then(Value::as_f64).unwrap_or(0.95)
+        self.0.get("low_compression_threshold").and_then(Value::as_f64).unwrap_or(0.95).clamp(0.0, 1.0)
     }
 
     /// The presupport filename patterns (`get_presupport_patterns`): the saved
@@ -241,6 +266,20 @@ mod tests {
         std::fs::write(dir.path().join(FILE), r#"{"max_thumb_size": 256, "metadata_sidecar_enabled": false}"#).unwrap();
         let s = LibrarySettings::load(dir.path());
         assert_eq!((s.max_thumb_size(), s.sidecars_enabled(), s.sidecar_thumbnails()), (256, false, true));
+    }
+
+    #[test]
+    fn values_out_of_range_are_clamped() {
+        let s = LibrarySettings::parse(
+            br#"{"max_thumb_size": 100000, "view_thumb_size": 99999, "max_thumbnails": 50000, "max_workers": 1000,
+                 "ai_temperature": 9.5, "low_compression_threshold": 3}"#,
+        );
+        assert_eq!((s.max_thumb_size(), s.view_thumb_size(), s.max_thumbnails(), s.max_workers()), (THUMB_SIZE_MAX, THUMB_SIZE_MAX, MAX_THUMBNAILS_MAX, MAX_WORKERS_MAX));
+        assert_eq!((s.ai_temperature(), s.low_compression_threshold()), (AI_TEMPERATURE_MAX, 1.0));
+        assert_eq!(s.out_of_range().as_deref(), Some("max_thumb_size is 1 to 10000"));
+        assert_eq!(LibrarySettings::parse(br#"{"max_workers": 64, "ai_temperature": 2}"#).out_of_range(), None);
+        let s = LibrarySettings::parse(br#"{"max_workers": 0, "ai_temperature": -1, "low_compression_threshold": -0.5}"#);
+        assert_eq!((s.max_workers(), s.ai_temperature(), s.low_compression_threshold()), (1, 0.0, 0.0));
     }
 
     #[test]

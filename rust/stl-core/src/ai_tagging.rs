@@ -7,21 +7,9 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::pyunicode::{py_isspace, py_split, py_splitlines, py_strip};
 use crate::rules::{self, MemberPath};
 use crate::storage::model_editor::{AiFields, AiInputs};
-
-/// Python's `str.isspace` (Unicode `White_Space` plus the four separators).
-fn py_isspace(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
-}
-
-fn py_split(s: &str) -> impl Iterator<Item = &str> {
-    s.split(py_isspace).filter(|w| !w.is_empty())
-}
-
-fn py_strip(s: &str) -> &str {
-    s.trim_matches(py_isspace)
-}
 
 /// What a model writes instead of a value: "none", "n/a", "(no change needed)",
 /// "leave as is", "no problem"…
@@ -59,31 +47,6 @@ pub fn clean_value(raw: &str) -> String {
     }
     let v = v.trim_matches(['"', '\'', '\u{201c}', '\u{201d}']).trim();
     if is_placeholder(v) { String::new() } else { v.to_string() }
-}
-
-/// Python's `str.splitlines()`: every line boundary it knows, `\r\n` as one.
-fn py_splitlines(s: &str) -> Vec<&str> {
-    let is_break = |c: char| {
-        matches!(c, '\n' | '\r' | '\u{0b}' | '\u{0c}' | '\u{1c}' | '\u{1d}' | '\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}')
-    };
-    let mut out = Vec::new();
-    let mut start = 0;
-    let mut chars = s.char_indices().peekable();
-    while let Some((i, c)) = chars.next() {
-        if is_break(c) {
-            out.push(&s[start..i]);
-            let mut end = i + c.len_utf8();
-            if c == '\r' && chars.peek().is_some_and(|&(_, n)| n == '\n') {
-                chars.next();
-                end += 1;
-            }
-            start = end;
-        }
-    }
-    if start < s.len() {
-        out.push(&s[start..]);
-    }
-    out
 }
 
 /// `dedupe_words`: drop repeated words (case-insensitive) within one tag.
