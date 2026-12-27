@@ -12,9 +12,13 @@ use std::path::Path;
 
 /// The minisign public keys (base64: the second line of a `.pub` file) whose signatures
 /// installers may carry: the current key, and the next one so that the key can be replaced
-/// without breaking updates. Empty: this build installs no update (the release page still
-/// offers them).
-pub const UPDATE_KEYS: &[&str] = &[];
+/// without breaking updates (docs/releasing.md).
+pub const UPDATE_KEYS: &[&str] = &[
+    // stlarchivist-1 (2BB75B430A85D144): the current key, the release workflow's.
+    "RWRE0YUKQ1u3KyadGR5qjNCRttM5l4v3CIzYnuvCPVbmuUyDXjBtE1XS",
+    // stlarchivist-2 (BB41CEF0EF32D983): the next one.
+    "RWSD2TLv8M5Bu3ucHydA53IduhszFGMKXMHk2QaW+msrJIkqCVNoQ4TR",
+];
 
 /// Check the installer at `path` (published as `name`) against `signature`, the text of its
 /// `.minisig` file, with one of `keys`.
@@ -84,6 +88,15 @@ mod tests {
             let other = signed(KeyAlgorithm::Ed25519, &format!("file:{NAME}"));
             assert_eq!(check(&s, &[&s.key]), Ok(()));
             assert_eq!(check(&s, &[&other.key, &s.key]), Ok(()), "the next key");
+        }
+    }
+
+    #[test]
+    fn the_built_in_keys_are_two_distinct_public_keys() {
+        assert_eq!(super::UPDATE_KEYS.len(), 2, "the current key and the next one");
+        assert_ne!(super::UPDATE_KEYS[0], super::UPDATE_KEYS[1]);
+        for key in super::UPDATE_KEYS {
+            assert!(minisign_verify::PublicKey::from_base64(key).is_ok(), "{key}");
         }
     }
 

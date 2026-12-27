@@ -72,3 +72,6 @@ users then install the next version from the release page by hand.
 
 Builds with an empty `UPDATE_KEYS` refuse to install updates and point to the release page.
 Apps older than this change (checksum only) still update from any release, signed or not.
+
+The keys `stlarchivist-1` (current, `2BB75B430A85D144`) and `stlarchivist-2` (next, `BB41CEF0EF32D983`) were made
+on 2026-12-27. 2026.52.2 was the first signed release; the builds after it carry both keys.
