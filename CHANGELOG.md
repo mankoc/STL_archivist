@@ -206,6 +206,7 @@
 - **Resumable archive downloads:** archive downloads answer `Range` and conditional requests, so a browser or download manager can resume a large download that broke off.
 - **Command palette.** Ctrl+K on any page opens a palette: type to go to a page, crawl a library (editors), back up now (admins), search the library, or open a model by name (fuzzy). The library's search keeps `/`; Ctrl+K moved to the palette.
 - **Docker health check.** The image has a `HEALTHCHECK` (and `compose.yml` spells it out): `docker ps` shows whether the server answers. It runs the new `stl-server health [--url URL | --bind ADDRESS]`, which asks `/api/auth/status` and exits 0 or 1 (the image has no curl).
+- **Duplicates → STL files stays quick with stock files.** A file found in more than 200 archives (a stock base or support plate) is no longer counted as shared: before, a base in thousands of archives made millions of pairs and could take minutes and gigabytes. It still counts in each archive's total, and Stop now answers during that work too.
 
 ## 2026.50.3 — 2026-12-13
 

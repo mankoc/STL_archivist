@@ -355,7 +355,7 @@ export const TOPICS: Topic[] = [
       { h: "Duplicates" },
       { p: "Three searches, each run as a job; the newest result shows again when you come back:" },
       { list: [
-        "**STL files** — archive pairs sharing at least the chosen share of their files (same name and size).",
+        "**STL files** — archive pairs sharing at least the chosen share of their files (same name and size). A file found in more than 200 archives (a stock base or support plate) is not counted as shared.",
         "**Images** — archive pairs with matching images, by perceptual hash or AI embedding. *Skip images in more than N models* ignores banners and logos that appear everywhere.",
         "**Metadata** — models with equal (*Exact*), almost equal (*Levenshtein*, up to N edits) or similar-sounding (*Soundex*) values in the chosen columns.",
       ] },

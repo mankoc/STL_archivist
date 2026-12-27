@@ -58,8 +58,14 @@ pub struct ContentPair {
     pub size_b: Option<i64>,
 }
 
+/// A file found in more archives than this (a stock base, a support plate) is not counted
+/// as shared: it says little about two archives being the same, and its n² / 2 pairs would
+/// take minutes and gigabytes. It still counts in each archive's total.
+pub const COMMON_FILE_ARCHIVES: usize = 200;
+
 /// Archive pairs sharing `(file name, size)` entries with `overlap / max(total_a,
-/// total_b) >= threshold`, most similar first (ties by ids). `None` when stopped.
+/// total_b) >= threshold`, most similar first (ties by ids). `None` when stopped. Files in
+/// more than [`COMMON_FILE_ARCHIVES`] archives are not counted as shared.
 pub fn stl_content_pairs(conn: &Connection, threshold: f64, ctl: &Control) -> Result<Option<Vec<ContentPair>>> {
     let mut st = conn.prepare(
         "SELECT f.model_id, f.filename, f.file_size FROM stl_files f JOIN models m ON m.id = f.model_id \
@@ -84,7 +90,7 @@ pub fn stl_content_pairs(conn: &Connection, threshold: f64, ctl: &Control) -> Re
     let mut overlap: HashMap<(i64, i64), i64> = HashMap::new();
     for models in file_models.values_mut() {
         ctl.advance(1);
-        if models.len() < 2 {
+        if models.len() < 2 || models.len() > COMMON_FILE_ARCHIVES {
             continue;
         }
         if ctl.is_stopped() {
@@ -92,6 +98,9 @@ pub fn stl_content_pairs(conn: &Connection, threshold: f64, ctl: &Control) -> Re
         }
         models.sort_unstable();
         for i in 0..models.len() {
+            if i % 64 == 63 && ctl.is_stopped() {
+                return Ok(None);
+            }
             for j in i + 1..models.len() {
                 *overlap.entry((models[i], models[j])).or_default() += 1;
             }
@@ -147,5 +156,34 @@ mod tests {
         assert_eq!((pairs[0].id_a, pairs[0].id_b, pairs[0].overlap, pairs[0].sim), (1, 2, 1, 0.5));
         assert!(stl_content_pairs(&conn, 0.6, &Control::new()).unwrap().unwrap().is_empty());
         assert_eq!(present_images(&conn).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn a_file_in_very_many_archives_is_not_counted_as_shared() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lib.db");
+        migrate(&path, &Vectors::default()).unwrap();
+        let mut conn = open(&path).unwrap();
+        conn.execute("INSERT INTO libraries (uuid, name, root) VALUES ('u1', 'L', '/l')", []).unwrap();
+        let n = COMMON_FILE_ARCHIVES as i64 + 50;
+        let tx = conn.transaction().unwrap();
+        for id in 1..=n {
+            tx.execute(
+                "INSERT INTO models (id, title, library_id, rel_path, archive_hash, is_missing, to_print) VALUES (?1, 'm', 1, ?2, ?3, 0, 0)",
+                rusqlite::params![id, format!("m{id}"), id.to_string()],
+            )
+            .unwrap();
+            // Every archive has the stock base and a file of its own...
+            tx.execute("INSERT INTO stl_files (model_id, filename, file_size) VALUES (?1, 'base.stl', 100)", [id]).unwrap();
+            tx.execute("INSERT INTO stl_files (model_id, filename, file_size) VALUES (?1, ?2, 5)", rusqlite::params![id, format!("own{id}.stl")])
+                .unwrap();
+        }
+        // ...and archives 1 and 2 share one more.
+        tx.execute("INSERT INTO stl_files (model_id, filename, file_size) VALUES (1, 'hero.stl', 7), (2, 'hero.stl', 7)", []).unwrap();
+        tx.commit().unwrap();
+        let pairs = stl_content_pairs(&conn, 0.1, &Control::new()).unwrap().unwrap();
+        // Only 1 and 2 pair up, on hero.stl alone: the base is not counted, but stays in the totals.
+        assert_eq!(pairs.len(), 1);
+        assert_eq!((pairs[0].id_a, pairs[0].id_b, pairs[0].overlap, pairs[0].total_a), (1, 2, 1, 3));
     }
 }
