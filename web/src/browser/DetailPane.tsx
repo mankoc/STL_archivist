@@ -191,9 +191,11 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
       {f.needs_check === 1 && (
         <Alert color="blue" variant="light" p="xs" icon={<IconListCheck size={16} />} data-testid="detail-to-check">
           <Group justify="space-between" wrap="nowrap" gap="xs">
-            <Text size="xs">To check: added by a crawl, not marked checked yet.</Text>
+            <Text size="xs" style={{ flex: 1, minWidth: 0 }}>
+              To check: added by a crawl, not marked checked yet.
+            </Text>
             {editor && (
-              <Button size="compact-xs" variant="light" leftSection={<IconCheck size={12} />} onClick={() => void markChecked(queryClient, [id])} data-testid="detail-checked">
+              <Button size="compact-xs" variant="light" leftSection={<IconCheck size={12} />} style={{ flexShrink: 0 }} onClick={() => void markChecked(queryClient, [id])} data-testid="detail-checked">
                 Checked
               </Button>
             )}
