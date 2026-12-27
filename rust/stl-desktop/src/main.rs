@@ -29,6 +29,7 @@
 //! itself, takes only a release newer than this app, and asks in its own dialog.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod secret;
 mod update_sig;
 
 use std::collections::{BTreeMap, HashSet};
@@ -123,6 +124,8 @@ fn remember_opened(app: &AppHandle, opened: Opened) -> Result<(), String> {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct SavedWorker {
     server: String,
+    /// Empty in the file when the credential store keeps it ([`secret`]).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     token: String,
 }
 
@@ -226,19 +229,43 @@ fn saved_path(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn load_saved(app: &AppHandle) -> Saved {
-    saved_path(app)
+    let mut saved: Saved = saved_path(app)
         .ok()
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if let Some(w) = saved.worker.as_mut()
+        && w.token.is_empty()
+    {
+        w.token = secret::get().unwrap_or_default();
+    }
+    saved
 }
 
+/// Save `saved`; the worker's token goes to the credential store when there is one (a
+/// token still in the file from an older version moves there on the next save).
 fn store_saved(app: &AppHandle, saved: &Saved) -> Result<(), String> {
     let path = saved_path(app)?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    write_atomic(&path, &serde_json::to_string_pretty(saved).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    let stored_elsewhere = match &saved.worker {
+        Some(w) => !w.token.is_empty() && secret::put(&w.token),
+        None => {
+            secret::forget();
+            false
+        }
+    };
+    write_atomic(&path, &file_form(saved, stored_elsewhere)?).map_err(|e| e.to_string())
+}
+
+/// `servers.json`'s text for `saved`: without the worker's token when the store keeps it.
+fn file_form(saved: &Saved, token_stored_elsewhere: bool) -> Result<String, String> {
+    let mut value = serde_json::to_value(saved).map_err(|e| e.to_string())?;
+    if token_stored_elsewhere && let Some(w) = value.get_mut("worker").and_then(serde_json::Value::as_object_mut) {
+        w.remove("token");
+    }
+    serde_json::to_string_pretty(&value).map_err(|e| e.to_string())
 }
 
 /// Replace `path` in one step: a crash leaves the old file or the new one, whole.
@@ -1340,6 +1367,18 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_worker_token_leaves_the_file_when_the_store_keeps_it() {
+        use super::{Saved, SavedWorker, file_form};
+        let saved = Saved { worker: Some(SavedWorker { server: "https://lib.example".into(), token: "abc123".into() }), ..Default::default() };
+        assert!(file_form(&saved, true).unwrap().contains("\"server\": \"https://lib.example\""));
+        assert!(!file_form(&saved, true).unwrap().contains("abc123"));
+        assert!(file_form(&saved, false).unwrap().contains("\"token\": \"abc123\""), "no store: as before");
+        // A file without the token (the store keeps it) still reads.
+        let read: Saved = serde_json::from_str(&file_form(&saved, true).unwrap()).unwrap();
+        assert_eq!(read.worker.unwrap().token, "");
+    }
+
     #[test]
     fn network_paths_name_their_computer() {
         use super::unc_host;

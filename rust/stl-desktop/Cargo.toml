@@ -25,6 +25,15 @@ sha2 = "0.10.9"
 ureq = { version = "3.4.2", default-features = false, features = ["rustls"] }
 minisign-verify = "0.3.2"
 
+# The compute worker's token in the system's credential store (Linux keeps it in servers.json).
+[target.'cfg(windows)'.dependencies]
+keyring-core = "1.1.1"
+windows-native-keyring-store = { version = "1.1.0", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring-core = "1.1.1"
+apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
+
 [dev-dependencies]
 minisign = "0.11.0"
 tempfile = "3.27.0"

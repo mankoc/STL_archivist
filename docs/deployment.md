@@ -484,7 +484,8 @@ With a worker connected, the server always uses it. Without one, it depends on `
   *Find by Image* by AI similarity asks for a worker.
 
 The worker's session is a new session of the user who turned it on, stored by the desktop
-app (`servers.json` in its configuration folder); disabling that user, or turning the switch
+app in the system's credential store (Windows' Credential Manager, the macOS keychain; on Linux
+in `servers.json` in its configuration folder); disabling that user, or turning the switch
 off, ends it. Behind a reverse proxy, WebSocket upgrades must be passed on (they already are
 for the event stream).
 
