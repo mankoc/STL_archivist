@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Signed updates:** the desktop app now trusts StlArchivist's release keys, so it installs an update only when
+  the installer carries a valid signature from one of them. 2026.52.2 was the first release signed with them;
+  builds without the keys (2026.52.2 and older) still send you to the release page to update.
+
 ## 2026.52.2 — 2026-12-27
 
 - **Mass edit replaces by default:** *Parsed and typed values replace existing ones* and AI fill's *Replace filled
