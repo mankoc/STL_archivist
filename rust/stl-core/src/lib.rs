@@ -5,6 +5,7 @@
 //! dependency; `stl-server` puts both on top.
 
 pub mod archive;
+pub mod ask;
 pub mod avif;
 pub mod ai_tagging;
 pub mod backup;
