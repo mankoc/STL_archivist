@@ -1251,7 +1251,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Download a model's archive file. */
+        /**
+         * Download a model's archive file. `Range` and conditional requests are answered, so an
+         *     interrupted download can resume.
+         */
         get: operations["get_models_by_id_archive"];
         put?: never;
         post?: never;
@@ -6545,6 +6548,22 @@ export interface operations {
                     "application/octet-stream": unknown;
                 };
             };
+            /** @description The range asked for */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description Not modified since the time asked about */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6552,6 +6571,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+            /** @description The range is outside the file */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -3234,7 +3234,7 @@
         "tags": [
           "files"
         ],
-        "summary": "Download a model's archive file.",
+        "summary": "Download a model's archive file. `Range` and conditional requests are answered, so an\ninterrupted download can resume.",
         "operationId": "get_models_by_id_archive",
         "parameters": [
           {
@@ -3255,6 +3255,15 @@
               "application/octet-stream": {}
             }
           },
+          "206": {
+            "description": "The range asked for",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "304": {
+            "description": "Not modified since the time asked about"
+          },
           "404": {
             "description": "",
             "content": {
@@ -3264,6 +3273,9 @@
                 }
               }
             }
+          },
+          "416": {
+            "description": "The range is outside the file"
           }
         }
       }

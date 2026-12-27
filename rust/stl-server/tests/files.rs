@@ -124,6 +124,25 @@ async fn archives_download_and_client_paths() {
     assert_eq!(r.headers[header::CONTENT_LENGTH], "16");
     let disp = r.headers[header::CONTENT_DISPOSITION].to_str().unwrap();
     assert!(disp.contains("filename=\"Drachen B_ste.zip\"") && disp.contains("filename*=UTF-8''Drachen%20B%C3%BCste.zip"), "{disp}");
+    assert_eq!(r.headers[header::ACCEPT_RANGES], "bytes");
+
+    // A download that broke off resumes from where it stopped.
+    let ranged = |range: &str| {
+        let mut req = request("GET", &format!("/api/models/{id}/archive"), Some(&token), None);
+        req.headers_mut().insert(header::RANGE, range.parse().unwrap());
+        req
+    };
+    let r = send_from(&state, LOCAL, ranged("bytes=3-")).await;
+    assert_eq!(r.status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(r.body, b"archive-bytes");
+    assert_eq!(r.headers[header::CONTENT_RANGE], "bytes 3-15/16");
+    assert!(r.headers[header::CONTENT_DISPOSITION].to_str().unwrap().contains("Drachen"), "the name stays");
+    assert_eq!(send_from(&state, LOCAL, ranged("bytes=99-")).await.status, StatusCode::RANGE_NOT_SATISFIABLE);
+    // Unchanged since the time the client has: nothing to send.
+    let modified = r.headers[header::LAST_MODIFIED].clone();
+    let mut req = request("GET", &format!("/api/models/{id}/archive"), Some(&token), None);
+    req.headers_mut().insert(header::IF_MODIFIED_SINCE, modified);
+    assert_eq!(send_from(&state, LOCAL, req).await.status, StatusCode::NOT_MODIFIED);
 
     let local = send_from(&state, LOCAL, request("GET", &format!("/api/models/{id}"), Some(&token), None)).await.json();
     assert_eq!(local["client_path"], archive.to_string_lossy().as_ref(), "a local client opens the path itself");
