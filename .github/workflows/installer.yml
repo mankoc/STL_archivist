@@ -35,11 +35,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.ref }}
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: npm
@@ -55,7 +55,7 @@ jobs:
       # The Tauri CLI takes minutes to compile: keep it between runs.
       - name: Cache the Tauri CLI
         id: tauri-cli
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cargo/bin/cargo-tauri.exe
           key: tauri-cli-${{ env.TAURI_CLI_VERSION }}-${{ runner.os }}
@@ -70,7 +70,7 @@ jobs:
           STL_BUILD: ${{ inputs.build_label }}
         run: ./build.ps1 -Installer
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installer
           path: rust/target/release/bundle/nsis/*.exe
