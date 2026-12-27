@@ -35,6 +35,10 @@ fn canonical(p: &Path) -> Option<String> {
     Some(if cfg!(windows) { s.to_lowercase() } else { s })
 }
 
+/// Whether canonical `path` is `root` or below it. An empty `root` is the filesystem's root
+/// (`/`, as [`canonical`] gives it), and a drive's root is `c:`: a root there gives editors
+/// that whole disk or drive, as an administrator who crawls it means to. A root configured as
+/// an empty string names no folder (`canonical` refuses it) and covers nothing.
 fn within(path: &str, root: &str) -> bool {
     path == root || path.starts_with(&format!("{root}/")) || root.is_empty()
 }
@@ -339,5 +343,23 @@ mod tests {
         assert!(within("d:/stl/a", "d:/stl"));
         assert!(within("d:/stl", "d:/stl"));
         assert!(!within("d:/stlx", "d:/stl"));
+        assert!(within("c:/stl/a", "c:"), "a drive's root");
+        assert!(!within("d:/stl", "c:"));
+        assert!(within("/home/a", ""), "the filesystem's root");
+    }
+
+    #[test]
+    fn roots_at_the_top_of_a_disk() {
+        assert_eq!(canonical(Path::new("")), None, "an empty root names no folder");
+        #[cfg(unix)]
+        assert_eq!(canonical(Path::new("/")).as_deref(), Some(""));
+        #[cfg(windows)]
+        {
+            let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+            let root = canonical(Path::new(&format!("{drive}\\"))).unwrap();
+            assert_eq!(root, drive.to_lowercase());
+            let windows = canonical(Path::new(&format!("{drive}\\Windows"))).unwrap();
+            assert!(within(&windows, &root), "{windows} in {root}");
+        }
     }
 }

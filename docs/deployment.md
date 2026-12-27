@@ -103,7 +103,8 @@ sudo cp -r web/dist /opt/stllibrary/web          # the server looks for web/ bes
 ```
 
 Use `"0.0.0.0:8770"` to listen on the network directly (only on a trusted LAN; see
-[HTTPS](#https-and-remote-access)). `roots` are the folders editors may browse and crawl.
+[HTTPS](#https-and-remote-access)). `roots` are the folders editors may browse and crawl (with what is below them: a root of `/`
+or of a drive such as `D:\`, or a library there, gives editors that whole disk).
 
 `/etc/systemd/system/stllibrary.service`:
 
