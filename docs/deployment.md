@@ -254,6 +254,11 @@ proxy in front. The proxy must pass WebSocket upgrades (live job progress uses
 server refuses a WebSocket opened from a page of another origin, and compares the page's
 origin with that name.
 
+The server closes a connection whose client takes more than 30 seconds to send a request's
+headers, or leaves it idle that long between requests. It sets no limit on how long a request
+body or a download may take (backups and archives can be large): a server facing the internet
+belongs behind a proxy, which can also limit those.
+
 **Caddy** (automatic certificates):
 
 ```

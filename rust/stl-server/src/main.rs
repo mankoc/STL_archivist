@@ -23,7 +23,6 @@
 //! embeddings and AI tags for a remote server (see `stl_server::worker`); it ends
 //! with exit code 2 when it cannot work (a refused token, nothing installed).
 
-use std::future::IntoFuture;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -34,6 +33,9 @@ use tracing_subscriber::EnvFilter;
 /// How long requests still running when the server stops are waited for (a long
 /// download is cut off).
 const REQUEST_GRACE: Duration = Duration::from_secs(3);
+/// How long a client may take to send a request's headers, and how long a connection may
+/// stay idle between requests.
+const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long the running job has to reach a checkpoint and stop.
 const JOB_GRACE: Duration = Duration::from_secs(5);
 /// Blocking work still running after that (a job that did not stop) is left behind
@@ -130,15 +132,13 @@ async fn run(args: &[String]) -> Result<(), String> {
             stop.cancel();
         }
     });
-    let server = axum::serve(listener, app(Arc::clone(&library)).into_make_service_with_connect_info::<std::net::SocketAddr>())
-        .with_graceful_shutdown(stop.clone().cancelled_owned())
-        .into_future();
+    let server = stl_server::serve(listener, app(Arc::clone(&library)), stop.clone(), HEADER_READ_TIMEOUT);
     let cut_off = async {
         stop.cancelled().await;
         tokio::time::sleep(REQUEST_GRACE).await;
     };
     tokio::select! {
-        served = server => served.map_err(|e| e.to_string())?,
+        () = server => {}
         () = cut_off => tracing::info!("requests still running are cut off"),
     }
     if !library.stop_jobs(JOB_GRACE).await {

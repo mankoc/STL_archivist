@@ -240,3 +240,53 @@ fn compression() -> tower_http::compression::CompressionLayer<impl tower_http::c
             .and(not_an_upgrade),
     )
 }
+
+/// Serve `app` on `listener` until `stop`, then let the open connections finish: HTTP/1.1
+/// (WebSocket upgrades included) with `header_timeout` for a request's headers (and for idling between requests), which
+/// `axum::serve` lacks, so a
+/// slow or idle client cannot hold a connection for ever.
+pub async fn serve(listener: tokio::net::TcpListener, app: axum::Router, stop: tokio_util::sync::CancellationToken, header_timeout: std::time::Duration) {
+    use hyper_util::rt::{TokioIo, TokioTimer};
+    use tower::ServiceExt;
+    let connections = tokio_util::task::TaskTracker::new();
+    loop {
+        let (socket, remote) = tokio::select! {
+            accepted = listener.accept() => match accepted {
+                Ok(a) => a,
+                Err(e) => {
+                    // Out of file handles and the like: wait rather than spin.
+                    tracing::warn!("accepting a connection: {e}");
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    continue;
+                }
+            },
+            () = stop.cancelled() => break,
+        };
+        let router = app.clone();
+        let service = hyper::service::service_fn(move |mut req: hyper::Request<hyper::body::Incoming>| {
+            req.extensions_mut().insert(axum::extract::ConnectInfo(remote));
+            router.clone().oneshot(req)
+        });
+        let stop = stop.clone();
+        connections.spawn(async move {
+            let conn = hyper::server::conn::http1::Builder::new()
+                .timer(TokioTimer::new())
+                .header_read_timeout(header_timeout)
+                .serve_connection(TokioIo::new(socket), service)
+                .with_upgrades();
+            tokio::pin!(conn);
+            let done = tokio::select! {
+                done = conn.as_mut() => done,
+                () = stop.cancelled() => {
+                    conn.as_mut().graceful_shutdown();
+                    conn.await
+                }
+            };
+            if let Err(e) = done {
+                tracing::debug!(%remote, "connection: {e}");
+            }
+        });
+    }
+    connections.close();
+    connections.wait().await;
+}
