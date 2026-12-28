@@ -132,8 +132,12 @@ pub async fn image_original(State(lib): State<AppState>, _me: CurrentUser, Path(
     Ok(([(header::CONTENT_TYPE, ct), (header::CACHE_CONTROL, "private, max-age=3600")], data).into_response())
 }
 
-/// Whether `file` is below the folder `root`, links and `..` resolved.
+/// Whether `file` is below the folder `root`, links and `..` resolved. A network path
+/// outside `root` is not looked up: Windows would connect to the computer it names.
 fn inside(root: &str, file: &std::path::Path) -> bool {
+    if stl_core::relpath::foreign_network(&file.to_string_lossy(), &[root]) {
+        return false;
+    }
     match (std::fs::canonicalize(root), std::fs::canonicalize(file)) {
         (Ok(root), Ok(file)) => file != root && file.starts_with(&root),
         _ => false,

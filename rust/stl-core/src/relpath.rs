@@ -58,6 +58,31 @@ pub fn on_disk(path: &str) -> String {
     found.to_string_lossy().into_owned()
 }
 
+/// Whether `path`, as Windows reads it, leads to another computer (`\\host\share`) or a
+/// device (`\\.\…`), judged by its spelling alone. Merely looking such a path up connects
+/// to that computer and may offer it the account's credentials. A drive in long form
+/// (`\\?\C:\…`) is local; with other separators Windows resolves its `..`, which can leave
+/// the drive, so only that exact form counts.
+fn is_network_form(path: &str) -> bool {
+    if let Some(rest) = path.strip_prefix(r"\\?\") {
+        let b = rest.as_bytes();
+        return !(b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\');
+    }
+    let p = path.replace('/', r"\");
+    p.starts_with(r"\\") || p.starts_with(r"\??\")
+}
+
+/// Whether `path` is `root` or below it, by its spelling (nothing is looked up).
+fn covers(root: &str, path: &str) -> bool {
+    path_key(root) == path_key(path) || RelPath::from_abs(root, path).is_some()
+}
+
+/// Whether `path` is a network or device path (on Windows) outside all of `roots`: one from
+/// outside must be refused before anything looks it up on the disk.
+pub fn foreign_network<S: AsRef<str>>(path: &str, roots: &[S]) -> bool {
+    cfg!(windows) && is_network_form(path) && !roots.iter().any(|r| covers(r.as_ref(), path))
+}
+
 impl RelPath {
     /// A stored relative path, checked.
     pub fn parse(s: &str) -> Result<RelPath, String> {
@@ -186,6 +211,26 @@ mod tests {
         } else {
             assert!(RelPath::from_abs("/Library", "/library/x.zip").is_none(), "case matters on Linux");
             assert_eq!(RelPath::parse("a/b.zip").unwrap().resolve("/mnt/stl/"), "/mnt/stl/a/b.zip");
+        }
+    }
+
+    #[test]
+    fn network_paths_by_spelling() {
+        for p in [
+            r"\\host\share\x.jpg", "//host/share/x.jpg", r"\/host\share", r"\\?\UNC\host\share", "//?/UNC/host/share", r"\\.\UNC\host\share",
+            r"\??\UNC\host\share", r"\\.\pipe\x", r"\\.\C:\..\UNC\host\share", "//?/C:/../UNC/host/share", r"\\?\C:",
+        ] {
+            assert!(is_network_form(p), "{p}");
+        }
+        for p in [r"C:\STL\x.jpg", "C:/STL/x.jpg", r"\\?\C:\STL\x.jpg", r"\STL", "STL/x.jpg", ""] {
+            assert!(!is_network_form(p), "{p}");
+        }
+        let nas = [r"\\nas\models"];
+        assert!(!foreign_network(r"C:\anywhere", &nas));
+        assert!(!foreign_network("//NAS/Models/A/x.jpg", &nas), "a library on a share");
+        assert!(!foreign_network(r"\\nas\models\", &nas), "its root");
+        for p in [r"\\nas\modelsX\x.jpg", r"\\nas\models\..\other\x.jpg", r"\\evil\models\x.jpg"] {
+            assert_eq!(foreign_network(p, &nas), cfg!(windows), "{p}");
         }
     }
 

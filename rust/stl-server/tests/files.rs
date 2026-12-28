@@ -49,6 +49,16 @@ async fn editors_browse_inside_roots_admins_anywhere() {
     let v = call(s, "GET", "/api/files/browse", Some(&admin), None).await.json();
     assert!(v["entries"].as_array().unwrap().len() >= 2);
 
+    // On Windows an editor's network path is refused unseen: looking up this unreachable
+    // address takes 20 s. (Elsewhere it is a relative name that does not exist.)
+    let start = std::time::Instant::now();
+    let refused = if cfg!(windows) { StatusCode::FORBIDDEN } else { StatusCode::NOT_FOUND };
+    let share = r"\\192.0.2.1\share";
+    assert_eq!(call(s, "GET", &uri(std::path::Path::new(share)), Some(&ed), None).await.status, refused);
+    let body = json!({"kind": "crawl", "folder": share});
+    assert_eq!(call(s, "POST", "/api/jobs", Some(&ed), Some(body)).await.status, refused);
+    assert!(start.elapsed() < std::time::Duration::from_secs(10), "the other computer was contacted");
+
     // Crawling follows the same rule.
     let body = json!({"kind": "crawl", "folder": outside.to_string_lossy()});
     assert_eq!(call(s, "POST", "/api/jobs", Some(&ed), Some(body)).await.status, StatusCode::FORBIDDEN);

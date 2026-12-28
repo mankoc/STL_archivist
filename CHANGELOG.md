@@ -5,6 +5,11 @@
 - **Signed updates:** the desktop app now trusts StlArchivist's release keys, so it installs an update only when
   the installer carries a valid signature from one of them. 2026.52.2 was the first release signed with them;
   builds without the keys (2026.52.2 and older) still send you to the release page to update.
+- **Network paths on a Windows server:** a downloaded folder's `METADATA.7z` can name a picture on another computer
+  (`\\host\share\…`), and opening it at full size made the server connect there, which may offer that computer the
+  server's Windows account. The server now refuses such a path without looking it up, unless it lies in the model's
+  library folder. The same goes for a folder an editor names outside the library's folders; administrators can still
+  add a network share.
 
 ## 2026.52.2 — 2026-12-27
 

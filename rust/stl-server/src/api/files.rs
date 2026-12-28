@@ -78,14 +78,20 @@ pub fn known_spelling(lib: &Library, path: &Path) -> Result<Option<String>, ApiE
     Ok(best.map(|(_, s)| s))
 }
 
-/// 403 unless `me` may read or crawl `path` (it must exist).
+/// 403 unless `me` may read or crawl `path` (it must exist). A network path outside the roots
+/// is refused before it is looked up, which would make Windows connect to that computer;
+/// administrators name any folder.
 pub fn check_access(lib: &Library, me: &CurrentUser, path: &Path) -> Result<(), ApiError> {
+    let outside = || ApiError::new(StatusCode::FORBIDDEN, "outside the library's folders (ask an administrator to add a root)");
+    if me.user.role < Role::Admin && stl_core::relpath::foreign_network(&path.to_string_lossy(), &roots(lib)?) {
+        return Err(outside());
+    }
     let target = canonical(path).ok_or_else(|| ApiError::not_found(format!("{} does not exist", path.display())))?;
     if me.user.role >= Role::Admin {
         return Ok(());
     }
     let ok = roots(lib)?.iter().filter_map(|r| canonical(Path::new(r))).any(|r| within(&target, &r));
-    if ok { Ok(()) } else { Err(ApiError::new(StatusCode::FORBIDDEN, "outside the library's folders (ask an administrator to add a root)")) }
+    if ok { Ok(()) } else { Err(outside()) }
 }
 
 #[derive(Deserialize, utoipa::IntoParams)]
