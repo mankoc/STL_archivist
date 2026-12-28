@@ -10,6 +10,9 @@
   server's Windows account. The server now refuses such a path without looking it up, unless it lies in the model's
   library folder. The same goes for a folder an editor names outside the library's folders; administrators can still
   add a network share.
+- **Docker `latest` follows the published release:** the Release workflow moves `:latest` to a new version only once
+  that release is signed and published. A release that stops half-way leaves `:latest` on the one before (2026.52.2
+  had moved it while the release was still waiting for its signature).
 
 ## 2026.52.2 — 2026-12-27
 

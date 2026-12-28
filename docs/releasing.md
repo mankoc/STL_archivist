@@ -54,7 +54,8 @@ repository. The signature catches that too, as long as the secret key stays out 
    commit it like any change. Builds made from then on install signed updates.
 
 A release whose `sign` job fails (no key, wrong password) is not published: the draft stays
-until the job is run again. Each release waits at the `sign` job for your approval.
+until the job is run again, and Docker's `latest` stays on the release before. Each release
+waits at the `sign` job for your approval.
 
 ### Replacing the key
 
