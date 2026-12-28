@@ -128,4 +128,10 @@ async fn originals_beside_the_archive_stay_inside_the_library() {
     assert_eq!(original(&outside).await.status, StatusCode::NOT_FOUND, "outside the library folder");
     let dotted = root.join("A").join("..").join("..").join("private.png");
     assert_eq!(original(&dotted).await.status, StatusCode::NOT_FOUND, "nor by way of ..");
+    // A network path is refused unseen: looking up this unreachable address takes Windows 20 s.
+    let start = std::time::Instant::now();
+    for name in [r"\\198.51.100.1\share\x.png", "//198.51.100.1/share/x.png", r"\\?\UNC\198.51.100.1\share\x.png"] {
+        assert_eq!(original(Path::new(name)).await.status, StatusCode::NOT_FOUND, "{name}");
+    }
+    assert!(start.elapsed() < Duration::from_secs(10), "the other computer was contacted");
 }
