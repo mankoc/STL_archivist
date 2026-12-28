@@ -223,8 +223,8 @@ seconds.
 `stl-server health --url http://host:8770` checks any server (a monitor, a script).
 
 **Publishing (maintainers).** `.github/workflows/docker.yml` builds the image; the Release
-workflow pushes `<version>` and `latest`, the Nightly workflow `nightly` and `nightly-<commit>`
-(development builds, not for everyday use). It needs, under *Settings → Secrets and variables → Actions* of the
+workflow pushes `<version>`, and `latest` once the release is published; the Nightly workflow
+pushes `nightly` and `nightly-<commit>` (development builds, not for everyday use). It needs, under *Settings → Secrets and variables → Actions* of the
 GitHub repository, the variable `DOCKERHUB_USERNAME`, the secret `DOCKERHUB_TOKEN` (a Docker
 Hub access token with *Read & Write*), and optionally the variable `DOCKERHUB_IMAGE` (default
 `<DOCKERHUB_USERNAME>/stlarchivist`). *Actions → Docker image → Run workflow* builds the image

@@ -1,9 +1,10 @@
 name: Docker image
 
 # Builds the server image (docker/Dockerfile: the server, the web client, pdfium and ONNX
-# Runtime). The Release workflow calls it to push <image>:<version> and <image>:latest, the
-# Nightly workflow <image>:nightly and <image>:nightly-<commit>. Started by hand (Actions →
-# Docker image → Run workflow) it only builds, to check the image without publishing it.
+# Runtime). The Release workflow calls it to push <image>:<version> (and moves <image>:latest
+# itself, once the release is published), the Nightly workflow <image>:nightly and
+# <image>:nightly-<commit>. Started by hand (Actions → Docker image → Run workflow) it only
+# builds, to check the image without publishing it.
 #
 # Setup (Settings → Secrets and variables → Actions):
 #   variable DOCKERHUB_USERNAME  the Docker Hub account
@@ -87,6 +88,7 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE }}
+          flavor: latest=false # only release.yml moves latest
           tags: ${{ steps.version.outputs.tags }}
           labels: |
             org.opencontainers.image.title=StlArchivist server

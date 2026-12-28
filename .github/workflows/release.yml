@@ -5,8 +5,8 @@ name: Release
 # commits that to development, merges development into main, tags v<version>, builds
 # the installer and the Docker image, and publishes the GitHub release (its notes are
 # the version's changelog section) with the installer and the two .deb packages, and
-# <image>:<version> and <image>:latest. A tag pushed by a workflow starts no other workflow, so this one runs
-# the builds itself.
+# <image>:<version>; <image>:latest follows once the release is published. A tag pushed by
+# a workflow starts no other workflow, so this one runs the builds itself.
 on:
   workflow_dispatch:
 
@@ -91,9 +91,7 @@ jobs:
     uses: ./.github/workflows/docker.yml
     with:
       ref: v${{ needs.prepare.outputs.version }}
-      tags: |
-        ${{ needs.prepare.outputs.version }}
-        latest
+      tags: ${{ needs.prepare.outputs.version }}
       publish: true
     secrets: inherit
 
@@ -170,3 +168,24 @@ jobs:
         run: |
           gh release upload "v$VERSION" installer/*.exe installer/*.minisig installer/*.deb --clobber
           gh release edit "v$VERSION" --draft=false --latest
+
+  # <image>:latest moves only to a release that is signed and published: the version's image,
+  # pushed above, gets the second tag (nothing is built again).
+  docker-latest:
+    needs: [prepare, docker, publish]
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      # As in docker.yml.
+      IMAGE: ${{ vars.DOCKERHUB_IMAGE || format('{0}/stlarchivist', vars.DOCKERHUB_USERNAME) }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Point latest at the version
+        run: docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$VERSION"
