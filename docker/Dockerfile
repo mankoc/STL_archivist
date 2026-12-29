@@ -18,12 +18,33 @@
 #
 # As in rust-toolchain.toml (this image's build sees only rust/, so keep the two the same).
 # With a new version comes a new digest: docker buildx imagetools inspect rust:<version>-trixie
-FROM rust:1.99.0-trixie@sha256:81015672d6939b0265f09adf96d5de125482bb1330106076956b0518e74edc90 AS build
+FROM rust:1.99.0-trixie@sha256:81015672d6939b0265f09adf96d5de125482bb1330106076956b0518e74edc90 AS toolchain
 WORKDIR /src
+
+# All that the dependencies are built from: the manifests, the lock file, and sources with nothing in
+# them. Without the version, which changes with every release: the next stage starts from what these
+# files hold, so its long first build is kept until a dependency changes.
+FROM toolchain AS manifests
+COPY rust/ rust/
+RUN cd rust \
+ && rm -rf fuzz \
+ && find . -type f ! -name Cargo.toml ! -name Cargo.lock ! -path ./.cargo/config.toml -delete \
+ && find . -type d -empty -delete \
+ && sed -i -E 's/^version = "20[0-9]{2}\.[0-9]+\.[0-9]+"/version = "0.0.0"/' Cargo.toml Cargo.lock \
+ && for crate in */; do mkdir "$crate/src" && touch "$crate/src/lib.rs" && echo 'fn main() {}' > "$crate/src/main.rs" || exit 1; done \
+ && mkdir stl-server/tests && touch stl-server/tests/all.rs stl-server/tests/tools.rs
+
+FROM toolchain AS build
+COPY --from=manifests /src/rust/ rust/
+RUN cd rust && cargo build --release -p stl-server
 COPY rust/ rust/
 # "nightly <commit>" for a development build (shown beside the version); empty for a release.
 ARG STL_BUILD=
-RUN cd rust && STL_BUILD="$STL_BUILD" cargo build --release -p stl-server
+# It must be the server, not what the empty sources made. Only that stays: with any change this layer
+# is built again, and the workflow's cache takes over a minute to store the whole target folder.
+RUN cd rust && STL_BUILD="$STL_BUILD" cargo build --release -p stl-server \
+ && ./target/release/stl-server openapi | grep '"openapi"' > /dev/null \
+ && mv target/release/stl-server /usr/local/bin/ && rm -rf target
 
 # The web client (its API types are committed, so no Rust is needed here).
 FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS web
@@ -52,7 +73,7 @@ RUN apt-get update \
  && rm /tmp/pdfium.tgz /tmp/ort.zip \
  && apt-get purge -y curl unzip && apt-get autoremove -y && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 1000 --create-home stl && mkdir -p /data && chown stl /data
-COPY --from=build /src/rust/target/release/stl-server /usr/local/bin/stl-server
+COPY --from=build /usr/local/bin/stl-server /usr/local/bin/stl-server
 COPY --from=web /web/dist /usr/local/bin/web
 ENV STL_DATA_DIR=/data \
     STL_BIND=0.0.0.0:8770 \

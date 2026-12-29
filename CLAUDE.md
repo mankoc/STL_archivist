@@ -47,7 +47,9 @@ cd web && npm test && npm run lint && npx tsc --noEmit -p .
 ```
 
 `rust-toolchain.toml` pins the Rust version for development and CI; the `rust` image
-in `docker/Dockerfile` (version and digest) must match it. CI also runs the server's tests on Linux.
+in `docker/Dockerfile` (version and digest) must match it. That file builds the dependencies in a layer of
+their own, from the manifests and empty sources: a new `[[test]]` or `[[bin]]` entry needs its empty file in the
+`manifests` stage (new crates need nothing). CI also runs the server's tests on Linux.
 
 ## Architecture
 
