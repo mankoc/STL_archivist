@@ -110,7 +110,7 @@ pub fn open(path: &Path) -> Result<Connection> {
 /// archive path comes from here, so a row from another server or a backup
 /// that climbs out of its library names no file at all. `path_join` names
 /// only archives ([`crate::rules::is_archive_name`]), whatever the root.
-/// Also `fuzzy_match(text, query)` ([`crate::fuzzy::matches`]; NULL text: 0).
+/// Also `fuzzy_match(text, query)` ([`crate::fuzzy::Query`]; NULL text: 0).
 pub fn add_path_functions(conn: &Connection) -> Result<()> {
     use crate::relpath::is_valid;
     use rusqlite::functions::FunctionFlags;
@@ -126,9 +126,9 @@ pub fn add_path_functions(conn: &Connection) -> Result<()> {
         Ok(root.zip(rel).map(|(root, rel)| crate::relpath::posix_join(&root, &rel)))
     })?;
     conn.create_scalar_function("fuzzy_match", 2, flags, |ctx| {
-        let text: Option<String> = ctx.get(0)?;
-        let query: String = ctx.get(1)?;
-        Ok(text.is_some_and(|t| crate::fuzzy::matches(&t, &query)))
+        // Prepared once in a statement, where the query is the same for all rows.
+        let query = ctx.get_or_create_aux(1, |v| v.as_str().map(crate::fuzzy::Query::new))?;
+        Ok(ctx.get_raw(0).as_str_or_null()?.is_some_and(|text| query.matches(text)))
     })?;
     Ok(())
 }

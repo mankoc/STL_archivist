@@ -79,6 +79,8 @@
   0.3 s; when many come one after another, the lists are still reloaded at most every 0.3 s.
 - **Desktop app starts sooner:** a local library opens as soon as its server answers, 0.05 s after its start instead of
   0.5 s, and the server of the library opened last starts together with the app's window instead of after it.
+- **Faster typo-tolerant search:** comparing the words takes a fifth of the time, with the same results. With 60,000
+  models such a search takes 0.3 s instead of 0.55 s on the server, and 0.02 s instead of 0.08 s in the title alone.
 
 ## 2026.52.2 — 2026-12-27
 
