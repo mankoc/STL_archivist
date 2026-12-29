@@ -31,9 +31,8 @@ RUN cd rust \
  && find . -type f ! -name Cargo.toml ! -name Cargo.lock ! -path ./.cargo/config.toml -delete \
  && find . -type d -empty -delete \
  && sed -i -E 's/^version = "20[0-9]{2}\.[0-9]+\.[0-9]+"/version = "0.0.0"/' Cargo.toml Cargo.lock \
- && mkdir -p stl-core/src stl-server/src stl-server/tests stl-proc/src stl-viewer/src stl-desktop/src \
- && touch stl-core/src/lib.rs stl-server/src/lib.rs stl-server/tests/all.rs stl-server/tests/tools.rs stl-proc/src/lib.rs stl-viewer/src/lib.rs \
- && echo 'fn main() {}' | tee stl-server/src/main.rs > stl-desktop/src/main.rs
+ && for crate in */; do mkdir "$crate/src" && touch "$crate/src/lib.rs" && echo 'fn main() {}' > "$crate/src/main.rs" || exit 1; done \
+ && mkdir stl-server/tests && touch stl-server/tests/all.rs stl-server/tests/tools.rs
 
 FROM toolchain AS build
 COPY --from=manifests /src/rust/ rust/
