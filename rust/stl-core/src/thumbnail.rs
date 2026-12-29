@@ -117,6 +117,11 @@ pub fn make_thumbnail(data: &[u8], max_size: u32, animate: bool) -> Result<Vec<u
     encode_jpeg(&decode_still(data, max_size, THUMBNAIL_GAP)?)
 }
 
+/// A picture already of a thumbnail's size, as one.
+pub(crate) fn encode(picture: image::RgbImage) -> Result<Vec<u8>, ThumbError> {
+    encode_jpeg(&Rgb::new(picture.width(), picture.height(), picture.into_raw()))
+}
+
 /// The still image (first frame) shrunk to fit `max_size`, as RGB: what hashes and embeddings
 /// are made from.
 pub(crate) fn decode_fitted(data: &[u8], max_size: u32) -> Result<Rgb, ThumbError> {

@@ -160,8 +160,7 @@ pub fn thumbnails(path: &str, max_thumbnails: usize, max_size: u32, opts: &Optio
         && max_thumbnails > 0
         && stored == 0
         && !preview
-        && let Some((name, png)) = crate::render::from_archive(std::path::Path::new(path), &members, &opts.unrar)
-        && let Ok(jpeg) = crate::thumbnail::make_thumbnail(&png, max_size, false)
+        && let Some((name, jpeg)) = crate::render::from_archive(std::path::Path::new(path), &members, &opts.unrar, max_size)
     {
         out.thumbs.push((name, Some(jpeg)));
         preview = true;

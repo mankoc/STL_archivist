@@ -513,8 +513,7 @@ pub fn rendered_preview(path: &str, members: Option<&Vec<archive::ArchiveMember>
             &listed
         }
     };
-    let (name, png) = crate::render::from_archive(Path::new(path), members, &cfg.unrar)?;
-    crate::thumbnail::make_thumbnail(&png, cfg.max_thumb_size, false).ok().map(|jpeg| (name, jpeg))
+    crate::render::from_archive(Path::new(path), members, &cfg.unrar, cfg.max_thumb_size)
 }
 
 // ── phase 4 inputs ───────────────────────────────────────────────────────────

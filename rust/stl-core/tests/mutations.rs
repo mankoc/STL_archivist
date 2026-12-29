@@ -1,6 +1,6 @@
 //! Seeded random mutations of real inputs, for the readers of files that come from the
 //! internet: archive catalogs and members (ZIP, 7z, RAR), thumbnails (JPEG, PNG, GIF, AVIF),
-//! sidecars, model web pages, path patterns. Each mutated input must give a result or an
+//! drawn models, sidecars, model web pages, path patterns. Each mutated input must give a result or an
 //! error, never a panic, within a time bound. Few iterations here, so `cargo test` stays
 //! quick: `STL_MUTATIONS=<n>` runs n per seed. Deeper runs: the cargo-fuzz targets in
 //! `rust/fuzz/` (nightly). A crash found becomes an ordinary test of its reader.
@@ -10,7 +10,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use stl_core::{archive, path_pattern, thumbnail, webpage};
+use stl_core::{archive, path_pattern, render, thumbnail, webpage};
 
 /// The longest one reader call may take on a mutated input (debug build, slow machines).
 const TIME_LIMIT: Duration = Duration::from_secs(20);
@@ -293,6 +293,31 @@ fn thumbnail_decoders_survive_mutations() {
     let aborts = ABORTS.load(std::sync::atomic::Ordering::Relaxed);
     if aborts > 0 {
         eprintln!("{aborts} AVIF picture(s) made the decoder abort its (child) process: saved as stl-avif-abort-*.avif in {}", std::env::temp_dir().display());
+    }
+}
+
+#[test]
+fn drawn_models_survive_mutations() {
+    // Two dozen triangles, as a binary STL and as text.
+    let corners: Vec<[f32; 3]> = (0..72u32).map(|i| [i * 7 % 11, i * 5 % 13, i * 3 % 7].map(|v| v as f32 * 2.5 - 9.0)).collect();
+    let (mut binary, mut text) = (vec![0; 80], String::from("solid m\n"));
+    binary.extend((corners.len() as u32 / 3).to_le_bytes());
+    for triangle in corners.chunks(3) {
+        binary.extend([0; 12]);
+        text.push_str("facet normal 0 0 1\nouter loop\n");
+        for [x, y, z] in triangle {
+            binary.extend([x, y, z].into_iter().flat_map(|v| v.to_le_bytes()));
+            text.push_str(&format!("vertex {x} {y} {z}\n"));
+        }
+        binary.extend([0; 2]);
+        text.push_str("endloop\nendfacet\n");
+    }
+    text.push_str("endsolid m\n");
+    for (what, seed) in [("binary-stl", binary.as_slice()), ("text-stl", text.as_bytes())] {
+        assert!(render::picture_of("m.stl", seed.to_vec(), 64).is_some(), "{what} seed");
+        survive(what, seed, iterations(200), |d| {
+            let _ = render::picture_of("m.stl", d.to_vec(), 64);
+        });
     }
 }
 
