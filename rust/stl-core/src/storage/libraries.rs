@@ -154,6 +154,13 @@ pub fn set_folder_pattern(tx: &Transaction, id: i64, rel_folder: &str, pattern: 
     Ok(())
 }
 
+/// Folder `old` of library `id` is spelled `new` now: its pattern goes with it, unless one was
+/// set for that spelling already.
+pub(super) fn respell_folder_pattern(tx: &Transaction, id: i64, old: &str, new: &str) -> Result<()> {
+    tx.execute("UPDATE OR IGNORE folder_patterns SET rel_folder = ?3 WHERE library_id = ?1 AND rel_folder = ?2", params![id, old, new])?;
+    set_folder_pattern(tx, id, old, "")
+}
+
 /// Exclude `rel_folder` (and what is below it) of library folder `id` from crawls, and
 /// delete its records (the files stay): what [`remove_records`](super::maintenance::remove_records)
 /// returns. Folders compare as crawls compare them ([`path_key`]: ignoring case only

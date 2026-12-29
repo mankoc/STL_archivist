@@ -130,6 +130,10 @@
   - The local model needs about 1 GB more graphics memory for each. If the model does not start with that many, the job
     says why. Several compute workers share the questions.
   - When you stop an AI job, a question that was cut short is no longer listed as an error.
+- **Renames in letter case only** (Windows): after renaming a folder or an archive in nothing but its capitals
+  (`Studio` to `STUDIO`), the next crawl gave every archive concerned a second record beside the one with your edits.
+  Now the record takes the new spelling, and a path pattern of the folder's own goes with it. *Settings → Maintenance →
+  Find duplicate entries* lists the records that were doubled before.
 
 ## 2026.52.2 — 2026-12-27
 

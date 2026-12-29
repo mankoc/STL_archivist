@@ -102,7 +102,9 @@ waiting for the disk or the network; workers that mostly make thumbnails would g
 
 Later crawls are quick: a crawl opens only new and changed archives (an archive whose size
 and modification time match its record is skipped without being opened). Moved archives are
-recognised by their content and keep their record, edits and images. A folder copied with
+recognised by their content and keep their record, edits and images. So do archives that were
+renamed in letter case only, or whose folder was (`Studio` to `STUDIO`): on Windows that is still
+the same file. A folder copied with
 its `METADATA.7z` sidecars to another machine starts from them: a new library takes each
 archive as its sidecar describes it, without opening it (unless its size differs from the
 one the sidecar recorded). A sidecar whose `metadata.json` is over 16 MB, or with a thumbnail
