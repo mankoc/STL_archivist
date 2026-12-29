@@ -40,11 +40,11 @@ use stl_core::thumbstore::ThumbStore;
 pub use config::Config;
 pub use error::ApiError;
 
-/// Everything a request handler needs.
 /// What a library change announces when only table rows differ: nothing in the
 /// filter pane changed.
 pub const ROWS_CHANGED: &str = "rows";
 
+/// Everything a request handler needs.
 pub struct Library {
     pub config: Config,
     pub db: Pool,
@@ -191,14 +191,59 @@ pub fn app(state: AppState) -> axum::Router {
     let web = state.config.web_dir();
     let router = api::router(Arc::clone(&state)).with_state(state);
     let router = match web {
-        // The client's files, and index.html for its routes (a single-page app).
-        Some(dir) => {
-            let index = tower_http::services::ServeFile::new(dir.join("index.html"));
-            router.fallback_service(tower_http::services::ServeDir::new(dir).fallback(index))
-        }
+        Some(dir) => web_client(router, &dir),
         None => router,
     };
-    router.layer(compression()).layer(axum::middleware::map_response(security_headers))
+    router
+        .layer(compression())
+        .layer(axum::middleware::map_request(plain_on_this_computer))
+        .layer(axum::middleware::map_response(security_headers))
+}
+
+/// `router`, and the web client's files in `dir`, with index.html for its routes (a
+/// single-page app).
+fn web_client(router: axum::Router, dir: &std::path::Path) -> axum::Router {
+    use axum::middleware::map_response;
+    use tower_http::services::{ServeDir, ServeFile};
+    // One of another build is not found: index.html in its place would be kept as that file.
+    let assets = axum::Router::new().fallback_service(ServeDir::new(dir.join("assets"))).layer(map_response(kept_for_good));
+    let index = ServeFile::new(dir.join("index.html"));
+    let pages = axum::Router::new().fallback_service(ServeDir::new(dir).fallback(index)).layer(map_response(asked_each_time));
+    router.nest_service("/assets", assets).fallback_service(pages)
+}
+
+/// The build names its files by their content: a browser that has one never asks again.
+async fn kept_for_good(mut resp: axum::response::Response) -> axum::response::Response {
+    use axum::http::{HeaderValue, StatusCode, header};
+    if resp.status().is_success() || resp.status() == StatusCode::NOT_MODIFIED {
+        resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+    }
+    resp
+}
+
+/// index.html and what else keeps its name in every version: the browser asks whether its
+/// copy is still right. (Without being told so it may take one for a while, and open the page of the
+/// version before.)
+async fn asked_each_time(mut resp: axum::response::Response) -> axum::response::Response {
+    use axum::http::{HeaderValue, header};
+    let h = resp.headers_mut();
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    // The page itself is always sent: by its date, that of an older version installed again
+    // would pass for unchanged.
+    if h.get(header::CONTENT_TYPE).is_some_and(|t| t.as_bytes().starts_with(b"text/html")) {
+        h.remove(header::LAST_MODIFIED);
+    }
+    resp
+}
+
+/// A browser on this computer (and with it the desktop app) gets answers as they are: nothing
+/// crosses a network, and packing them took most of the time of the larger ones.
+async fn plain_on_this_computer(mut req: axum::extract::Request) -> axum::extract::Request {
+    let peer = req.extensions().get::<axum::extract::ConnectInfo<std::net::SocketAddr>>();
+    if peer.is_some_and(|p| p.ip().is_loopback()) && !auth::proxied(req.headers()) && auth::loopback_host(req.headers(), req.uri()) {
+        req.headers_mut().remove(axum::http::header::ACCEPT_ENCODING);
+    }
+    req
 }
 
 /// The web client's Content-Security-Policy. Its exceptions: WebAssembly for the model viewer,
@@ -232,9 +277,10 @@ async fn security_headers(mut resp: axum::response::Response) -> axum::response:
 fn compression() -> tower_http::compression::CompressionLayer<impl tower_http::compression::Predicate> {
     use axum::http::{Extensions, HeaderMap, StatusCode, Version};
     use tower_http::compression::predicate::{DefaultPredicate, NotForContentType};
-    use tower_http::compression::{CompressionLayer, Predicate};
+    use tower_http::compression::{CompressionLayer, CompressionLevel, Predicate};
     let not_an_upgrade = |status: StatusCode, _: Version, _: &HeaderMap, _: &Extensions| status != StatusCode::SWITCHING_PROTOCOLS;
-    CompressionLayer::new().compress_when(
+    // The usual level (6) takes up to four times as long to save a tenth more.
+    CompressionLayer::new().quality(CompressionLevel::Precise(3)).compress_when(
         DefaultPredicate::new()
             .and(NotForContentType::const_new("application/octet-stream"))
             .and(NotForContentType::const_new("application/x-7z-compressed"))

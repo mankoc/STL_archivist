@@ -76,7 +76,8 @@ pub async fn image_thumbnail(State(lib): State<AppState>, _me: CurrentUser, Path
         })
         .await?;
     match found {
-        Some(Ok(digest)) => Ok(Redirect::permanent(&thumbnail_url(id, Some(&digest))).into_response()),
+        // Not to be kept, as a permanent redirect would be: the id of a deleted image is used again.
+        Some(Ok(digest)) => Ok(([(header::CACHE_CONTROL, "no-cache")], Redirect::permanent(&thumbnail_url(id, Some(&digest)))).into_response()),
         Some(Err(bytes)) => {
             let ct = content_type(&bytes);
             Ok((StatusCode::OK, [(header::CONTENT_TYPE, ct), (header::CACHE_CONTROL, "no-cache")], bytes).into_response())

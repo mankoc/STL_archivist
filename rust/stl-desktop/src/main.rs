@@ -1,8 +1,9 @@
 //! StlArchivist desktop shell (Phase 7): a native window on an stl-server.
 //!
 //! The bundled launcher page (`ui/`) lists remembered servers and can start a
-//! local library: the `stl-server` beside this program, on a free loopback
-//! port. Connecting navigates the window to the server, which serves the web
+//! local library: the `stl-server` beside this program, on a loopback port that
+//! stays the library's own: what the window keeps for its pages (their files, the
+//! panes' widths) goes by address. Connecting navigates the window to the server, which serves the web
 //! client itself. The shell holds no library logic; a server's pages may call
 //! only `open_folder`, the MeshPeek and packer ones and the compute worker's
 //! commands (granted per server at connect).
@@ -103,6 +104,10 @@ struct Saved {
     /// no, the app signs in to it by itself).
     #[serde(default)]
     local_accounts: Option<bool>,
+    /// The port each local library had last, by its data directory. On the same one again the window
+    /// finds what it keeps for an address: the page's files, the widths of the panes and the like.
+    #[serde(default)]
+    local_ports: BTreeMap<String, u16>,
 }
 
 /// A library opened from the launcher.
@@ -175,7 +180,7 @@ impl Drop for LocalServer {
             if !matches!(self.child.try_wait(), Ok(None)) {
                 return;
             }
-            std::thread::sleep(Duration::from_millis(100));
+            std::thread::sleep(Duration::from_millis(10));
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
@@ -440,9 +445,25 @@ fn server_candidates(exe: &Path) -> Vec<PathBuf> {
     out
 }
 
-fn free_port() -> Result<u16, String> {
-    let l = std::net::TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
+/// `port`, when nothing listens on it (0: any free one).
+fn free_port(port: u16) -> Result<u16, String> {
+    let l = std::net::TcpListener::bind(("127.0.0.1", port)).map_err(|e| e.to_string())?;
     Ok(l.local_addr().map_err(|e| e.to_string())?.port())
+}
+
+/// The port for the library in `data_dir`: the one it had (`ports`: [`Saved::local_ports`]), or a
+/// free one when something else uses that. Never one that another library had: the window
+/// would take what it keeps of that one for this one's.
+fn library_port(ports: &BTreeMap<String, u16>, data_dir: &str) -> Result<u16, String> {
+    if let Some(port) = ports.get(data_dir).and_then(|port| free_port(*port).ok()) {
+        return Ok(port);
+    }
+    loop {
+        let port = free_port(0)?;
+        if !ports.values().any(|p| *p == port) {
+            return Ok(port);
+        }
+    }
 }
 
 /// The last lines of the local server's log, for an error message.
@@ -454,7 +475,7 @@ fn log_tail(path: &Path) -> String {
 
 fn spawn_local(app: &AppHandle, data_dir: &str, sign_in: Option<String>) -> Result<LocalServer, String> {
     let exe = server_exe()?;
-    let port = free_port()?;
+    let port = library_port(&load_saved(app).local_ports, data_dir)?;
     let log_dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&log_dir).map_err(|e| e.to_string())?;
     let log_path = log_dir.join("stl-server.log");
@@ -479,7 +500,15 @@ fn spawn_local(app: &AppHandle, data_dir: &str, sign_in: Option<String>) -> Resu
     let stdin = child.stdin.take();
     let stopped = || child.try_wait().ok().flatten().map(|status| format!("the local server stopped ({status})"));
     match wait_for_local(port, LOCAL_START_TIMEOUT, stopped) {
-        Ok(url) => Ok(LocalServer { child, stdin, url, data_dir: data_dir.to_string(), sign_in }),
+        Ok(url) => {
+            let mut saved = load_saved(app);
+            if saved.local_ports.insert(data_dir.to_string(), port) != Some(port)
+                && let Err(e) = store_saved(app, &saved)
+            {
+                eprintln!("the local library's port is not remembered: {e}");
+            }
+            Ok(LocalServer { child, stdin, url, data_dir: data_dir.to_string(), sign_in })
+        }
         Err(why) => {
             let _ = child.kill();
             Err(format!("{why}:\n{}", log_tail(&log_path)))
@@ -1512,7 +1541,7 @@ mod tests {
     #[test]
     fn a_local_server_is_found_once_it_answers() {
         // One that listens a moment after the wait begins.
-        let port = free_port().unwrap();
+        let port = free_port(0).unwrap();
         let server = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(100));
             let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
@@ -1529,7 +1558,7 @@ mod tests {
         assert_eq!(wait_for_local(port, Duration::from_secs(60), || None), Ok(format!("http://127.0.0.1:{port}")));
         server.join().unwrap();
         // One that ends instead, and one that never answers.
-        let port = free_port().unwrap();
+        let port = free_port(0).unwrap();
         let mut looks = 0;
         let ended = wait_for_local(port, Duration::from_secs(60), || {
             looks += 1;
@@ -1574,6 +1603,20 @@ mod tests {
         let list = server_list(vec![s("a", "http://nas"), s("b", "http://nas:80/"), s("c", "https://nas")]).unwrap();
         assert_eq!(list, vec![s("b", "http://nas/"), s("c", "https://nas/")], "the default port is the same address, another scheme is not");
         assert!(server_list(vec![s("x", "nas:8770")]).is_err());
+    }
+
+    #[test]
+    fn a_library_keeps_its_port() {
+        let mut ports = BTreeMap::new();
+        let first = library_port(&ports, "D:\\STL").unwrap();
+        ports.insert("D:\\STL".to_string(), first);
+        assert_eq!(library_port(&ports, "D:\\STL").unwrap(), first);
+        let other = library_port(&ports, "E:\\Other").unwrap();
+        assert_ne!(other, first, "another library's page is another address");
+        // Something else listens there now.
+        let _taken = std::net::TcpListener::bind(("127.0.0.1", first)).unwrap();
+        let moved = library_port(&ports, "D:\\STL").unwrap();
+        assert!(moved != first && moved != 0);
     }
 
     #[test]
