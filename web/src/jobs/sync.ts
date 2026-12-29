@@ -15,6 +15,17 @@ export function syncWarning(direction: Direction, name: string): string {
     : `${name}'s library will be replaced by this server's. Edits made on ${name} since the last sync are lost.`;
 }
 
+/** Plain http to another computer (loopback is fine), as the desktop launcher tells it. */
+export function unencrypted(address: string): boolean {
+  try {
+    const u = new URL(address.trim());
+    const host = u.hostname.replace(/^\[|\]$/g, "");
+    return u.protocol === "http:" && !(host === "localhost" || host === "::1" || /^127\./.test(host));
+  } catch {
+    return false;
+  }
+}
+
 /** A rule row as typed (either side may still be empty). */
 export interface RuleRow {
   local: string;

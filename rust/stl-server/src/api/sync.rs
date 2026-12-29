@@ -184,7 +184,8 @@ pub async fn add(State(lib): State<AppState>, me: CurrentUser, Json(new): Json<N
     let info = lib
         .run(move |lib| {
             let signed = Remote::new(&name, &url, None).sign_in(&user, &new.password).map_err(bad_gateway)?;
-            let id = saved(lib.accounts.with(|c| sync::insert(c, &name, &url, &user, &signed.token, &rules)))?;
+            let id = saved(lib.accounts.with(|c| sync::insert(c, &name, &url, &user, &signed.token, &rules)))
+                .inspect_err(|_| Remote::new(&name, &url, Some(&signed.token)).sign_out())?;
             Ok(RemoteInfo::from(stored(lib, id)?))
         })
         .await?;
@@ -217,13 +218,18 @@ pub async fn change(State(lib): State<AppState>, me: CurrentUser, Path(id): Path
     Ok(Json(info))
 }
 
-/// Forget a remote (its session there stays until it expires).
+/// Forget a remote, and end this server's session there (when it can be reached).
 #[utoipa::path(delete, path = "/api/sync/remotes/{id}", tag = "sync", params(("id" = i64, Path)),
     responses((status = 204), (status = 404, body = crate::error::ErrorBody)))]
 pub async fn delete(State(lib): State<AppState>, me: CurrentUser, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
     me.require(Role::Admin)?;
-    let gone = lib.run(move |lib| Ok(lib.accounts.with(|c| sync::delete(c, id))?)).await?;
-    if gone { Ok(StatusCode::NO_CONTENT) } else { Err(ApiError::not_found(format!("no remote server {id}"))) }
+    lib.run(move |lib| {
+        let r = stored(lib, id)?;
+        lib.accounts.with(|c| sync::delete(c, id))?;
+        Remote::new(&r.name, &r.url, Some(&r.token)).sign_out();
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -244,6 +250,7 @@ pub async fn login(State(lib): State<AppState>, me: CurrentUser, Path(id): Path<
             let user = s.user.trim().to_string();
             let signed = Remote::new(&r.name, &r.url, None).sign_in(&user, &s.password).map_err(bad_gateway)?;
             lib.accounts.with(|c| sync::set_token(c, id, &user, &signed.token))?;
+            Remote::new(&r.name, &r.url, Some(&r.token)).sign_out();
             Ok(RemoteInfo::from(stored(lib, id)?))
         })
         .await?;

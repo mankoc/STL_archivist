@@ -23,6 +23,9 @@
 - **Release audit:** a critical advisory in the web client's build tools now stops a release too, not only one in
   the packages it ships; the lower ones are listed. The build tools with known advisories (Vite, cross-spawn, ws,
   jsdom and others) are updated; none of them were part of the app.
+- **Sync sign-ins:** adding a server over plain `http://` (or signing in to it again) warns that the password can be
+  read on the network. Removing a server signs out there, and so does signing in again for the session before;
+  those sessions used to stay valid until they expired.
 
 ## 2026.52.2 — 2026-12-27
 

@@ -1630,7 +1630,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Forget a remote (its session there stays until it expires). */
+        /** Forget a remote, and end this server's session there (when it can be reached). */
         delete: operations["delete_sync_remotes_by_id"];
         options?: never;
         head?: never;

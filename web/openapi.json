@@ -4471,7 +4471,7 @@
         "tags": [
           "sync"
         ],
-        "summary": "Forget a remote (its session there stays until it expires).",
+        "summary": "Forget a remote, and end this server's session there (when it can be reached).",
         "operationId": "delete_sync_remotes_by_id",
         "parameters": [
           {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cleanRules, lastSyncText, previewSummary, type RemoteInfo, type SyncPreview, syncWarning } from "./sync";
+import { cleanRules, lastSyncText, previewSummary, type RemoteInfo, type SyncPreview, syncWarning, unencrypted } from "./sync";
 
 const preview = (folders: SyncPreview["folders"]): SyncPreview => ({
   direction: "pull",
@@ -15,6 +15,12 @@ describe("sync texts", () => {
   it("names the side that is replaced", () => {
     expect(syncWarning("pull", "nas")).toContain("This server's library will be replaced by nas's");
     expect(syncWarning("push", "nas")).toContain("nas's library will be replaced by this server's");
+  });
+
+  it("tells an unencrypted address", () => {
+    for (const a of ["http://nas:8770", " http://192.168.1.5:8770 ", "HTTP://nas", "http://localhost.example"]) expect(unencrypted(a), a).toBe(true);
+    for (const a of ["https://nas", "http://localhost:8770", "http://127.0.0.1:8770", "http://[::1]:8770", "nas:8770", "http://", ""])
+      expect(unencrypted(a), a).toBe(false);
   });
 
   it("summarises a preview", () => {
