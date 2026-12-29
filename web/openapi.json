@@ -86,7 +86,7 @@
         "tags": [
           "ai"
         ],
-        "summary": "Set the OpenAI-compatible endpoint's address and key (administrators).\nBoth are kept in `server.db`, so the key only goes to the address set here.",
+        "summary": "Set the OpenAI-compatible endpoint's address and key (administrators).\nBoth are kept in `server.db`, so the key only goes to the address set here: an address\non another server (scheme, host or port) without a new key removes the stored one.",
         "operationId": "put_ai_openai",
         "requestBody": {
           "content": {

@@ -93,7 +93,8 @@ pub async fn openai_get(State(lib): State<AppState>, _me: CurrentUser) -> Result
 }
 
 /// Set the OpenAI-compatible endpoint's address and key (administrators).
-/// Both are kept in `server.db`, so the key only goes to the address set here.
+/// Both are kept in `server.db`, so the key only goes to the address set here: an address
+/// on another server (scheme, host or port) without a new key removes the stored one.
 #[utoipa::path(put, path = "/api/ai/openai", tag = "ai", request_body = OpenAiEndpoint,
     responses((status = 200, body = OpenAiEndpointState), (status = 400, body = crate::error::ErrorBody),
               (status = 403, body = crate::error::ErrorBody)))]

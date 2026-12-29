@@ -223,7 +223,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 |---|---|---|---|---|
 | `POST /api/ai/commit/{id}` | Save a reviewed suggestion to a model. | path `id`: integer<br>body: [AiCommit](#aicommit) | 200 [AiSaved](#aisaved) | 404 |
 | `GET /api/ai/openai` | The AI tagger's OpenAI-compatible endpoint. |  | 200 [OpenAiEndpointState](#openaiendpointstate) |  |
-| `PUT /api/ai/openai` | Set the OpenAI-compatible endpoint's address and key (administrators). Both are kept in `server.db`, so the key only goes to the address set here. | body: [OpenAiEndpoint](#openaiendpoint) | 200 [OpenAiEndpointState](#openaiendpointstate) | 400, 403 |
+| `PUT /api/ai/openai` | Set the OpenAI-compatible endpoint's address and key (administrators). Both are kept in `server.db`, so the key only goes to the address set here: an address on another server (scheme, host or port) without a new key removes the stored one. | body: [OpenAiEndpoint](#openaiendpoint) | 200 [OpenAiEndpointState](#openaiendpointstate) | 400, 403 |
 | `GET /api/ai/openrouter` | Whether the AI tagger has an OpenRouter API key. |  | 200 [OpenRouterKeyState](#openrouterkeystate) |  |
 | `PUT /api/ai/openrouter` | Set or remove the OpenRouter API key (administrators). Kept in `server.db`. | body: [OpenRouterKey](#openrouterkey) | 200 [OpenRouterKeyState](#openrouterkeystate) | 400, 403 |
 | `GET /api/ai/status` | Whether the AI tagger can run, and with what. |  | 200 [AiStatus](#aistatus) |  |
