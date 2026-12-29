@@ -525,7 +525,8 @@ with a line saying what it does; **Sidecars**, **Backups** (administrators) and 
   copy on their drive while the job runs.
 - **Metadata sidecars** (*Settings → Sidecars*) — whether the server writes `METADATA.7z`
   into archive folders, with or without thumbnails (administrators; saved as soon as
-  ticked); **Generate sidecars** writes `METADATA.7z` in every archive folder;
+  ticked); **Generate sidecars** brings the `METADATA.7z` of every archive folder up to date
+  (one whose content would be the same is left as it is);
   **Clean sidecars** tidies the `METADATA.7z` files under the libraries: one that lists
   other archives than the folder's records is rewritten, one in a folder without records
   whose archives are all gone is deleted (one whose archives still exist is kept: crawling

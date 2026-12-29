@@ -11,6 +11,7 @@
 //! to the [`Host`]; without them the crawl continues without that piece.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::ops::ControlFlow;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -1449,24 +1450,27 @@ impl Run<'_> {
         }
     }
 
-    /// Write the sidecars of the folders that changed.
-    fn export_sidecars(&self, modified: HashSet<String>) {
+    /// Bring the sidecars of the folders that changed up to date.
+    fn export_sidecars(&self, db_path: &Path, modified: HashSet<String>) -> Result<(), CrawlError> {
         let (cfg, host, store) = (self.cfg, self.host, self.store);
-        if modified.is_empty() || !cfg.sidecars || store.is_none() {
-            return;
+        if modified.is_empty() || !cfg.sidecars || store.is_none() || host.should_stop() {
+            return Ok(());
         }
         self.log(format!("Updating METADATA.7z in {} folder(s)…", modified.len()));
         let mut folders: Vec<String> = modified.into_iter().map(|f| crate::winpath::native(&f)).collect();
         sort_paths(&mut folders);
-        for folder in folders {
-            if host.should_stop() {
-                break;
-            }
-            match sidecar::export(&self.conn, store, &folder, cfg.sidecar_thumbnails) {
-                Ok(_) => self.log(format!("  Updated METADATA.7z in {}", WinPath::new(&folder).name())),
+        let db = storage::pool::Pool::new(db_path);
+        sidecar::export_all(&db, store, &folders, cfg.sidecar_thumbnails, cfg.max_workers, |folder, done| {
+            let path = WinPath::new(folder);
+            match done {
+                Ok(sidecar::Exported::Written) => self.log(format!("  Updated METADATA.7z in {}", path.name())),
+                Ok(sidecar::Exported::Unchanged) => self.log(format!("  METADATA.7z is up to date in {}", path.name())),
+                Ok(sidecar::Exported::NoRecords | sidecar::Exported::NoFolder) => {}
                 Err(e) => host.emit(Event::Warning(format!("cannot write METADATA.7z in {folder}: {e}"))),
             }
-        }
+            if host.should_stop() { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+        })?;
+        Ok(())
     }
 
     /// Match the missing records with the new archives; the rest go, or are flagged.
@@ -1572,7 +1576,7 @@ pub fn crawl(db_path: &Path, store: Option<&ThumbStore>, cfg: &CrawlConfig, host
     run.times.sidecars = sidecars.elapsed();
     let (modified, complete) = run.process(&archives)?;
     let sidecars = Instant::now();
-    run.export_sidecars(modified);
+    run.export_sidecars(db_path, modified)?;
     run.times.sidecars += sidecars.elapsed();
     // An archive not reached may be a missing record moved: judge none gone.
     if complete {

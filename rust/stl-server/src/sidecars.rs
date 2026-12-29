@@ -1,13 +1,15 @@
 //! Debounced `METADATA.7z` refresh after edits (as `app/ui/sidecar_exporter.py`):
 //! edited folders are collected for a quiet period, then each is exported
-//! once, one at a time, on the blocking pool. A no-op when the library's
+//! once, several at a time. A no-op when the library's
 //! `metadata_sidecar_enabled` setting is off. Pending folders are exported on
 //! shutdown ([`Library::export_pending_sidecars`]).
 
 use std::collections::BTreeSet;
+use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
+use stl_core::storage::sidecar;
 use tokio::sync::Notify;
 
 use crate::Library;
@@ -74,22 +76,18 @@ impl Library {
         if folders.is_empty() {
             return;
         }
-        let thumbs = LibrarySettings::load(&self.config.data_dir).sidecar_thumbnails();
-        for folder in folders {
-            // An archive moved out of a folder that is gone since: nothing to refresh.
-            if !std::path::Path::new(&folder).is_dir() {
-                tracing::debug!(%folder, "sidecar skipped: the folder no longer exists");
-                continue;
-            }
-            let r = self.db.with(|c| {
-                Ok::<_, rusqlite::Error>(stl_core::storage::sidecar::export(c, Some(&self.thumbs), &folder, thumbs))
-            });
-            match r {
-                Ok(Ok(written)) => tracing::debug!(%folder, written, "sidecar refreshed"),
+        let settings = LibrarySettings::load(&self.config.data_dir);
+        let all = sidecar::export_all(&self.db, Some(&self.thumbs), &folders, settings.sidecar_thumbnails(), settings.max_workers(), |folder, done| {
+            match done {
+                // Also when the folder is gone since: an archive was moved out of it.
+                Ok(done) => tracing::debug!(%folder, "sidecar: {done:?}"),
                 // Best effort, as in the desktop app: a failed sidecar never fails an edit.
-                Ok(Err(e)) => tracing::warn!(%folder, "sidecar export failed: {e:?}"),
                 Err(e) => tracing::warn!(%folder, "sidecar export failed: {e}"),
             }
+            ControlFlow::Continue(())
+        });
+        if let Err(e) = all {
+            tracing::warn!("sidecar exports: {e}");
         }
     }
 }

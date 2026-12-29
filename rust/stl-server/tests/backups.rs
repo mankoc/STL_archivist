@@ -67,6 +67,8 @@ async fn sidecar_jobs() {
     let v = run(&lib, &ed, json!({"kind": "generate_sidecars"})).await;
     assert_eq!(v["job"]["message"], "updated 2 of 2 folder(s)");
     assert!(sidecars.iter().all(|p| p.is_file()));
+    let v = run(&lib, &ed, json!({"kind": "generate_sidecars"})).await;
+    assert_eq!(v["job"]["message"], "updated 0 of 2 folder(s), 2 were up to date");
 
     // Cleaning: an out-of-date sidecar is rewritten, an orphan whose archives are
     // gone is removed, one whose archives exist but are not catalogued is kept,
