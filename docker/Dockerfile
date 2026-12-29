@@ -18,12 +18,32 @@
 #
 # As in rust-toolchain.toml (this image's build sees only rust/, so keep the two the same).
 # With a new version comes a new digest: docker buildx imagetools inspect rust:<version>-trixie
-FROM rust:1.99.0-trixie@sha256:81015672d6939b0265f09adf96d5de125482bb1330106076956b0518e74edc90 AS build
+FROM rust:1.99.0-trixie@sha256:81015672d6939b0265f09adf96d5de125482bb1330106076956b0518e74edc90 AS toolchain
 WORKDIR /src
+
+# All that the dependencies are built from: the manifests, the lock file, and sources with nothing in
+# them. Without the version, which changes with every release: the next stage starts from what these
+# files hold, so its long first build is kept until a dependency changes.
+FROM toolchain AS manifests
+COPY rust/ rust/
+RUN cd rust \
+ && rm -rf fuzz \
+ && find . -type f ! -name Cargo.toml ! -name Cargo.lock ! -path ./.cargo/config.toml -delete \
+ && find . -type d -empty -delete \
+ && sed -i -E 's/^version = "20[0-9]{2}\.[0-9]+\.[0-9]+"/version = "0.0.0"/' Cargo.toml Cargo.lock \
+ && mkdir -p stl-core/src stl-server/src stl-server/tests stl-proc/src stl-viewer/src stl-desktop/src \
+ && touch stl-core/src/lib.rs stl-server/src/lib.rs stl-server/tests/all.rs stl-server/tests/tools.rs stl-proc/src/lib.rs stl-viewer/src/lib.rs \
+ && echo 'fn main() {}' | tee stl-server/src/main.rs > stl-desktop/src/main.rs
+
+FROM toolchain AS build
+COPY --from=manifests /src/rust/ rust/
+RUN cd rust && cargo build --release -p stl-server
 COPY rust/ rust/
 # "nightly <commit>" for a development build (shown beside the version); empty for a release.
 ARG STL_BUILD=
-RUN cd rust && STL_BUILD="$STL_BUILD" cargo build --release -p stl-server
+# The last command makes sure that it is the server, not what the empty sources made.
+RUN cd rust && STL_BUILD="$STL_BUILD" cargo build --release -p stl-server \
+ && ./target/release/stl-server openapi | grep '"openapi"' > /dev/null
 
 # The web client (its API types are committed, so no Rust is needed here).
 FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS web
