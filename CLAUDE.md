@@ -46,8 +46,8 @@ cd web && npm test && npm run lint && npx tsc --noEmit -p .
 .\tools\check.ps1 web      # only some parts: rust, web, api
 ```
 
-`rust-toolchain.toml` pins the Rust version for development and CI; `RUST_VERSION` in
-`docker/Dockerfile` must match it. CI also runs the server's tests on Linux.
+`rust-toolchain.toml` pins the Rust version for development and CI; the `rust` image
+in `docker/Dockerfile` (version and digest) must match it. CI also runs the server's tests on Linux.
 
 ## Architecture
 
@@ -254,7 +254,7 @@ by hand) signs the installer with minisign; the app installs only updates signed
 is disabled on GitHub, as is `meshpeek.yml`'s): the installer on the rolling `nightly` pre-release and
 `<image>:nightly` / `<image>:nightly-<commit>`, built with `STL_BUILD="nightly <commit>"`
 (`stl_core::BUILD`, shown beside the version). The app's update check reads GitHub's latest
-release, which skips pre-releases. In workflows, third-party actions are pinned by commit SHA with
-the version as a comment (`.github/dependabot.yml` moves them), `permissions: contents: read` is
+release, which skips pre-releases. In workflows, every action is pinned by commit SHA with
+the version as a comment, and the Docker base images by digest (`.github/dependabot.yml` moves them), `permissions: contents: read` is
 the default with `write` only on the jobs that need it, and inputs and outputs reach `run:`
 scripts through `env:`, never as `${{ … }}` inside the script.

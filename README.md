@@ -217,6 +217,8 @@ services:
     image: mankoc/stlarchivist:latest
     container_name: stlarchivist
     restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     ports:
       - "8770:8770"
     volumes:

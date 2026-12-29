@@ -13,9 +13,12 @@
 # RAR archives need UnRAR, which is not free software and not included: add it in
 # a derived image and set STL_UNRAR_PATH.
 
+# The base images are pinned by digest: a tag moved on Docker Hub changes no build. Dependabot
+# moves the node and debian ones (.github/dependabot.yml); that also brings Debian's fixes.
+#
 # As in rust-toolchain.toml (this image's build sees only rust/, so keep the two the same).
-ARG RUST_VERSION=1.99.0
-FROM rust:${RUST_VERSION}-trixie AS build
+# With a new version comes a new digest: docker buildx imagetools inspect rust:<version>-trixie
+FROM rust:1.99.0-trixie@sha256:81015672d6939b0265f09adf96d5de125482bb1330106076956b0518e74edc90 AS build
 WORKDIR /src
 COPY rust/ rust/
 # "nightly <commit>" for a development build (shown beside the version); empty for a release.
@@ -23,14 +26,14 @@ ARG STL_BUILD=
 RUN cd rust && STL_BUILD="$STL_BUILD" cargo build --release -p stl-server
 
 # The web client (its API types are committed, so no Rust is needed here).
-FROM node:24-trixie-slim AS web
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-fund --no-audit
 COPY web/ ./
 RUN npm run build
 
-FROM debian:trixie-slim
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 # The same builds and SHA-256 as the server's components (rust/stl-server/src/components.rs):
 # change a version and its hash together.
 ARG PDFIUM_BUILD=8230

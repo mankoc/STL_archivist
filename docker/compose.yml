@@ -15,6 +15,9 @@ services:
     image: ${STLARCHIVIST_IMAGE:-mankoc/stlarchivist:latest}
     container_name: stlarchivist
     restart: unless-stopped
+    # The server runs as an ordinary user and needs no Linux capabilities.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     # The image's own health check, spelled out (docker ps shows "healthy"): the server
     # asks its /api/auth/status. Lengthen start_period for a very large library.
     healthcheck:

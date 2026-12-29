@@ -1,5 +1,6 @@
-# Keeps the GitHub Actions pinned by commit (S16 of the review) up to date: Dependabot moves
-# each pin and its version comment together, in one weekly pull request into development.
+# Keeps the GitHub Actions pinned by commit and the Docker base images pinned by digest up to
+# date: Dependabot moves each pin and its version together, in weekly pull requests into
+# development.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -10,3 +11,14 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /docker
+    target-branch: development
+    schedule:
+      interval: weekly
+    ignore:
+      # Moves together with rust-toolchain.toml, by hand.
+      - dependency-name: rust
+      # Another Node.js or Debian is a deliberate change; their digests still move.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

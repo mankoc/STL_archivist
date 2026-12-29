@@ -29,6 +29,9 @@
 - **nginx example:** it now sends `X-Forwarded-Proto`, without which the server does not know it is reached over
   HTTPS and leaves the session cookie usable over plain http. Add the line to an nginx set up from the old example
   (Caddy sends it by itself).
+- **Tighter Docker sample:** `compose.yml` runs the container without Linux capabilities and without a way to gain
+  privileges (`cap_drop`, `no-new-privileges`); add both lines to your own `compose.yml` if you like. The image is
+  built from base images pinned by digest, and every GitHub Action the builds use is pinned by commit.
 
 ## 2026.52.2 — 2026-12-27
 
