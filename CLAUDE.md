@@ -226,7 +226,8 @@ address itself; runtime capability in `grant`). The worker commands act for the 
 page's origin only; links opening a new window go through `new_window_target` (a granted
 server's pages in an app window, other web pages in the default browser, nothing else), and the
 main window's own navigation through `navigation_target` (the launcher and granted servers only); component changes run the server binary, never code in the shell. Installer
-settings are in `tauri.bundle.json`, merged only by `cargo tauri build --config …`, so plain
+settings are in `tauri.bundle.json`, merged only by `cargo tauri … --config …` (`build.ps1 -Installer`: one
+`tauri build` of shell and server, with `tauri.compile.json` on top, then `tauri bundle`), so plain
 builds need neither the web client nor the server built.
 
 ## Documentation and versions

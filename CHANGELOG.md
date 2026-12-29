@@ -55,8 +55,8 @@
 - **Where a crawl's time went:** the last line of a crawl's log says how long the listing, the archives and the
   `METADATA.7z` files took, and what the workers spent it on: reading and unpacking, or making thumbnails.
 - **Archives in fewer, larger reads:** the catalog of a `.zip` or `.7z` comes in one or two reads, and pictures that lie
-  together in one more, instead of a few kilobytes at a time. A crawl from a hard disk gets through ZIP archives more
-  than twice as fast and through 7z archives up to 1.8 times; network drives have fewer requests to answer, and SSDs
+  together in one more, instead of a few kilobytes at a time. A crawl from a hard disk gets through ZIP archives about
+  twice as fast (1.7 and 2.4 times in two tests) and through 7z archives up to 1.8 times; network drives have fewer requests to answer, and SSDs
   gain a little. Moving archives to another drive copies a megabyte at a time instead of 8 KB.
 - **Folders answer at once:** choosing a folder in the Folders tab or in the filter pane's *Path* section now reads
   that folder's records from an index instead of comparing the path of every model. With 60,000 models the list of a
@@ -141,6 +141,10 @@
 - **Notifications no longer cover the buttons:** they appeared over *Save* and *Apply* of the editing panels and of the
   library settings, for up to 10 s after a job, longer while the mouse pointer waited there, and until closed after a job
   that failed. They now appear a little higher.
+- **Faster installer builds (development):** `build.ps1 -Installer` compiled the desktop app twice, the second time with the
+  settings an installer needs. The server and the app are now compiled together, once, with those settings: 5 minutes
+  instead of 7½ on the computer it was measured on, and about 2 minutes less on GitHub, also for the Linux desktop package.
+  The installer holds the same files as before.
 
 ## 2026.52.2 — 2026-12-27
 
