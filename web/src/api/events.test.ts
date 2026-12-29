@@ -70,24 +70,33 @@ describe("coalesced", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
 
-  it("runs once for a burst, and again for the next one", () => {
+  it("runs soon after a quiet time, and once for all that follows close on it", () => {
     const run = vi.fn();
-    const reload = coalesced(run, 300);
+    const reload = coalesced(run, 300, 30);
+    reload.call();
+    reload.call();
+    vi.advanceTimersByTime(29);
+    expect(run).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(run).toHaveBeenCalledTimes(1);
     reload.call();
     vi.advanceTimersByTime(200);
     reload.call();
-    reload.call();
-    expect(run).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(100);
+    vi.advanceTimersByTime(99);
     expect(run).toHaveBeenCalledTimes(1);
-    reload.call();
-    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(1);
     expect(run).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(290);
+    reload.call();
+    vi.advanceTimersByTime(29);
+    expect(run).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(1);
+    expect(run).toHaveBeenCalledTimes(3);
   });
 
   it("does nothing once cancelled", () => {
     const run = vi.fn();
-    const reload = coalesced(run, 300);
+    const reload = coalesced(run, 300, 30);
     reload.call();
     reload.cancel();
     vi.advanceTimersByTime(300);
