@@ -362,6 +362,107 @@ async fn openrouter_provider() {
     assert_eq!(r.json(), json!({"key_set": false}));
 }
 
+/// How many questions a stand-in had to answer at the same time.
+#[derive(Default)]
+struct Load {
+    /// Being answered now, when each came.
+    at: Vec<usize>,
+    now: usize,
+    /// The answers wait for each other until this many are there at once (or 5 s; not the first one's).
+    together: usize,
+    /// From this question on: rate limited.
+    limit: Option<usize>,
+}
+
+/// With `ai_at_once` above 1 a job asks about several models at the same time, but about the first
+/// one alone. Every answer is saved, and a rate limit ends the job with what was saved until then.
+#[tokio::test(flavor = "multi_thread")]
+async fn several_questions_at_once() {
+    let load: Arc<Mutex<Load>> = Arc::default();
+    async fn answer(State(load): State<Arc<Mutex<Load>>>, Json(body): Json<Value>) -> (StatusCode, Json<Value>) {
+        let n = {
+            let mut load = load.lock().unwrap();
+            load.now += 1;
+            let now = load.now;
+            load.at.push(now);
+            load.at.len()
+        };
+        let there = |l: &Load| n == 1 || l.at.iter().any(|&now| now >= l.together);
+        for _ in 0..500 {
+            if there(&load.lock().unwrap()) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let limited = {
+            let mut load = load.lock().unwrap();
+            load.now -= 1;
+            load.limit.is_some_and(|l| n >= l)
+        };
+        if limited {
+            return (StatusCode::TOO_MANY_REQUESTS, Json(json!({"error": {"message": "slow down", "code": 429}})));
+        }
+        let prompt = body["messages"][0]["content"].as_array().unwrap().last().unwrap()["text"].as_str().unwrap().to_string();
+        let reply = if prompt.contains("metadata problems") { "Title | too short | Longer" } else { "dragon, wings" };
+        (StatusCode::OK, Json(json!({"choices": [{"message": {"role": "assistant", "content": reply}}]})))
+    }
+    let url = {
+        let app = axum::Router::new().route("/v1/chat/completions", axum::routing::post(answer)).with_state(Arc::clone(&load));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        url
+    };
+    let lib = library_with(|c| c.ai.url = Some(url.clone()));
+    let ed = lib.user("ed", Role::Editor);
+    let root = lib.dir.path().join("archives");
+    for name in ["A", "B", "C", "D", "E", "F", "G"] {
+        write_zip(&root.join("Studio").join(format!("{name}.zip")), &[(&format!("{name}.stl"), b"solid a\nendsolid\n")]);
+    }
+    run(&lib, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy(), "pattern": "{sculptor}/{title}"})).await;
+    let ids: Vec<i64> = lib.state.db.with(|c| c.prepare("SELECT id FROM models ORDER BY id DESC")?.query_map([], |r| r.get(0))?.collect()).unwrap();
+    let ask_at_once = |n: usize| {
+        std::fs::write(lib.dir.path().join("settings.json"), json!({"ai_at_once": n}).to_string()).unwrap();
+        *load.lock().unwrap() = Load { together: n, ..Load::default() };
+    };
+
+    // The problems found are listed in the order asked for, whichever answer came first.
+    let mut listed = Vec::new();
+    for (n, at_most) in [(1, vec![1; 7]), (3, vec![1, 1, 2, 3])] {
+        ask_at_once(n);
+        let v = run(&lib, &ed, json!({"kind": "ai_check", "ids": ids})).await;
+        assert_eq!(v["job"]["message"], "7 problem(s) in 7 of 7 model(s)");
+        let of: Vec<i64> = v["result"]["rows"].as_array().unwrap().iter().map(|r| r["model_id"].as_i64().unwrap()).collect();
+        assert_eq!(of, ids);
+        let at = std::mem::take(&mut load.lock().unwrap().at);
+        assert_eq!((at.len(), &at[..at_most.len()], at.iter().max()), (7, &at_most[..], Some(&n)), "the first alone, then {n} at once");
+        listed.push(v["result"].clone());
+    }
+    assert_eq!(listed[0], listed[1]);
+
+    ask_at_once(4);
+    let v = run(&lib, &ed, json!({"kind": "ai_fill", "ids": ids})).await;
+    assert_eq!(v["job"]["message"], "filled 0 of 7 model(s)", "nothing usable was said: {v}");
+    let v = run(&lib, &ed, json!({"kind": "ai_tag", "ids": ids})).await;
+    assert_eq!(v["job"]["message"], "saved 7 of 7 model(s)");
+    assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM model_tags"), 14, "two tags for each");
+
+    // Two questions about each model: the limit comes in the middle.
+    lib.state.db.with(|c| c.execute("DELETE FROM model_tags", [])).unwrap();
+    ask_at_once(3);
+    load.lock().unwrap().limit = Some(8);
+    let r = call(&lib.state, "POST", "/api/jobs", Some(&ed), Some(json!({"kind": "ai_tag", "ids": ids}))).await;
+    let v = wait(&lib, &ed, r.json()["id"].as_u64().unwrap()).await;
+    assert_eq!(v["job"]["state"], "failed", "{v}");
+    let saved = scalar::<i64>(&lib, "SELECT count(DISTINCT model_id) FROM model_tags");
+    assert!((1..7).contains(&saved), "{saved}");
+    let message = v["job"]["message"].as_str().unwrap();
+    assert!(message.starts_with("Rate limit reached") && message.ends_with(&format!("(saved {saved} of 7 model(s))")), "{message}");
+    let limited = v["log"].as_array().unwrap().iter().filter(|l| l.as_str().unwrap().starts_with("Error: ")).count();
+    assert_eq!(limited, 1, "said once: {}", v["log"]);
+    assert!(load.lock().unwrap().at.len() < 14, "no more is asked");
+}
+
 /// A rate limit ends the batch at once, with an `Error:` line in its log.
 #[tokio::test(flavor = "multi_thread")]
 async fn rate_limit_stops_the_batch() {

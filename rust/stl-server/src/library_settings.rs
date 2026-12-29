@@ -13,15 +13,17 @@ pub const THUMB_SIZE_MAX: u32 = 10_000;
 pub const MAX_THUMBNAILS_MAX: usize = 1000;
 pub const MAX_WORKERS_MAX: usize = 64;
 pub const AI_TEMPERATURE_MAX: f64 = 2.0;
+pub const AI_AT_ONCE_MAX: u32 = 8;
 
 /// `(key, lowest, highest)` of the numbers above, for checking a file as written (a package's
 /// settings are refused, not clamped).
-pub const RANGES: [(&str, f64, f64); 6] = [
+pub const RANGES: [(&str, f64, f64); 7] = [
     ("max_thumb_size", 1.0, THUMB_SIZE_MAX as f64),
     ("view_thumb_size", 1.0, THUMB_SIZE_MAX as f64),
     ("max_thumbnails", 0.0, MAX_THUMBNAILS_MAX as f64),
     ("max_workers", 1.0, MAX_WORKERS_MAX as f64),
     ("ai_temperature", 0.0, AI_TEMPERATURE_MAX),
+    ("ai_at_once", 1.0, AI_AT_ONCE_MAX as f64),
     ("low_compression_threshold", 0.0, 1.0),
 ];
 pub const AI_PROVIDERS: [&str; 3] = ["local", "openrouter", "openai"];
@@ -177,6 +179,11 @@ impl LibrarySettings {
         self.0.get("ai_temperature").and_then(Value::as_f64).unwrap_or(0.2).clamp(0.0, AI_TEMPERATURE_MAX)
     }
 
+    /// How many questions the AI tagger's jobs ask at the same time.
+    pub fn ai_at_once(&self) -> u32 {
+        self.get_positive_u32("ai_at_once").unwrap_or(1).min(AI_AT_ONCE_MAX)
+    }
+
     /// Where the AI tagger's model runs: `local` (llama-server or a compute
     /// worker), `openrouter` or `openai` (an OpenAI-compatible endpoint).
     pub fn ai_provider(&self) -> String {
@@ -273,14 +280,14 @@ mod tests {
     fn values_out_of_range_are_clamped() {
         let s = LibrarySettings::parse(
             br#"{"max_thumb_size": 100000, "view_thumb_size": 99999, "max_thumbnails": 50000, "max_workers": 1000,
-                 "ai_temperature": 9.5, "low_compression_threshold": 3}"#,
+                 "ai_temperature": 9.5, "ai_at_once": 100, "low_compression_threshold": 3}"#,
         );
         assert_eq!((s.max_thumb_size(), s.view_thumb_size(), s.max_thumbnails(), s.max_workers()), (THUMB_SIZE_MAX, THUMB_SIZE_MAX, MAX_THUMBNAILS_MAX, MAX_WORKERS_MAX));
-        assert_eq!((s.ai_temperature(), s.low_compression_threshold()), (AI_TEMPERATURE_MAX, 1.0));
+        assert_eq!((s.ai_temperature(), s.ai_at_once(), s.low_compression_threshold()), (AI_TEMPERATURE_MAX, AI_AT_ONCE_MAX, 1.0));
         assert_eq!(s.out_of_range().as_deref(), Some("max_thumb_size is 1 to 10000"));
         assert_eq!(LibrarySettings::parse(br#"{"max_workers": 64, "ai_temperature": 2}"#).out_of_range(), None);
-        let s = LibrarySettings::parse(br#"{"max_workers": 0, "ai_temperature": -1, "low_compression_threshold": -0.5}"#);
-        assert_eq!((s.max_workers(), s.ai_temperature(), s.low_compression_threshold()), (1, 0.0, 0.0));
+        let s = LibrarySettings::parse(br#"{"max_workers": 0, "ai_temperature": -1, "ai_at_once": 0, "low_compression_threshold": -0.5}"#);
+        assert_eq!((s.max_workers(), s.ai_temperature(), s.ai_at_once(), s.low_compression_threshold()), (1, 0.0, 1, 0.0));
     }
 
     #[test]

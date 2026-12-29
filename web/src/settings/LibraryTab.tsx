@@ -186,18 +186,35 @@ export function LibrarySettingsForm({ editable }: { editable: boolean }) {
           {form.ai_provider === "openai" && (
             <OpenAiSettings model={form.openai_model} editable={editable} onModel={(m) => set("openai_model", m.trim())} />
           )}
-          <NumberInput
-            label="Temperature"
-            description="Lower keeps suggestions literal and grounded in the images; higher is more creative"
-            min={0}
-            max={2}
-            step={0.05}
-            decimalScale={2}
-            w={220}
-            value={form.ai_temperature}
-            disabled={!editable}
-            onChange={(v) => set("ai_temperature", Number(v) || 0)}
-          />
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <NumberInput
+              label="Temperature"
+              description="Lower keeps suggestions literal and grounded in the images; higher is more creative"
+              inputWrapperOrder={["label", "input", "description"]}
+              min={0}
+              max={2}
+              step={0.05}
+              decimalScale={2}
+              value={form.ai_temperature}
+              disabled={!editable}
+              onChange={(v) => set("ai_temperature", Number(v) || 0)}
+            />
+            <NumberInput
+              label="Models asked about at once"
+              description={
+                form.ai_provider === "local"
+                  ? "For jobs on many models. More is faster on a graphics card with room for it: about 1 GB for each"
+                  : "For jobs on many models. More is faster, but reaches a limit of requests per minute sooner, which ends the job"
+              }
+              inputWrapperOrder={["label", "input", "description"]}
+              min={1}
+              max={8}
+              value={form.ai_at_once}
+              disabled={!editable}
+              onChange={(v) => set("ai_at_once", Number(v) || 1)}
+              data-testid="ai-at-once"
+            />
+          </SimpleGrid>
         </Stack>
       </Card>
       {editable && changed && (

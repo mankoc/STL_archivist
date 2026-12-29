@@ -1589,6 +1589,7 @@ The settings, with their effective values (defaults filled in).
 
 | Field | Type | Description |
 |---|---|---|
+| `ai_at_once` | integer | How many questions the AI tagger's jobs ask at the same time (1 to 8). A service with a limit of questions per minute refuses more of them sooner; a local model needs more memory for each. |
 | `ai_embeddings_during_crawl` | boolean |  |
 | `ai_embeddings_enabled` | boolean |  |
 | `ai_provider` | string | Where the AI tagger's model runs: `local` (this server's llama-server or a compute worker), `openrouter` (its key: `PUT /api/ai/openrouter`) or `openai`, an OpenAI-compatible endpoint (its address and key: `PUT /api/ai/openai`). |
@@ -1630,6 +1631,7 @@ Some of the settings (`PATCH`): the fields given change, the others stay. Each t
 
 | Field | Type | Description |
 |---|---|---|
+| `ai_at_once` (optional) | integer \| null |  |
 | `ai_embeddings_during_crawl` (optional) | boolean \| null |  |
 | `ai_embeddings_enabled` (optional) | boolean \| null |  |
 | `ai_provider` (optional) | string \| null |  |

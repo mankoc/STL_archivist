@@ -42,6 +42,10 @@ async fn settings_round_trip() {
     let mut bad = v.clone();
     bad["presupport_patterns"] = serde_json::json!(["(unclosed"]);
     assert_eq!(call(s, "PUT", "/api/settings/library", Some(&admin), Some(bad)).await.status, StatusCode::BAD_REQUEST, "invalid pattern");
+    assert_eq!(v["ai_at_once"], 1, "one question after the other unless set");
+    let mut bad = v.clone();
+    bad["ai_at_once"] = 9.into();
+    assert_eq!(call(s, "PUT", "/api/settings/library", Some(&admin), Some(bad)).await.status, StatusCode::BAD_REQUEST);
     let mut bad = v.clone();
     bad["max_workers"] = 0.into();
     assert_eq!(call(s, "PUT", "/api/settings/library", Some(&admin), Some(bad)).await.status, StatusCode::BAD_REQUEST);

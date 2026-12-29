@@ -10784,6 +10784,7 @@
           "trash_folder_path",
           "file_sorting_enabled",
           "ai_temperature",
+          "ai_at_once",
           "ai_provider",
           "openrouter_model",
           "openai_model",
@@ -10794,6 +10795,12 @@
           "backup_keep"
         ],
         "properties": {
+          "ai_at_once": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many questions the AI tagger's jobs ask at the same time (1 to 8). A service with a limit\nof questions per minute refuses more of them sooner; a local model needs more memory for each.",
+            "minimum": 0
+          },
           "ai_embeddings_during_crawl": {
             "type": "boolean"
           },
@@ -10947,6 +10954,14 @@
         "type": "object",
         "description": "Some of the settings (`PATCH`): the fields given change, the others stay.\nEach takes the values [`Settings`] describes.",
         "properties": {
+          "ai_at_once": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
           "ai_embeddings_during_crawl": {
             "type": [
               "boolean",
