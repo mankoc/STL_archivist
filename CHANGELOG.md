@@ -63,6 +63,16 @@
   folder takes under 1 ms on the server instead of 65 ms, and the filter pane beside it 0.06 s instead of 1.8 s. On
   Linux, folders whose names differ only in letter case are now told apart; on Windows a folder is still found
   whatever the case it is written in.
+- **Folder tree for large libraries:** the page no longer freezes with thousands of folders. The Folders tab and the
+  filter pane's *Path* section draw only the folders on screen, and the server sends each folder once instead of
+  three times with its full path (0.9 MB instead of 17.6 MB for a library of 51,000 folders). In that library the
+  Folders tab opens in 0.1 s instead of 0.8 s, a click on an archive beside it takes 0.07 s instead of 0.26 s, and the
+  filter pane is up to date 0.1 s after an edit instead of 0.5 s.
+- **Find a folder:** a box above the tree in the Folders tab leaves the folders whose name has the text typed, with
+  those above them. The *Path* section of the Filters tab has its own box, as other long sections have.
+- **API:** in the answer of `/api/filter-tree`, `folders` is now a list per library folder with the names, depths and
+  counts of the folders in it; `path_counts`, `scoped_path_counts`, `scoped_folders` and `new_folders` are gone. Only
+  scripts of your own would notice.
 
 ## 2026.52.2 — 2026-12-27
 

@@ -78,7 +78,7 @@ async fn a_filtered_tree_has_the_library_s_counts_and_its_own() {
     let all = tree(json!({})).await;
     let filtered = tree(json!({"include": {"date": [{"year": 2024}]}})).await;
     assert_eq!(filtered["counts"], all["counts"], "over the whole library, under any filter");
-    assert_eq!(filtered["path_counts"], all["path_counts"]);
+    assert_eq!((&all["folders"][0]["count"], &filtered["folders"][0]["count"]), (&json!(4), &json!(2)));
     assert_eq!(filtered["scoped"], true);
     assert_eq!(filtered["scoped_counts"]["creator"], json!({"ALICE": 1, "Alice": 1}));
     assert_eq!(filtered["creators"], json!(["ALICE", "Alice"]));

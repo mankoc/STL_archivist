@@ -6698,36 +6698,14 @@
           "folders": {
             "type": "array",
             "items": {
-              "type": "string"
-            }
+              "$ref": "#/components/schemas/FolderList"
+            },
+            "description": "The library folders with archives (that match the filter), and the folders in them."
           },
           "libraries": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/NamedId"
-            }
-          },
-          "new_folders": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
-          "path_counts": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "Models per folder, ancestors included.",
-            "additionalProperties": {
-              "type": "integer",
-              "format": "int64"
-            },
-            "propertyNames": {
-              "type": "string"
             }
           },
           "presupports": {
@@ -6754,28 +6732,6 @@
           },
           "scoped_counts": {
             "$ref": "#/components/schemas/BTreeMap"
-          },
-          "scoped_folders": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
-          "scoped_path_counts": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "additionalProperties": {
-              "type": "integer",
-              "format": "int64"
-            },
-            "propertyNames": {
-              "type": "string"
-            }
           },
           "sculptors": {
             "type": "array",
@@ -6947,6 +6903,57 @@
           }
         },
         "additionalProperties": false
+      },
+      "FolderList": {
+        "type": "object",
+        "description": "The folders of a library folder that hold archives, itself aside, in the order of a walk\nthrough them: a folder, the folders in it, then the next. The lists go together, one entry\nfor each folder.",
+        "required": [
+          "id",
+          "root",
+          "count",
+          "names",
+          "depths",
+          "counts"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The archives in it, at any depth."
+          },
+          "counts": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The archives in it, at any depth."
+          },
+          "depths": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "How many of the folders above it are below the root."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The library folder, and its root in `/` form."
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each folder's name."
+          },
+          "root": {
+            "type": "string"
+          }
+        }
       },
       "FolderPatternRow": {
         "type": "object",

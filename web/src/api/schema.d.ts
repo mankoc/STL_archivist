@@ -2426,23 +2426,15 @@ export interface components {
             creators: string[];
             dates: components["schemas"]["DateDto"][];
             filetypes: string[];
-            folders: string[];
+            /** @description The library folders with archives (that match the filter), and the folders in them. */
+            folders: components["schemas"]["FolderList"][];
             libraries: components["schemas"]["NamedId"][];
-            new_folders?: string[] | null;
-            /** @description Models per folder, ancestors included. */
-            path_counts?: {
-                [key: string]: number;
-            } | null;
             presupports: string[];
             releases: components["schemas"]["NamedId"][];
             scales: components["schemas"]["NamedId"][];
             /** @description Whether the counts are scoped by a filter. */
             scoped: boolean;
             scoped_counts: components["schemas"]["BTreeMap"];
-            scoped_folders?: string[] | null;
-            scoped_path_counts?: {
-                [key: string]: number;
-            } | null;
             sculptors: components["schemas"]["NamedId"][];
             sources: string[];
             subcollections: components["schemas"]["CollectionNode"][];
@@ -2494,6 +2486,30 @@ export interface components {
             /** @description A path pattern; `""` clears it. */
             pattern?: string | null;
             subfolder?: null | components["schemas"]["SubfolderPattern"];
+        };
+        /**
+         * @description The folders of a library folder that hold archives, itself aside, in the order of a walk
+         *     through them: a folder, the folders in it, then the next. The lists go together, one entry
+         *     for each folder.
+         */
+        FolderList: {
+            /**
+             * Format: int64
+             * @description The archives in it, at any depth.
+             */
+            count: number;
+            /** @description The archives in it, at any depth. */
+            counts: number[];
+            /** @description How many of the folders above it are below the root. */
+            depths: number[];
+            /**
+             * Format: int64
+             * @description The library folder, and its root in `/` form.
+             */
+            id: number;
+            /** @description Each folder's name. */
+            names: string[];
+            root: string;
         };
         /** @description A folder below a library folder's root that holds archives. */
         FolderPatternRow: {

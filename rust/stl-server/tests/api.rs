@@ -170,7 +170,9 @@ async fn filter_tree_counts() {
     assert_eq!(v["counts"]["sculptor"], json!({"1": 2, "2": 1}));
     assert_eq!(v["counts"]["group"]["sculptor"], 3);
     assert_eq!(v["sculptors"], json!([{"id": 1, "name": "Alice"}, {"id": 2, "name": "Bob"}]));
-    assert_eq!(v["path_counts"]["F:/lib"], 3);
+    let folders = &v["folders"][0];
+    assert_eq!((&folders["root"], &folders["count"]), (&json!("F:/lib"), &json!(3)));
+    assert_eq!((&folders["names"], &folders["depths"], &folders["counts"]), (&json!(["Alice", "Bob"]), &json!([0, 0]), &json!([2, 1])));
     assert_eq!(v["dates"], json!([{"year": 2024, "month": 3}]));
     assert_eq!(v["scoped"], false);
     let (_, v) = f.post("/api/filter-tree", json!({"filter": {"include": {"tag": ["dragon"]}}, "show": ["sculptor"]})).await;

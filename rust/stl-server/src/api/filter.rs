@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::State;
+use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use stl_core::storage::queries::{self, FilterValue, Key};
 use utoipa::ToSchema;
@@ -119,13 +120,28 @@ pub struct CollectionNode {
 /// (models with a value, per group name).
 pub type Counts = BTreeMap<String, BTreeMap<String, i64>>;
 
+/// The folders of a library folder that hold archives, itself aside, in the order of a walk
+/// through them: a folder, the folders in it, then the next. The lists go together, one entry
+/// for each folder.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct FolderList {
+    /// The library folder, and its root in `/` form.
+    pub id: i64,
+    pub root: String,
+    /// The archives in it, at any depth.
+    pub count: i64,
+    /// Each folder's name.
+    pub names: Vec<String>,
+    /// How many of the folders above it are below the root.
+    pub depths: Vec<u32>,
+    /// The archives in it, at any depth.
+    pub counts: Vec<i64>,
+}
+
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct FilterTree {
     pub counts: Counts,
     pub scoped_counts: Counts,
-    /// Models per folder, ancestors included.
-    pub path_counts: Option<BTreeMap<String, i64>>,
-    pub scoped_path_counts: Option<BTreeMap<String, i64>>,
     pub creators: Vec<String>,
     pub tags: Vec<String>,
     pub sources: Vec<String>,
@@ -139,9 +155,8 @@ pub struct FilterTree {
     pub scales: Vec<NamedId>,
     pub presupports: Vec<String>,
     pub filetypes: Vec<String>,
-    pub folders: Vec<String>,
-    pub scoped_folders: Option<Vec<String>>,
-    pub new_folders: Option<Vec<String>>,
+    /// The library folders with archives (that match the filter), and the folders in them.
+    pub folders: Vec<FolderList>,
     /// Whether the counts are scoped by a filter.
     pub scoped: bool,
 }
@@ -171,17 +186,11 @@ fn named(v: Vec<(String, i64)>) -> Vec<NamedId> {
     v.into_iter().map(|(name, id)| NamedId { id, name }).collect()
 }
 
-fn sorted(m: Option<HashMap<String, i64>>) -> Option<BTreeMap<String, i64>> {
-    m.map(|m| m.into_iter().collect())
-}
-
 impl From<queries::FilterTree> for FilterTree {
     fn from(t: queries::FilterTree) -> Self {
         FilterTree {
             counts: counts(&t.counts),
             scoped_counts: counts(&t.scoped_counts),
-            path_counts: sorted(t.path_counts),
-            scoped_path_counts: sorted(t.sc_path_counts),
             creators: t.creators,
             tags: t.tags,
             sources: t.sources,
@@ -199,9 +208,11 @@ impl From<queries::FilterTree> for FilterTree {
             scales: named(t.scales),
             presupports: t.presupports,
             filetypes: t.filetypes,
-            folders: t.sorted_dirs,
-            scoped_folders: t.scoped_dirs,
-            new_folders: t.new_dirs,
+            folders: t
+                .folders
+                .into_iter()
+                .map(|queries::FolderList { id, root, count, names, depths, counts }| FolderList { id, root, count, names, depths, counts })
+                .collect(),
             scoped: t.scoped,
         }
     }
@@ -210,7 +221,7 @@ impl From<queries::FilterTree> for FilterTree {
 /// Every value list and count the filter pane shows.
 #[utoipa::path(post, path = "/api/filter-tree", tag = "library", request_body = FilterTreeRequest,
     responses((status = 200, body = FilterTree), (status = 400, body = crate::error::ErrorBody)))]
-pub async fn tree(State(lib): State<AppState>, _me: CurrentUser, Json(req): Json<FilterTreeRequest>) -> Result<Json<FilterTree>, ApiError> {
+pub async fn tree(State(lib): State<AppState>, _me: CurrentUser, Json(req): Json<FilterTreeRequest>) -> Result<Response, ApiError> {
     let spec = req.filter.as_ref().map(FilterSpecDto::to_spec).transpose()?.filter(|s| !s.is_empty());
     for s in &req.show {
         if !queries::SHOW.contains(&s.as_str()) {
@@ -220,19 +231,18 @@ pub async fn tree(State(lib): State<AppState>, _me: CurrentUser, Json(req): Json
     let show = queries::Show(req.show.iter().cloned().collect());
     let Some(spec) = spec else {
         let tree = lib.run(move |lib| Ok(unfiltered_tree(lib, show, req.counts)?)).await?;
-        return Ok(Json((*tree).clone()));
+        return Ok(Json(&*tree).into_response());
     };
     let tree = lib
         .run(move |lib| {
             let mut tree = FilterTree::from(queries::scoped_tree(&lib.db, &spec, &show, req.counts)?);
             if req.counts {
-                let all = unfiltered_tree(lib, show, true)?;
-                (tree.counts, tree.path_counts) = (all.counts.clone(), all.path_counts.clone());
+                tree.counts = unfiltered_tree(lib, show, true)?.counts.clone();
             }
             Ok(tree)
         })
         .await?;
-    Ok(Json(tree))
+    Ok(Json(tree).into_response())
 }
 
 /// The unfiltered tree, kept until the library changes: it reads most of the
