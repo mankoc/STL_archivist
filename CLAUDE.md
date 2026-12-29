@@ -96,7 +96,9 @@ stl_database/
 - **Archive readers** (`stl-core/src/archive/`) must keep the names and CRCs that give the
   stored `archive_hash`es, or return `Unsupported`; callers then fall back (a size/mtime
   fingerprint in the crawler, "cannot read" in rescans). A catalog read stays when reading
-  members fails (`Extracted.unread`). `zip.rs` ports CPython's `zipfile`; never use
+  members fails (`Extracted.unread`). ZIP and 7z files are read through `reads::Source`, which is told what
+  will be needed (`expect`) and takes it in few, large requests: each costs a hard disk a seek and a network
+  drive a round trip. `zip.rs` ports CPython's `zipfile`; never use
   `sevenz-rust2`'s `BlockDecoder` on a block with an empty entry (it drops that block's last
   files). Decode JPEGs with `jpeg-decoder`, not the `image` crate (zune-jpeg misreads the
   core encoder's output).
