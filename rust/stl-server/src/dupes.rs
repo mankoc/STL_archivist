@@ -299,6 +299,25 @@ pub const COLUMNS: &[(&str, &str, Option<usize>)] = &[
     ("scale", "Scale", None),
 ];
 
+/// The first `most` pairs of rows whose values are alike, in order: `pairs` are the values' (with their
+/// distance), `rows_of` the rows of each. Two creators with 1,000 models each, "Base" and "Bases", alone make a
+/// million, so those past the first are dropped along the way.
+fn first_row_pairs(pairs: &[(u32, u32, u32)], rows_of: &[Vec<usize>], most: usize) -> Vec<(usize, usize, u32)> {
+    let mut first = Vec::new();
+    for &(a, b, d) in pairs.iter().filter(|(.., d)| *d > 0) {
+        for &x in &rows_of[a as usize] {
+            first.extend(rows_of[b as usize].iter().map(|&y| (x.min(y), x.max(y), d)));
+            if first.len() > most * 4 {
+                first.select_nth_unstable(most);
+                first.truncate(most);
+            }
+        }
+    }
+    first.sort_unstable();
+    first.truncate(most);
+    first
+}
+
 /// Find Duplicates (metadata): models with identical, near (Levenshtein) or
 /// phonetically similar (Soundex) values, as the desktop's search worker.
 pub fn metadata(lib: &Library, ctl: &Control, columns: &[String], method: &str, max_distance: u32) -> Result<JobResult, String> {
@@ -337,32 +356,19 @@ pub fn metadata(lib: &Library, ctl: &Control, columns: &[String], method: &str, 
                 }
             }
             "levenshtein" => {
-                let mut rows_of: HashMap<String, Vec<usize>> = HashMap::new();
+                let mut index: HashMap<String, usize> = HashMap::new();
                 let mut keys: Vec<String> = Vec::new();
+                let mut rows_of: Vec<Vec<usize>> = Vec::new();
                 for (k, (_, v)) in vals.iter().enumerate() {
-                    let lower = v.to_lowercase();
-                    rows_of.entry(lower.clone()).or_insert_with(|| {
+                    let i = *index.entry(v.to_lowercase()).or_insert_with_key(|lower| {
                         keys.push(lower.clone());
-                        Vec::new()
+                        rows_of.push(Vec::new());
+                        keys.len() - 1
                     });
-                    rows_of.get_mut(&lower).expect("inserted").push(k);
+                    rows_of[i].push(k);
                 }
                 let Some(pairs) = stl_core::strings::levenshtein_pairs_until(&keys, max_distance, &|| ctl.stop_requested()) else { break };
-                let mut hits = Vec::new();
-                for (a, b, d) in pairs {
-                    if d == 0 {
-                        continue;
-                    }
-                    for &x in &rows_of[&keys[a as usize]] {
-                        for &y in &rows_of[&keys[b as usize]] {
-                            hits.push((x.min(y), x.max(y), d));
-                        }
-                    }
-                }
-                hits.sort_unstable();
-                // Numbered series pair with each other: 1,000 "Base" and 1,000 "Bases" alone
-                // make a million pairs, which the job would keep and send whole.
-                for (x, y, d) in hits.into_iter().take(MAX_RESULTS.saturating_sub(groups.len())) {
+                for (x, y, d) in first_row_pairs(&pairs, &rows_of, MAX_RESULTS.saturating_sub(groups.len())) {
                     groups.push(group(format!("Levenshtein: {d}"), vec![model(vals[x].0, &vals[x].1), model(vals[y].0, &vals[y].1)]));
                 }
             }
@@ -394,4 +400,27 @@ pub fn metadata(lib: &Library, ctl: &Control, columns: &[String], method: &str, 
     }
     groups.truncate(MAX_RESULTS);
     Ok(JobResult::Metadata { groups })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_of_many_row_pairs() {
+        // Five values with 20 rows each, some of them alike.
+        let rows_of: Vec<Vec<usize>> = (0..5).map(|v| (v..100).step_by(5).rev().collect()).collect();
+        let pairs: Vec<(u32, u32, u32)> = (0..5).flat_map(|a| (a + 1..5).map(move |b| (a, b, (a + b) % 3))).collect();
+        let mut all = Vec::new();
+        for &(a, b, d) in pairs.iter().filter(|(.., d)| *d > 0) {
+            for &x in &rows_of[a as usize] {
+                all.extend(rows_of[b as usize].iter().map(|&y| (x.min(y), x.max(y), d)));
+            }
+        }
+        all.sort_unstable();
+        assert_eq!(all.len(), 7 * 400);
+        for most in [0, 1, 7, 50, all.len(), all.len() + 1] {
+            assert_eq!(first_row_pairs(&pairs, &rows_of, most), all[..most.min(all.len())], "{most}");
+        }
+    }
 }

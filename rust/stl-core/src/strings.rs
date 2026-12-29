@@ -47,6 +47,76 @@ pub fn levenshtein_bounded(a: &[char], b: &[char], max: u32) -> Option<u32> {
     (d <= max).then_some(d)
 }
 
+/// Where each character stands in a text: bit `i` for the `i`th place, for the first 64. What
+/// Myers' algorithm needs of a text that is compared with many others: it takes a column of the
+/// table of distances as bits that say where the numbers go up and down, in a few steps instead
+/// of one for each character.
+pub(crate) struct Places {
+    ascii: [u64; 128],
+    others: Vec<(char, u64)>,
+}
+
+impl Places {
+    pub(crate) fn new(text: impl Iterator<Item = char>) -> Places {
+        let mut places = Places { ascii: [0; 128], others: Vec::new() };
+        for (i, c) in text.enumerate().take(64) {
+            let bit = 1 << i;
+            if c.is_ascii() {
+                places.ascii[c as usize] |= bit;
+            } else if let Some((_, at)) = places.others.iter_mut().find(|(o, _)| *o == c) {
+                *at |= bit;
+            } else {
+                places.others.push((c, bit));
+            }
+        }
+        places
+    }
+
+    pub(crate) fn of(&self, c: char) -> u64 {
+        match self.ascii.get(c as usize) {
+            Some(at) => *at,
+            None => self.others.iter().find(|(o, _)| *o == c).map_or(0, |(_, at)| *at),
+        }
+    }
+
+    /// The edit distance between the text, `len` (1 to 64) characters long, and `other`.
+    fn distance(&self, len: usize, other: &[char]) -> u32 {
+        let last = 1 << (len - 1);
+        let (mut more, mut less) = (!0u64, 0u64);
+        let mut edits = len as u32;
+        for &c in other {
+            let here = self.of(c);
+            let down = here | less;
+            let across = (((here & more).wrapping_add(more)) ^ more) | here;
+            let up = less | !(across | more);
+            let same = more & across;
+            edits = edits + u32::from(up & last != 0) - u32::from(same & last != 0);
+            // The first row counts up: an edit for each character of `other`.
+            let (up, same) = (up << 1 | 1, same << 1);
+            more = same | !(down | up);
+            less = up & down;
+        }
+        edits
+    }
+}
+
+/// Which characters a text has, and which at least twice, as bits. An edit changes at most two of
+/// them, so texts that differ in more than `2 n` are more than `n` edits apart. (Characters
+/// that share a bit count as one.)
+fn letters(text: &[char]) -> u128 {
+    let (mut once, mut twice) = (0u64, 0u64);
+    for &c in text {
+        let bit = 1 << match c {
+            'a'..='z' => c as u32 - 'a' as u32,
+            '0'..='9' => 26 + (c as u32 - '0' as u32),
+            _ => 36 + c as u32 % 28,
+        };
+        twice |= once & bit;
+        once |= bit;
+    }
+    u128::from(once) << 64 | u128::from(twice)
+}
+
 /// Full edit distance.
 pub fn levenshtein(a: &[char], b: &[char]) -> u32 {
     levenshtein_bounded(a, b, a.len().max(b.len()) as u32).unwrap_or(0)
@@ -64,6 +134,8 @@ pub fn levenshtein_pairs(values: &[String], max: u32) -> Vec<(u32, u32, u32)> {
 pub fn levenshtein_pairs_until(values: &[String], max: u32, stop: &(dyn Fn() -> bool + Sync)) -> Option<Vec<(u32, u32, u32)>> {
     use std::sync::atomic::{AtomicBool, Ordering};
     let chars: Vec<Vec<char>> = values.iter().map(|s| s.chars().collect()).collect();
+    let letters: Vec<u128> = chars.iter().map(|c| letters(c)).collect();
+    let most = max.saturating_mul(2);
     let stopped = AtomicBool::new(false);
     let pairs = (0..chars.len())
         .into_par_iter()
@@ -74,13 +146,21 @@ pub fn levenshtein_pairs_until(values: &[String], max: u32, stop: &(dyn Fn() -> 
                 return Vec::new();
             }
             let a = &chars[i];
-            (i + 1..chars.len())
+            let places = (1..=64).contains(&a.len()).then(|| Places::new(a.iter().copied()));
+            let others = letters[i + 1..].iter().enumerate();
+            // The letters rule out nearly every pair, for a small part of the work.
+            let alike = others.filter(|(_, theirs)| (letters[i] ^ **theirs).count_ones() <= most).map(|(k, _)| i + 1 + k);
+            alike
                 .filter_map(|j| {
                     let b = &chars[j];
                     if a.len().abs_diff(b.len()) as u64 > max as u64 {
                         return None;
                     }
-                    levenshtein_bounded(a, b, max).map(|d| (i as u32, j as u32, d))
+                    let d = match &places {
+                        Some(places) => Some(places.distance(a.len(), b)).filter(|d| *d <= max),
+                        None => levenshtein_bounded(a, b, max),
+                    };
+                    d.map(|d| (i as u32, j as u32, d))
                 })
                 .collect()
         })
@@ -262,6 +342,45 @@ mod tests {
             levenshtein_pairs(&v, 1),
             vec![(0, 1, 1), (0, 3, 1), (0, 4, 0), (1, 4, 1), (3, 4, 1)]
         );
+    }
+
+    /// What the letters rule out and the bits compute is what the plain distance says.
+    #[test]
+    fn pairs_agree_with_the_plain_distance() {
+        let mut rng = 5u64;
+        let mut next = |n: usize| {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            (rng % n as u64) as usize
+        };
+        let letters = ['a', 'b', 'z', '0', '9', ' ', '-', 'é', '龍', 'A', '\u{1F409}'];
+        let mut values: Vec<String> = vec!["".into(), "a".into()];
+        while values.len() < 220 {
+            let len = [3, 6, 12, 30, 63, 64, 65, 80][next(8)];
+            let fresh: String = (0..len).map(|_| letters[next(letters.len())]).collect();
+            let mut text: Vec<char> = if next(4) == 0 { fresh.chars().collect() } else { values[next(values.len())].chars().collect() };
+            for _ in 0..next(5) {
+                let at = next(text.len() + 1);
+                match next(3) {
+                    0 if at < text.len() => _ = text.remove(at),
+                    1 if at < text.len() => text[at] = letters[next(letters.len())],
+                    _ => text.insert(at, letters[next(letters.len())]),
+                }
+            }
+            values.push(text.into_iter().collect());
+        }
+        let mut all = Vec::new();
+        for i in 0..values.len() {
+            for j in i + 1..values.len() {
+                all.push((i as u32, j as u32, naive(&c(&values[i]), &c(&values[j]))));
+            }
+        }
+        for max in [0, 1, 3, 9] {
+            let expected: Vec<_> = all.iter().copied().filter(|(_, _, d)| *d <= max).collect();
+            assert!(expected.len() > 10, "{max}: {}", expected.len());
+            assert_eq!(levenshtein_pairs(&values, max), expected, "{max}");
+        }
     }
 
     #[test]

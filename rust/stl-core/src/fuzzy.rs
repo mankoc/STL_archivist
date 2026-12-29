@@ -5,6 +5,8 @@
 
 use unicode_normalization::char::{decompose_canonical, is_combining_mark};
 
+use crate::strings::Places;
+
 /// Lowercase letters and digits without accents; anything else a space.
 pub fn fold(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -40,10 +42,7 @@ struct Word {
     /// Its characters, and how many edits they may be away from the text's.
     len: usize,
     edits: usize,
-    /// Where a character stands in the word: bit `i` for the `i`th place (the first 64).
-    /// ASCII, and the others.
-    ascii: [u64; 128],
-    others: Vec<(char, u64)>,
+    places: Places,
 }
 
 impl Query {
@@ -61,18 +60,7 @@ impl Query {
 impl Word {
     fn new(text: &str) -> Word {
         let len = text.chars().count();
-        let mut word = Word { text: text.into(), len, edits: allowed(len), ascii: [0; 128], others: Vec::new() };
-        for (i, c) in text.chars().enumerate().take(64) {
-            let bit = 1 << i;
-            if c.is_ascii() {
-                word.ascii[c as usize] |= bit;
-            } else if let Some((_, places)) = word.others.iter_mut().find(|(o, _)| *o == c) {
-                *places |= bit;
-            } else {
-                word.others.push((c, bit));
-            }
-        }
-        word
+        Word { text: text.into(), len, edits: allowed(len), places: Places::new(text.chars()) }
     }
 
     /// Whether `text` (folded) has the word, but for its edits.
@@ -84,18 +72,13 @@ impl Word {
         }
     }
 
-    /// [`within`] for a word of up to 64 characters: a column as bits that say where its numbers
-    /// go up and down, so that a character of `text` takes a few steps instead of one for each of
-    /// the word (Myers' algorithm).
+    /// [`within`] for a word of up to 64 characters, by Myers' algorithm (see [`Places`]).
     fn within(&self, text: &str) -> bool {
         let last = 1 << (self.len - 1);
         let (mut more, mut less) = (!0u64, 0u64);
         let mut edits = self.len;
         for c in text.chars() {
-            let here = match self.ascii.get(c as usize) {
-                Some(places) => *places,
-                None => self.others.iter().find(|(o, _)| *o == c).map_or(0, |(_, places)| *places),
-            };
+            let here = self.places.of(c);
             let down = here | less;
             let across = (((here & more).wrapping_add(more)) ^ more) | here;
             let mut up = less | !(across | more);

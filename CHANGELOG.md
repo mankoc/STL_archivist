@@ -109,6 +109,11 @@
   one folder, *archives to check*) took up to 1.3 s to count in 60,000 models; now it takes about 0.04 s. Other filters and the
   first look after an edit take between a quarter and half of the time they did. *Unreadable archive* now has its
   count under a filter too; it showed 0.
+- **Faster Duplicates searches**, with the same results:
+  - *Similar names and titles* (Levenshtein): 60,000 titles are compared in 0.5 s instead of 23 s. Two creators with
+    thousands of models each and nearly the same name no longer make the server list every pair of their models in
+    memory, only the ones it shows.
+  - *Similar images*: 1.4 s instead of 2.4 s for 360,000 pictures, with half the work for the processor.
 
 ## 2026.52.2 — 2026-12-27
 
