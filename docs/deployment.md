@@ -65,7 +65,9 @@ service on 127.0.0.1:8770, with its library in `/var/lib/stlarchivist`. Settings
 `STL_UNRAR_PATH`, …) go in `/etc/default/stlarchivist`, then `sudo systemctl restart
 stlarchivist`. Give the `stlarchivist` user read access to the archive folders (for example
 with a group, or `setfacl -R -m u:stlarchivist:rX /srv/STL`). Removing the package keeps the
-library. The steps below build and install it by hand instead.
+library. Only the service's user can enter `/var/lib/stlarchivist` (it holds API keys and
+sessions): copy backups out with `sudo`. The service cannot write below `/usr`, `/boot` and
+`/etc`, and has its own `/tmp`. The steps below build and install it by hand instead.
 
 > The Linux build has not been tested yet. Report build or runtime errors.
 
@@ -121,6 +123,10 @@ ExecStart=/opt/stllibrary/stl-server --data-dir /var/lib/stllibrary
 Restart=on-failure
 # More detail in the journal: STL_LOG=debug
 Environment=STL_LOG=info
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=full
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target
@@ -128,6 +134,7 @@ WantedBy=multi-user.target
 
 ```bash
 sudo chown -R stl: /var/lib/stllibrary
+sudo chmod 700 /var/lib/stllibrary          # it holds API keys and sessions
 sudo -u stl /opt/stllibrary/stl-server create-admin admin --data-dir /var/lib/stllibrary
 sudo systemctl daemon-reload
 sudo systemctl enable --now stllibrary

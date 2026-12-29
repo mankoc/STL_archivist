@@ -13,6 +13,10 @@
 - **Docker `latest` follows the published release:** the Release workflow moves `:latest` to a new version only once
   that release is signed and published. A release that stops half-way leaves `:latest` on the one before (2026.52.2
   had moved it while the release was still waiting for its signature).
+- **Private data directory on Linux:** the Debian package's service keeps `/var/lib/stlarchivist` to its own user
+  (it holds API keys and other servers' sessions, which other users of the machine could read), also for existing
+  installs. The service also gives up what it never needs: it cannot write below `/usr`, `/boot` and `/etc`, has
+  its own `/tmp`, and cannot gain privileges. Use `sudo` to copy backups out.
 
 ## 2026.52.2 — 2026-12-27
 
