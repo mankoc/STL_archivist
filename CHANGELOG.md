@@ -58,6 +58,11 @@
   together in one more, instead of a few kilobytes at a time. A crawl from a hard disk gets through ZIP archives more
   than twice as fast and through 7z archives up to 1.8 times; network drives have fewer requests to answer, and SSDs
   gain a little. Moving archives to another drive copies a megabyte at a time instead of 8 KB.
+- **Folders answer at once:** choosing a folder in the Folders tab or in the filter pane's *Path* section now reads
+  that folder's records from an index instead of comparing the path of every model. With 60,000 models the list of a
+  folder takes under 1 ms on the server instead of 65 ms, and the filter pane beside it 0.06 s instead of 1.8 s. On
+  Linux, folders whose names differ only in letter case are now told apart; on Windows a folder is still found
+  whatever the case it is written in.
 
 ## 2026.52.2 — 2026-12-27
 

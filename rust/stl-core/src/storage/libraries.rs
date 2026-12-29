@@ -374,6 +374,23 @@ impl Roots {
         })
     }
 
+    /// Where a folder is, in the folder tree's spelling: its path below the root of each library
+    /// folder it is in (`""`: the root itself), and `None` for each library folder that is in it.
+    pub fn places(&self, folder: &str) -> Vec<(i64, Option<String>)> {
+        // The tree has `/` on every system (`posix_join`).
+        let folder = folder.replace('\\', "/");
+        self.libs
+            .iter()
+            .filter_map(|(id, root)| {
+                let root = root.replace('\\', "/");
+                match relpath::below(&root, &folder) {
+                    Some(rel) => Some((*id, Some(rel))),
+                    None => relpath::below(&folder, &root).map(|_| (*id, None)),
+                }
+            })
+            .collect()
+    }
+
     /// The library whose root is `root`.
     pub fn locate_root(&self, root: &str) -> Option<i64> {
         let key = path_key(root);
