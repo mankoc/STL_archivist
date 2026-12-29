@@ -374,6 +374,10 @@ and cuDNN 9 must be installed). To install by hand:
   `<data dir>/server.db` and only administrators set them, so a key only ever goes to the address saved with it:
   moving the address to another server removes the key.
   The thumbnails and prompts are sent there; compute workers are not used then.
+- **Several models at once** — *Models asked about at once* in the same place (1 to 8, default 1) makes *Process all*,
+  *AI fill* and the metadata check faster with a hosted model that allows more requests per minute, with several
+  compute workers, or with memory to spare on the graphics card: `llama-server` is started with room for 8,192 tokens
+  for each question at once (about 1.2 GB with Qwen3-VL-4B, 0.3 GB with Qwen2.5-VL-3B).
 - **AI image embeddings (CLIP)** — needs ONNX Runtime and the CLIP image encoder at
   `<data dir>/models/clip_image_encoder.onnx` (or `STLLIBRARY_CLIP_MODEL`): `onnx/vision_model.onnx`
   from [Xenova/clip-vit-base-patch32](https://huggingface.co/Xenova/clip-vit-base-patch32).

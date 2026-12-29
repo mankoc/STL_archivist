@@ -123,6 +123,13 @@
   - Restoring takes 1 s instead of 3.5 s on an SSD. Importing a library and syncing no longer read through the thumbnails
     to get at the database.
   - Stopping a backup takes effect at once.
+- **AI jobs can ask about several models at the same time**: *Settings → Library → AI tagger → Models asked about at
+  once* (1 to 8, default 1 as before) for *Process all*, *AI fill* and the metadata check.
+  - With a hosted model that allows it, four at once take about a quarter of the time. They also reach a limit of requests
+    per minute sooner, which ends the job (what was answered until then is saved).
+  - The local model needs about 1 GB more graphics memory for each. If the model does not start with that many, the job
+    says why. Several compute workers share the questions.
+  - When you stop an AI job, a question that was cut short is no longer listed as an error.
 
 ## 2026.52.2 — 2026-12-27
 

@@ -69,6 +69,9 @@ pub struct Settings {
     pub file_sorting_enabled: bool,
     /// The AI tagger's sampling temperature (0 to 2; lower is more literal).
     pub ai_temperature: f64,
+    /// How many questions the AI tagger's jobs ask at the same time (1 to 8). A service with a limit
+    /// of questions per minute refuses more of them sooner; a local model needs more memory for each.
+    pub ai_at_once: u32,
     /// Where the AI tagger's model runs: `local` (this server's llama-server or
     /// a compute worker), `openrouter` (its key: `PUT /api/ai/openrouter`) or
     /// `openai`, an OpenAI-compatible endpoint (its address and key: `PUT /api/ai/openai`).
@@ -147,6 +150,8 @@ pub struct SettingsPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ai_temperature: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_at_once: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ai_provider: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub openrouter_model: Option<String>,
@@ -194,6 +199,7 @@ impl Settings {
             trash_folder_path: s.trash_folder_path(),
             file_sorting_enabled: s.file_sorting_enabled(),
             ai_temperature: s.ai_temperature(),
+            ai_at_once: s.ai_at_once(),
             ai_provider: s.ai_provider(),
             openrouter_model: s.openrouter_model(),
             openai_model: s.openai_model(),
@@ -206,7 +212,7 @@ impl Settings {
     }
 
     fn validate(&self) -> Result<(), ApiError> {
-        use crate::library_settings::{AI_TEMPERATURE_MAX, MAX_THUMBNAILS_MAX, MAX_WORKERS_MAX, THUMB_SIZE_MAX};
+        use crate::library_settings::{AI_AT_ONCE_MAX, AI_TEMPERATURE_MAX, MAX_THUMBNAILS_MAX, MAX_WORKERS_MAX, THUMB_SIZE_MAX};
         if !(1..=THUMB_SIZE_MAX).contains(&self.max_thumb_size) {
             return Err(ApiError::bad_request("max_thumb_size is 1 to 10000 pixels"));
         }
@@ -239,6 +245,9 @@ impl Settings {
         }
         if !(0.0..=AI_TEMPERATURE_MAX).contains(&self.ai_temperature) {
             return Err(ApiError::bad_request("ai_temperature is between 0 and 2"));
+        }
+        if !(1..=AI_AT_ONCE_MAX).contains(&self.ai_at_once) {
+            return Err(ApiError::bad_request("ai_at_once is 1 to 8"));
         }
         if !crate::library_settings::AI_PROVIDERS.contains(&self.ai_provider.as_str()) {
             return Err(ApiError::bad_request("ai_provider is local, openrouter or openai"));
