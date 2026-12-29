@@ -41,9 +41,11 @@ RUN cd rust && cargo build --release -p stl-server
 COPY rust/ rust/
 # "nightly <commit>" for a development build (shown beside the version); empty for a release.
 ARG STL_BUILD=
-# The last command makes sure that it is the server, not what the empty sources made.
+# It must be the server, not what the empty sources made. Only that stays: with any change this layer
+# is built again, and the workflow's cache takes over a minute to store the whole target folder.
 RUN cd rust && STL_BUILD="$STL_BUILD" cargo build --release -p stl-server \
- && ./target/release/stl-server openapi | grep '"openapi"' > /dev/null
+ && ./target/release/stl-server openapi | grep '"openapi"' > /dev/null \
+ && mv target/release/stl-server /usr/local/bin/ && rm -rf target
 
 # The web client (its API types are committed, so no Rust is needed here).
 FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS web
@@ -72,7 +74,7 @@ RUN apt-get update \
  && rm /tmp/pdfium.tgz /tmp/ort.zip \
  && apt-get purge -y curl unzip && apt-get autoremove -y && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 1000 --create-home stl && mkdir -p /data && chown stl /data
-COPY --from=build /src/rust/target/release/stl-server /usr/local/bin/stl-server
+COPY --from=build /usr/local/bin/stl-server /usr/local/bin/stl-server
 COPY --from=web /web/dist /usr/local/bin/web
 ENV STL_DATA_DIR=/data \
     STL_BIND=0.0.0.0:8770 \
