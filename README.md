@@ -29,7 +29,9 @@ Version: 2026.52.2
 
 - **Archive scanning** — crawls folders of archives in parallel using CRC-based
   fingerprints (no decompression needed to notice what changed); moved archives keep their
-  record, metadata and thumbnails, even when moved between libraries
+  record, metadata and thumbnails, even when moved between libraries. A crawl uses every
+  processor, at a low priority: other programs and the pages go first. Its log ends with where
+  the time went
 - **Status bar** — the running job's progress and the number of archives catalogued, on
   every page; a badge on Jobs counts the jobs under way, and a notice (optionally a system
   notification) tells when a job you started ends, with *Open result*
@@ -328,7 +330,7 @@ line:
 | `bind` / `--bind` | `STL_BIND` | Address and port (default `127.0.0.1:8770`) |
 | `roots` | | Folders editors may browse and crawl (administrators: anywhere; libraries count too) |
 | `path_map` | | How clients see the server's paths (for *Open folder* and *Copy path*) |
-| `unrar` | `STL_UNRAR_PATH` | UnRAR for compressed `.rar` members (default: the one *Settings → Components* downloads, else `unrar` on `PATH`). It runs with `-@` (no list files) and `-cfg-` (no configuration file: a `rar.ini` or `.rarrc` of yours is not read), so it must know both switches, as UnRAR 7.23, the one downloaded, does. A run stops once it printed what was asked for, or after a minute plus a second per 10 MB it decodes |
+| `unrar` | `STL_UNRAR_PATH` | UnRAR for compressed `.rar` members (default: the one *Settings → Components* downloads, else `unrar` on `PATH`). It runs with `-@` (no list files) and `-cfg-` (no configuration file: a `rar.ini` or `.rarrc` of yours is not read), so it must know both switches, as UnRAR 7.23, the one downloaded, does; in crawls, which keep every processor busy themselves, also with `-mt1` (one thread) if it takes it. A run stops once it printed what was asked for, or after a minute plus a second per 10 MB it decodes |
 | `pdfium` | `STL_PDFIUM_PATH` | pdfium for PDF previews ([builds](https://github.com/bblanchon/pdfium-binaries), 8230), run in a helper process with a time and memory limit |
 | `onnxruntime` | `ORT_DYLIB_PATH` | ONNX Runtime 1.17+ for AI image embeddings |
 | `web_dir` | `STL_WEB_DIR` | The built web client |

@@ -1,19 +1,22 @@
 //! The crawl pipeline.
 //!
-//! Phases per batch of 50 archives: 1 hash (parallel, reusing stored hashes when
-//! size and mtime match), 2 diff with early moves, 3 extract and precompute
-//! thumbnails (parallel), 4 upsert; then sidecars, move reconciliation, missing
-//! records, the crawled-folder record and lookup pruning. The database phases
-//! are `storage::crawl`.
+//! The workers read the archives ([`Scout`]): the fingerprint (a stored one is reused when
+//! size and mtime match), and for an archive that looks new or changed its thumbnails,
+//! metadata and rules. This thread takes what they found in batches of 50, in order, while they
+//! are some batches ahead ([`crate::ahead`]): diff with early moves, upsert. Then
+//! sidecars, move reconciliation, missing records, the crawled-folder record and lookup
+//! pruning. The database phases are `storage::crawl`.
 //!
 //! What needs the server's optional libraries (PDF previews, CLIP vectors) goes
 //! to the [`Host`]; without them the crawl continues without that piece.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use rayon::prelude::*;
-
+use crate::ahead::{self, Pending, Queue};
 use crate::archive;
 use crate::metadata::{self, Metadata};
 use crate::path_pattern;
@@ -22,7 +25,11 @@ use crate::storage::{self, crawl as db, writes, sidecar};
 use crate::thumbstore::ThumbStore;
 use crate::winpath::WinPath;
 
+/// Archives recorded in one transaction.
 const BATCH_SIZE: usize = 50;
+/// Batches the workers go ahead of the one being recorded: enough that they always have work,
+/// and no more thumbnails held in memory than that takes.
+const BATCHES_AHEAD: usize = 2;
 const MAX_CONSECUTIVE_FAILURES: usize = 50;
 /// The largest image (or PDF) a crawl reads, and the server serves at full size.
 pub const SIZE_LIMIT_IMAGE: u64 = 50 * 1024 * 1024;
@@ -261,9 +268,6 @@ fn hash_one(path: &str) -> (String, Option<Vec<archive::ArchiveMember>>) {
 /// An archive's file list, as `store_files` takes it.
 type FileList = (String, Vec<archive::ArchiveMember>);
 
-/// Phase 1's fingerprints, the file lists it read, and the archives taken from sidecars.
-type Phase1 = (Vec<String>, Vec<FileList>, Vec<String>);
-
 // ── phase 3 ──────────────────────────────────────────────────────────────────
 
 /// A member a crawl reads: images, PDFs (with `pdfs`), `.url` links and `info.json`.
@@ -409,56 +413,76 @@ fn thumbnail(raw: &[u8], size: u32, pdf: bool, host: &dyn Host) -> Option<Vec<u8
     if pdf { host.pdf_thumbnail(raw) } else { crate::thumbnail::make_thumbnail(raw, size, true).ok() }
 }
 
+/// What a new or changed archive gives its record.
 struct Prepared {
-    extracted: Extracted,
-    /// `(name, jpeg, dhash)` for each thumbnail candidate.
-    precomp: Vec<(String, Option<Vec<u8>>, Option<String>)>,
+    /// Without the images beside the archive and the vectors of its thumbnails.
+    changed: db::Changed,
+    /// Why its images could not be read.
+    unread: Option<String>,
 }
 
-fn prepare(path: &str, members: Option<&Vec<archive::ArchiveMember>>, cfg: &CrawlConfig, host: &dyn Host) -> Prepared {
+/// Read an archive for its record: thumbnails, metadata, and what the rules find in its names.
+fn prepare(path: &str, members: Option<&Vec<archive::ArchiveMember>>, scout: &Scout) -> Prepared {
+    let (cfg, host) = (scout.cfg, scout.host);
     let max = Some(cfg.max_thumbnails);
-    let mut extracted = match members {
+    let x = scout.times.reading(|| match members {
         Some(members) => extract_listed(path, members, &cfg.unrar, max, !cfg.skip_pdfs),
         None => extract_native(path, &cfg.unrar, max, !cfg.skip_pdfs).unwrap_or_default(),
+    });
+    let mut thumbs: Vec<db::Thumb> = scout.times.pictures(|| {
+        x.contents
+            .iter()
+            .filter(|(name, _)| is_thumbnail_source(name, !cfg.skip_pdfs))
+            .take(cfg.max_thumbnails)
+            .map(|(name, raw)| {
+                let pdf = MemberPath::new(name).suffix().to_lowercase() == ".pdf";
+                thumb(name.clone(), if raw.is_empty() { None } else { thumbnail(raw, cfg.max_thumb_size, pdf, host) })
+            })
+            .collect()
+    });
+    // No picture of its own: the one a slicer file carries, and failing that one drawn of its
+    // largest model file.
+    let sources: [(bool, PictureOf); 2] = [(cfg.slicer_previews, slicer_preview), (cfg.render_previews, rendered_preview)];
+    for (wanted, picture_of) in sources {
+        if wanted
+            && cfg.max_thumbnails > 0
+            && thumbs.iter().all(|t| t.jpeg.is_none())
+            && let Some((name, jpeg)) = scout.times.pictures(|| picture_of(path, members, cfg))
+        {
+            thumbs.push(thumb(name, Some(jpeg)));
+        }
+    }
+    let meta = metadata_for(path, &x.contents, cfg);
+    let (presupports, warnings, scales) = rules_for(&scout.patterns, scout.checks, WinPath::new(path).name(), &x.names);
+    let (release_year, release_month) = path_pattern::parse_release_date(meta.release_date.as_deref().unwrap_or(""));
+    let changed = db::Changed {
+        title: meta.title,
+        creator: meta.creator,
+        source: meta.distributor,
+        release_year,
+        release_month,
+        description: meta.description,
+        url: meta.url,
+        release: meta.release,
+        tags: meta.tags,
+        presupports,
+        warnings,
+        scales,
+        uncompressed_size: x.uncompressed,
+        thumbs,
+        folder_images: Vec::new(),
+        stl_info: x.stl_info,
     };
-    if let Some(why) = &extracted.unread {
-        host.emit(Event::Warning(format!("{}: images not read ({why}); its file list is kept", WinPath::new(path).name())));
-    }
-    let candidates: Vec<&(String, Vec<u8>)> =
-        extracted.contents.iter().filter(|(n, _)| is_thumbnail_source(n, !cfg.skip_pdfs)).take(cfg.max_thumbnails).collect();
-    let mut precomp: Vec<(String, Option<Vec<u8>>, Option<String>)> = candidates
-        .into_iter()
-        .map(|(name, raw)| {
-            if raw.is_empty() {
-                return (name.clone(), None, None);
-            }
-            let pdf = MemberPath::new(name).suffix().to_lowercase() == ".pdf";
-            let jpeg = thumbnail(raw, cfg.max_thumb_size, pdf, host);
-            let dh = jpeg.as_deref().and_then(dhash_text);
-            (name.clone(), jpeg, dh)
-        })
-        .collect();
-    // No picture of its own: the one a slicer file carries.
-    if cfg.slicer_previews
-        && cfg.max_thumbnails > 0
-        && precomp.iter().all(|(_, jpeg, _)| jpeg.is_none())
-        && let Some((name, jpeg)) = slicer_preview(path, members, cfg)
-    {
-        let dh = dhash_text(&jpeg);
-        precomp.push((name, Some(jpeg), dh));
-    }
-    // Still no picture: one drawn of its largest model file.
-    if cfg.render_previews
-        && cfg.max_thumbnails > 0
-        && precomp.iter().all(|(_, jpeg, _)| jpeg.is_none())
-        && let Some((name, jpeg)) = rendered_preview(path, members, cfg)
-    {
-        let dh = dhash_text(&jpeg);
-        precomp.push((name, Some(jpeg), dh));
-    }
-    // A batch waits for its last archive: only the small files are needed from here on.
-    extracted.contents.retain(|(name, _)| !is_image_or_pdf(name));
-    Prepared { extracted, precomp }
+    Prepared { changed, unread: x.unread }
+}
+
+/// A way to a picture of an archive that holds none: `(name, jpeg)`.
+type PictureOf = fn(&str, Option<&Vec<archive::ArchiveMember>>, &CrawlConfig) -> Option<(String, Vec<u8>)>;
+
+/// A thumbnail with its hash.
+fn thumb(name: String, jpeg: Option<Vec<u8>>) -> db::Thumb {
+    let dhash = jpeg.as_deref().and_then(dhash_text);
+    db::Thumb { name, jpeg, dhash, vector: None }
 }
 
 /// The thumbnail of the picture in the archive's first 3MF or sliced file: `(member, jpeg)`.
@@ -572,8 +596,8 @@ fn rules_for(patterns: &PresupportPatterns, checks: Checks, archive_name: &str, 
 /// An image beside an archive: its path, thumbnail and dHash.
 type FolderImage = (String, Option<Vec<u8>>, Option<String>);
 
-/// The images directly in folder `dir`, in order, in parallel.
-fn images_in(dir: &str, pool: &rayon::ThreadPool, cfg: &CrawlConfig, host: &dyn Host) -> Vec<FolderImage> {
+/// The image files directly in folder `dir`, in order.
+fn image_files(dir: &str) -> Vec<String> {
     let mut files: Vec<String> = std::fs::read_dir(dir)
         .map(|rd| {
             rd.flatten()
@@ -587,17 +611,27 @@ fn images_in(dir: &str, pool: &rayon::ThreadPool, cfg: &CrawlConfig, host: &dyn 
         })
         .unwrap_or_default();
     sort_paths(&mut files);
-    pool.install(|| {
-        files
-            .into_par_iter()
-            .filter_map(|f| {
-                let raw = std::fs::read(&f).ok()?;
-                let jpeg = thumbnail(&raw, cfg.max_thumb_size, false, host);
-                let dh = jpeg.as_deref().and_then(dhash_text);
-                Some((f, jpeg, dh))
-            })
-            .collect()
-    })
+    files
+}
+
+/// The folder of the archive at `path` and those above it, up to the library's `root`.
+fn folders_up(path: &str, root: &str) -> Vec<String> {
+    let mut folders = Vec::new();
+    let top = WinPath::new(root).as_posix().to_lowercase();
+    let mut folder = WinPath::new(path).parent();
+    loop {
+        let posix = folder.as_posix();
+        if metadata::win_relative_parts(&posix, root).is_none() {
+            break;
+        }
+        folders.push(crate::winpath::native(&posix));
+        let parent = folder.parent();
+        if posix.to_lowercase() == top || parent == folder {
+            break;
+        }
+        folder = parent;
+    }
+    folders
 }
 
 /// The CLIP vectors of a batch's new thumbnails, asked of the host in one call: per
@@ -638,6 +672,222 @@ fn metadata_for(path: &str, contents: &[(String, Vec<u8>)], cfg: &CrawlConfig) -
     metadata::extract(path, &link_contents(contents), Some(cfg.root()))
 }
 
+// ── ahead of the database ────────────────────────────────────────────────────
+
+/// A record's `(archive_hash, archive_size, archive_mtime_ns)`.
+type Stored = (String, Option<i64>, Option<i64>);
+
+/// What is known of an archive when its batch is recorded.
+struct Looked {
+    hash: String,
+    /// Its catalog, if this crawl read it (its stored hash was not reused).
+    members: Option<Vec<archive::ArchiveMember>>,
+    /// Taken as its sidecar describes it, without opening it.
+    from_sidecar: bool,
+    /// What it gives its record, when it looked new or changed. The database has the last word.
+    prepared: Option<Prepared>,
+}
+
+/// What a batch asked about an archive.
+enum Look {
+    /// It need not be opened: it has this hash.
+    Known { hash: String, from_sidecar: bool },
+    /// A worker looks at it (`None`: the crawl was stopped first).
+    Coming(Pending<Option<Looked>>),
+}
+
+impl Look {
+    fn wait(self) -> Option<Looked> {
+        match self {
+            Look::Known { hash, from_sidecar } => Some(Looked { hash, members: None, from_sidecar, prepared: None }),
+            Look::Coming(looked) => looked.wait(),
+        }
+    }
+}
+
+/// The images beside archives in one folder: its listing, then each image.
+type Beside = Pending<Vec<Pending<Option<FolderImage>>>>;
+
+/// What the workers need to read archives before the database's turn. They never touch the
+/// database: where it could decide otherwise (a new archive that may be a record moved), the
+/// archive waits for it.
+struct Scout<'a> {
+    cfg: &'a CrawlConfig,
+    host: &'a dyn Host,
+    patterns: Arc<PresupportPatterns>,
+    checks: Checks,
+    /// The archives (`relpath::path_key`s) whose records this crawl imported from sidecars.
+    from_sidecar: HashSet<String>,
+    /// The content hashes of missing records.
+    missing: HashSet<String>,
+    outside: Arc<db::Outside>,
+    /// The images of the folders the workers reached, each asked for once: with the number of the
+    /// archive that asked, and until the crawl takes them (`Run::folder_images`).
+    beside: Mutex<HashMap<String, (usize, Option<Beside>)>>,
+    times: WorkerTimes,
+}
+
+impl Scout<'_> {
+    /// An archive that need not be opened, now that its file is of the size and time `now`.
+    fn known(&self, path: &str, stored: Option<&Stored>, now: Option<(i64, i64)>) -> Option<Look> {
+        let ((hash, size, mtime), now) = (stored?, now?);
+        // An archive the readers failed on is read again: they may read it now.
+        if self.cfg.force_rescan || hash.is_empty() || hash.starts_with("fallback:") {
+            return None;
+        }
+        let as_stored = |from_sidecar| Some(Look::Known { hash: hash.clone(), from_sidecar });
+        if db::unchanged(*size, *mtime, now, self.cfg.size_only) {
+            return as_stored(false);
+        }
+        // Just imported from a sidecar: taken as the sidecar describes it, unless the size it
+        // recorded differs (the archive changed).
+        if self.from_sidecar.contains(&crate::relpath::path_key(path)) && size.is_none_or(|s| s == now.0) {
+            return as_stored(true);
+        }
+        None
+    }
+
+    /// Read archive number `at`, whose record has the hash `stored`: its fingerprint, and what its
+    /// record needs when it looks new or changed (as `db::diff` will decide).
+    fn look<'env>(&'env self, path: &str, at: usize, stored: Option<String>, queue: &Queue<'env>) -> Option<Looked> {
+        if self.host.should_stop() {
+            return None;
+        }
+        let (hash, members) = self.times.reading(|| hash_one(path));
+        let differs = stored.as_deref() != Some(hash.as_str());
+        let wanted = match &stored {
+            Some(old) => self.cfg.force_rescan || (differs && !old.is_empty()),
+            None => !self.missing.contains(&hash) && !self.outside.any_gone(&hash),
+        };
+        let prepared = wanted.then(|| {
+            if differs {
+                for dir in folders_up(path, self.cfg.root()) {
+                    let mut beside = self.beside();
+                    beside.entry(dir.clone()).or_insert_with(|| (at, Some(self.images_beside(dir, queue))));
+                }
+            }
+            prepare(path, members.as_ref(), self)
+        });
+        Some(Looked { hash, members, from_sidecar: false, prepared })
+    }
+
+    fn beside(&self) -> std::sync::MutexGuard<'_, HashMap<String, (usize, Option<Beside>)>> {
+        self.beside.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Have the images directly in `dir` read, each by a worker of its own.
+    fn images_beside<'env>(&'env self, dir: String, queue: &Queue<'env>) -> Beside {
+        queue.first(move |queue| {
+            // Not left out when the crawl is stopped: the archive that waits for them is recorded.
+            // Each goes first: the last one asked for is read first.
+            let mut images: Vec<_> = image_files(&dir).into_iter().rev().map(|file| queue.first(move |_| self.image_beside(file))).collect();
+            images.reverse();
+            images
+        })
+    }
+
+    fn image_beside(&self, file: String) -> Option<FolderImage> {
+        let raw = self.times.reading(|| std::fs::read(&file)).ok()?;
+        self.times.pictures(|| {
+            let jpeg = thumbnail(&raw, self.cfg.max_thumb_size, false, self.host);
+            let dhash = jpeg.as_deref().and_then(dhash_text);
+            Some((file, jpeg, dhash))
+        })
+    }
+
+    /// The images directly in `dir`, for archive number `at`, read now unless they were.
+    fn take_beside<'env>(&'env self, dir: &str, at: usize, queue: &Queue<'env>) -> Vec<FolderImage> {
+        let asked = self.beside().entry(dir.to_string()).or_insert((at, None)).1.take();
+        let images = asked.unwrap_or_else(|| self.images_beside(dir.to_string(), queue)).wait();
+        images.into_iter().filter_map(Pending::wait).collect()
+    }
+
+    /// The crawl is at archive number `at`, below `folders`. Archives come in path order: a folder
+    /// asked for by an earlier one that is not among these is done with.
+    fn leave_folders(&self, at: usize, folders: &[String]) {
+        self.beside().retain(|dir, (asked, _)| *asked >= at || folders.contains(dir));
+    }
+}
+
+/// What the workers spent their time on, in nanoseconds of all of them together.
+#[derive(Default)]
+struct WorkerTimes {
+    reading: AtomicU64,
+    pictures: AtomicU64,
+}
+
+impl WorkerTimes {
+    /// `f`, counted as reading archives and image files, unpacking included.
+    fn reading<T>(&self, f: impl FnOnce() -> T) -> T {
+        timed(&self.reading, f)
+    }
+
+    /// `f`, counted as making thumbnails.
+    fn pictures<T>(&self, f: impl FnOnce() -> T) -> T {
+        timed(&self.pictures, f)
+    }
+}
+
+fn timed<T>(spent: &AtomicU64, f: impl FnOnce() -> T) -> T {
+    let start = Instant::now();
+    let result = f();
+    spent.fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    result
+}
+
+/// Where a crawl's time went, for its log.
+#[derive(Debug, Default, Clone, PartialEq)]
+struct Times {
+    /// Listing the folder, and looking for the archives of its records.
+    listing: Duration,
+    /// Reading and recording the archives.
+    archives: Duration,
+    /// That part of `archives` in which the workers were waited for.
+    waiting: Duration,
+    /// Reading and writing `METADATA.7z` files.
+    sidecars: Duration,
+    workers: usize,
+    /// All workers together, within `archives`.
+    reading: Duration,
+    pictures: Duration,
+}
+
+impl Times {
+    /// The log's line, for a crawl that took `total`.
+    fn line(&self, total: Duration) -> String {
+        let mut line = format!("Took {}: {} listing, {} on the archives", duration(total), duration(self.listing), duration(self.archives));
+        if self.sidecars >= Duration::from_millis(500) {
+            line.push_str(&format!(", {} on METADATA.7z files", duration(self.sidecars)));
+        }
+        let share = |part: Duration, of: Duration| (100.0 * part.as_secs_f64() / of.as_secs_f64().max(1e-9)).round().min(100.0);
+        // Archives that had to be opened: otherwise there is nothing to tell apart.
+        if self.reading + self.pictures > Duration::ZERO && self.archives >= Duration::from_secs(1) {
+            let work = self.archives * self.workers as u32;
+            line.push_str(&format!(
+                ". The {} spent {}% of that time reading and unpacking files and {}% making thumbnails; the database took {}% of it",
+                plural(self.workers, "worker", "workers"),
+                share(self.reading, work),
+                share(self.pictures, work),
+                share(self.archives.saturating_sub(self.waiting), self.archives),
+            ));
+        }
+        line.push('.');
+        line
+    }
+}
+
+/// `0.4 s`, `12 s`, `3 min 5 s`, `2 h 10 min`.
+fn duration(d: Duration) -> String {
+    let s = d.as_secs_f64();
+    let whole = s.round() as u64;
+    match whole {
+        _ if s < 9.95 => format!("{s:.1} s"),
+        0..=59 => format!("{whole} s"),
+        60..=3599 => format!("{} min {} s", whole / 60, whole % 60),
+        _ => format!("{} h {} min", whole / 3600, whole % 3600 / 60),
+    }
+}
+
 // ── the run ──────────────────────────────────────────────────────────────────
 
 struct Run<'a> {
@@ -645,17 +895,17 @@ struct Run<'a> {
     store: Option<&'a ThumbStore>,
     cfg: &'a CrawlConfig,
     host: &'a dyn Host,
-    pool: rayon::ThreadPool,
     summary: Summary,
+    times: Times,
     failures: usize,
     /// The presupport patterns, compiled once, and the checks they run under.
-    patterns: PresupportPatterns,
+    patterns: Arc<PresupportPatterns>,
     checks: Checks,
     candidates: HashMap<String, i64>,
     /// Hashes shared by several missing records: which one moved is unknown.
     ambiguous: HashSet<String>,
     /// Records outside the crawled folder, and those of them found gone.
-    outside: db::Outside,
+    outside: Arc<db::Outside>,
     gone_outside: Vec<db::Missing>,
     names: HashMap<i64, String>, // missing id -> file name
     early_moved: HashSet<i64>,
@@ -674,6 +924,8 @@ struct Run<'a> {
     /// The images of the current archive's folders: archives come in path order,
     /// so its neighbours share them, and each is decoded once.
     folder_cache: HashMap<String, Vec<FolderImage>>,
+    /// The log said that there is something to read.
+    reading: bool,
 }
 
 fn tx(conn: &mut rusqlite::Connection) -> rusqlite::Result<rusqlite::Transaction<'_>> {
@@ -710,59 +962,22 @@ impl Run<'_> {
         self.host.emit(Event::Log(s.into()));
     }
 
-    /// The batch's fingerprints, the file lists of the archives whose catalog
-    /// was read for them (not those whose stored hash was kept), and the
-    /// archives taken as their sidecar describes them (not opened).
-    fn phase1(&mut self, batch: &[String]) -> Result<Phase1, CrawlError> {
-        let stats: Vec<Option<(i64, i64)>> =
-            self.pool.install(|| batch.par_iter().map(|p| self.listed.get(p).copied().or_else(|| db::stat(p))).collect());
-        let existing: HashMap<String, (String, Option<i64>, Option<i64>)> =
-            db::existing(&self.conn, batch)?.into_iter().map(|(p, h, s, m)| (p, (h, s, m))).collect();
-        for (p, (h, ..)) in &existing {
-            self.existing_hashes.insert(p.clone(), h.clone());
-        }
-        let force = self.cfg.force_rescan;
-        let size_only = self.cfg.size_only;
-        let from_sidecar = &self.from_sidecar;
-        let hashed: Vec<(String, Option<Vec<archive::ArchiveMember>>, bool)> = self.pool.install(|| {
-            batch
-                .par_iter()
-                .zip(stats.par_iter())
-                .map(|(p, st)| {
-                    if !force
-                        && let (Some((h, size, mtime)), Some(now)) = (existing.get(p), st)
-                        && !h.is_empty()
-                        && !h.starts_with("fallback:")
-                    {
-                        // An unchanged archive keeps its fingerprint (one the readers failed on
-                        // is read again: they may read it now).
-                        if db::unchanged(*size, *mtime, *now, size_only) {
-                            return (h.clone(), None, false);
-                        }
-                        // Just imported from a sidecar: taken as the sidecar describes it, without
-                        // opening it, unless the size the sidecar recorded differs (it changed).
-                        if from_sidecar.contains(&crate::relpath::path_key(p)) && size.is_none_or(|s| s == now.0) {
-                            return (h.clone(), None, true);
-                        }
-                    }
-                    let (h, members) = hash_one(p);
-                    (h, members, false)
-                })
-                .collect()
-        });
-        let mut hashes = Vec::with_capacity(hashed.len());
-        let mut lists = Vec::new();
-        let mut trusted = Vec::new();
-        for (p, (h, members, from_sidecar)) in batch.iter().zip(hashed) {
-            hashes.push(h);
-            if let Some(m) = members {
-                lists.push((p.clone(), m));
+    /// Look at a batch of archives, of which the first is number `start`: those whose record tells
+    /// enough here, the others by the workers.
+    fn feed<'env>(&mut self, start: usize, batch: &'env [String], scout: &'env Scout<'_>, queue: &Queue<'env>) -> Result<Vec<Look>, CrawlError> {
+        let mut existing: HashMap<String, Stored> = db::existing(&self.conn, batch)?.into_iter().map(|(p, h, s, m)| (p, (h, s, m))).collect();
+        let mut looks = Vec::with_capacity(batch.len());
+        for (i, path) in batch.iter().enumerate() {
+            let stored = existing.remove(path);
+            let now = self.listed.get(path).copied().or_else(|| db::stat(path));
+            let known = scout.known(path, stored.as_ref(), now);
+            let hash = stored.map(|(hash, ..)| hash);
+            if let Some(hash) = &hash {
+                self.existing_hashes.insert(path.clone(), hash.clone());
             }
-            if from_sidecar {
-                trusted.push(p.clone());
-            }
+            looks.push(known.unwrap_or_else(|| Look::Coming(queue.last(move |queue| scout.look(path, start + i, hash, queue)))));
         }
-        Ok((hashes, lists, trusted))
+        Ok(looks)
     }
 
     /// Store the file lists of the archives whose catalog this batch read. A
@@ -778,22 +993,31 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// One batch through the phases: hash, diff, extract, upsert, report. Whether to
-    /// stop here (asked to, or too many upserts failed in a row).
-    fn batch(&mut self, batch: &[String], start: usize, modified: &mut HashSet<String>) -> Result<bool, CrawlError> {
-        let (hashes, lists, trusted) = self.phase1(batch)?;
-        if start == 0 {
-            self.host.emit(Event::Phase("Checking database for changes…".into()));
+    /// Record one batch, once the workers looked at it: diff, upsert, report. Whether to stop
+    /// here (asked to, or too many upserts failed in a row).
+    fn batch<'env>(&mut self, fed: Fed<'env>, scout: &'env Scout<'_>, queue: &Queue<'env>, modified: &mut HashSet<String>) -> Result<bool, CrawlError> {
+        let Fed { start, batch, looks } = fed;
+        let Some(looked) = self.waiting(|| looks.into_iter().map(Look::wait).collect::<Option<Vec<Looked>>>()) else { return Ok(true) };
+        let mut pairs: Vec<(String, String)> = Vec::with_capacity(batch.len());
+        let mut lists: Vec<FileList> = Vec::new();
+        let mut trusted: HashSet<String> = HashSet::new();
+        let mut prepared: HashMap<&str, Prepared> = HashMap::new();
+        for (path, looked) in batch.iter().zip(looked) {
+            pairs.push((path.clone(), looked.hash));
+            lists.extend(looked.members.map(|m| (path.clone(), m)));
+            prepared.extend(looked.prepared.map(|p| (path.as_str(), p)));
+            if looked.from_sidecar {
+                trusted.insert(path.clone());
+            }
         }
-        let pairs: Vec<(String, String)> = batch.iter().cloned().zip(hashes).collect();
-        let diff = self.diff(&pairs, &lists, trusted)?;
-        if !diff.to_extract.is_empty() && start == 0 {
-            self.host.emit(Event::Phase("Extracting new/changed archives…".into()));
+        let diff = self.diff(&pairs, &lists, &trusted)?;
+        if !diff.to_extract.is_empty() && !std::mem::replace(&mut self.reading, true) {
+            self.host.emit(Event::Phase("Reading new and changed archives…".into()));
         }
         let members_of: HashMap<&str, &Vec<archive::ArchiveMember>> = lists.iter().map(|(p, m)| (p.as_str(), m)).collect();
-        let prepared = self.prepare_all(&diff.to_extract, &members_of);
+        self.prepare_rest(batch, &diff.to_extract, &members_of, &mut prepared, scout, queue);
         let stl_lists = backfill_lists(&diff.stl_backfill, &pairs, &members_of);
-        let inputs = self.upsert_inputs(&pairs, diff.existing, &prepared);
+        let inputs = self.upsert_inputs(start, &pairs, diff.existing, prepared, scout, queue);
         let results = self.upsert(&inputs, &stl_lists)?;
         if self.report(start, &inputs, results, modified) {
             return Ok(true);
@@ -802,9 +1026,17 @@ impl Run<'_> {
         Ok(self.host.should_stop())
     }
 
+    /// `f`, counted as waiting for the workers.
+    fn waiting<T>(&mut self, f: impl FnOnce() -> T) -> T {
+        let start = Instant::now();
+        let result = f();
+        self.times.waiting += start.elapsed();
+        result
+    }
+
     /// Phase 2: the batch against the database (new, changed, moved and unreadable
     /// archives), with the records gone from elsewhere that its hashes may be.
-    fn diff(&mut self, pairs: &[(String, String)], lists: &[FileList], trusted: Vec<String>) -> Result<db::Diff, CrawlError> {
+    fn diff(&mut self, pairs: &[(String, String)], lists: &[FileList], trusted: &HashSet<String>) -> Result<db::Diff, CrawlError> {
         for (p, h) in pairs {
             if self.existing_hashes.get(p) != Some(h) {
                 for m in self.outside.gone_with_hash(h) {
@@ -814,9 +1046,8 @@ impl Run<'_> {
             }
         }
         let read: HashSet<String> = lists.iter().map(|(p, _)| p.clone()).collect();
-        let trusted: HashSet<String> = trusted.into_iter().collect();
         let t = tx(&mut self.conn)?;
-        let diff = db::diff(&t, pairs, self.cfg.force_rescan, &read, &trusted, &self.candidates)?;
+        let diff = db::diff(&t, pairs, self.cfg.force_rescan, &read, trusted, &self.candidates)?;
         t.commit()?;
         for p in &diff.unreadable {
             self.host
@@ -834,22 +1065,56 @@ impl Run<'_> {
         Ok(diff)
     }
 
-    /// Phase 3: the archives to extract read and their thumbnails made, in parallel.
-    fn prepare_all(&self, paths: &[String], members_of: &HashMap<&str, &Vec<archive::ArchiveMember>>) -> HashMap<String, Prepared> {
-        let (cfg, host) = (self.cfg, self.host);
-        self.pool.install(|| paths.par_iter().map(|p| (p.clone(), prepare(p, members_of.get(p.as_str()).copied(), cfg, host))).collect())
+    /// Have the archives to extract that the workers left for the database to decide read now
+    /// (into `prepared`), and forget those it does not want.
+    fn prepare_rest<'env>(
+        &mut self,
+        batch: &'env [String],
+        to_extract: &[String],
+        members_of: &HashMap<&str, &Vec<archive::ArchiveMember>>,
+        prepared: &mut HashMap<&'env str, Prepared>,
+        scout: &'env Scout<'_>,
+        queue: &Queue<'env>,
+    ) {
+        let wanted: HashSet<&str> = to_extract.iter().map(String::as_str).collect();
+        prepared.retain(|path, _| wanted.contains(path));
+        let rest: Vec<(&'env str, Pending<Prepared>)> = batch
+            .iter()
+            .map(String::as_str)
+            .filter(|path| wanted.contains(path) && !prepared.contains_key(path))
+            .map(|path| {
+                let members = members_of.get(path).map(|m| (*m).clone());
+                (path, queue.first(move |_| prepare(path, members.as_ref(), scout)))
+            })
+            .collect();
+        self.waiting(|| prepared.extend(rest.into_iter().map(|(path, coming)| (path, coming.wait()))));
     }
 
     /// Phase 4's rows, one per archive of the batch (fewer when asked to stop), with
     /// the CLIP vectors of their new thumbnails when the crawl computes them.
-    fn upsert_inputs(&mut self, pairs: &[(String, String)], existing: Vec<(String, i64)>, prepared: &HashMap<String, Prepared>) -> Vec<db::UpsertInput> {
+    fn upsert_inputs<'env>(
+        &mut self,
+        start: usize,
+        pairs: &[(String, String)],
+        existing: Vec<(String, i64)>,
+        mut prepared: HashMap<&str, Prepared>,
+        scout: &'env Scout<'_>,
+        queue: &Queue<'env>,
+    ) -> Vec<db::UpsertInput> {
         let (cfg, host) = (self.cfg, self.host);
         let existing: HashMap<String, i64> = existing.into_iter().collect();
         let mut inputs = Vec::new();
-        for (p, h) in pairs {
-            let prep = prepared.get(p);
+        for (i, (p, h)) in pairs.iter().enumerate() {
             let existing_id = existing.get(p).copied();
-            let changed = prep.map(|prep| self.changed(p, h, existing_id, prep));
+            let changed = prepared.remove(p.as_str()).map(|Prepared { mut changed, unread }| {
+                if let Some(why) = unread {
+                    host.emit(Event::Warning(format!("{}: images not read ({why}); its file list is kept", WinPath::new(p).name())));
+                }
+                if existing_id.is_none() || self.existing_hashes.get(p) != Some(h) {
+                    changed.folder_images = self.folder_images(p, start + i, scout, queue);
+                }
+                changed
+            });
             inputs.push(db::UpsertInput {
                 path: p.clone(),
                 hash: h.clone(),
@@ -925,68 +1190,29 @@ impl Run<'_> {
         false
     }
 
-    /// The images in the archive's folder and those above it, up to the library's root.
-    fn folder_images(&mut self, path: &str) -> Vec<FolderImage> {
-        let (cfg, host) = (self.cfg, self.host);
+    /// The images in the folder of archive number `at` and those above it, up to the library's root.
+    fn folder_images<'env>(&mut self, path: &str, at: usize, scout: &'env Scout<'_>, queue: &Queue<'env>) -> Vec<FolderImage> {
+        let folders = folders_up(path, self.cfg.root());
         let mut out = Vec::new();
-        let mut chain = HashSet::new();
-        let source = WinPath::new(cfg.root()).as_posix().to_lowercase();
-        let mut folder = WinPath::new(path).parent();
-        loop {
-            let posix = folder.as_posix();
-            if metadata::win_relative_parts(&posix, cfg.root()).is_none() {
-                break;
+        for dir in &folders {
+            if !self.folder_cache.contains_key(dir) {
+                let images = self.waiting(|| scout.take_beside(dir, at, queue));
+                self.folder_cache.insert(dir.clone(), images);
             }
-            let dir = crate::winpath::native(&posix);
-            let images = self.folder_cache.entry(dir.clone()).or_insert_with(|| images_in(&dir, &self.pool, cfg, host));
-            out.extend(images.iter().cloned());
-            chain.insert(dir);
-            if posix.to_lowercase() == source {
-                break;
-            }
-            let parent = folder.parent();
-            if parent == folder {
-                break;
-            }
-            folder = parent;
+            out.extend(self.folder_cache[dir].iter().cloned());
         }
-        self.folder_cache.retain(|dir, _| chain.contains(dir));
+        self.folder_cache.retain(|dir, _| folders.contains(dir));
+        scout.leave_folders(at, &folders);
         out
     }
+}
 
-    fn changed(&mut self, path: &str, hash: &str, existing_id: Option<i64>, prep: &Prepared) -> db::Changed {
-        let cfg = self.cfg;
-        let x = &prep.extracted;
-        let meta = metadata_for(path, &x.contents, cfg);
-        let archive_name = WinPath::new(path).name().to_string();
-        let (presupports, warnings, scales) = rules_for(&self.patterns, self.checks, &archive_name, &x.names);
-        let (year, month) = path_pattern::parse_release_date(meta.release_date.as_deref().unwrap_or(""));
-        // Their CLIP vectors come later, for the whole batch at once (`embed_batch`).
-        let thumbs: Vec<db::Thumb> = prep
-            .precomp
-            .iter()
-            .map(|(n, j, d)| db::Thumb { name: n.clone(), jpeg: j.clone(), dhash: d.clone().filter(|_| j.is_some()), vector: None })
-            .collect();
-        let fresh = existing_id.is_none() || self.existing_hashes.get(path).map(String::as_str) != Some(hash);
-        db::Changed {
-            title: meta.title,
-            creator: meta.creator,
-            source: meta.distributor,
-            release_year: year,
-            release_month: month,
-            description: meta.description,
-            url: meta.url,
-            release: meta.release,
-            tags: meta.tags,
-            presupports,
-            warnings,
-            scales,
-            uncompressed_size: x.uncompressed,
-            thumbs,
-            folder_images: if fresh { self.folder_images(path) } else { Vec::new() },
-            stl_info: x.stl_info.clone(),
-        }
-    }
+/// A batch the workers are looking at.
+struct Fed<'env> {
+    /// The number of its first archive.
+    start: usize,
+    batch: &'env [String],
+    looks: Vec<Look>,
 }
 
 impl<'a> Run<'a> {
@@ -1000,23 +1226,19 @@ impl<'a> Run<'a> {
                 (patterns, Checks { presupported: false, ..cfg.warn })
             }
         };
-        let pool = rayon::ThreadPoolBuilder::new()
-            .num_threads(cfg.max_workers.max(1))
-            .build()
-            .map_err(|e| CrawlError::Io(std::io::Error::other(e.to_string())))?;
         Ok(Run {
             conn,
             store,
             cfg,
             host,
-            pool,
             summary: Summary::default(),
+            times: Times::default(),
             failures: 0,
-            patterns,
+            patterns: Arc::new(patterns),
             checks,
             candidates: HashMap::new(),
             ambiguous: HashSet::new(),
-            outside: db::Outside::default(),
+            outside: Arc::default(),
             gone_outside: Vec::new(),
             names: HashMap::new(),
             early_moved: HashSet::new(),
@@ -1028,6 +1250,7 @@ impl<'a> Run<'a> {
             keep_records: false,
             folder_patterns: Default::default(),
             folder_cache: HashMap::new(),
+            reading: false,
         })
     }
 }
@@ -1089,7 +1312,7 @@ impl Run<'_> {
         let whole = cfg.recurse && cfg.library_root.is_none();
         let db::MissingScan { missing, back, outside } =
             db::collect_missing(&self.conn, whole.then_some((library, &keys)), unreadable, &cfg.source_dir, &self.inner_roots)?;
-        self.outside = db::Outside::new(outside);
+        self.outside = Arc::new(db::Outside::new(outside));
         if !back.is_empty() {
             let t = tx(&mut self.conn)?;
             storage::maintenance::clear_missing(&t, &back)?;
@@ -1169,26 +1392,61 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// Hash, read and record the archives; returns the folders whose sidecars changed.
-    /// The folders changed, and whether every archive was processed (not stopped
-    /// or aborted).
+    /// Read and record the archives: the folders changed, and whether every archive was
+    /// processed (not stopped or aborted).
     fn process(&mut self, archives: &[String]) -> Result<(HashSet<String>, bool), CrawlError> {
-        let host = self.host;
-        let total = archives.len();
-        if total > 0 {
-            host.emit(Event::Phase(format!("Computing hashes for {total} archive(s)…")));
-        }
         let mut modified: HashSet<String> = HashSet::new();
-        for start in (0..total).step_by(BATCH_SIZE) {
-            if host.should_stop() {
-                return Ok((modified, false));
+        if archives.is_empty() {
+            return Ok((modified, true));
+        }
+        self.host.emit(Event::Phase(format!("Checking {} for changes…", plural(archives.len(), "archive", "archives"))));
+        let start = Instant::now();
+        let pool = ahead::workers(self.cfg.max_workers)?;
+        let scout = Scout {
+            cfg: self.cfg,
+            host: self.host,
+            patterns: self.patterns.clone(),
+            checks: self.checks,
+            from_sidecar: std::mem::take(&mut self.from_sidecar),
+            missing: self.candidates.keys().cloned().collect(),
+            outside: self.outside.clone(),
+            beside: Mutex::default(),
+            times: WorkerTimes::default(),
+        };
+        let complete = ahead::with_queue(&pool, |queue| self.batches(archives, &scout, queue, &mut modified))?;
+        self.times.archives = start.elapsed();
+        self.times.workers = pool.current_num_threads();
+        self.times.reading = Duration::from_nanos(scout.times.reading.load(Ordering::Relaxed));
+        self.times.pictures = Duration::from_nanos(scout.times.pictures.load(Ordering::Relaxed));
+        Ok((modified, complete))
+    }
+
+    /// Record the archives batch by batch, the workers always [`BATCHES_AHEAD`] ahead. Whether
+    /// every one was processed.
+    fn batches<'env>(
+        &mut self,
+        archives: &'env [String],
+        scout: &'env Scout<'_>,
+        queue: &Queue<'env>,
+        modified: &mut HashSet<String>,
+    ) -> Result<bool, CrawlError> {
+        let mut to_feed = archives.chunks(BATCH_SIZE).enumerate();
+        let mut fed: VecDeque<Fed<'env>> = VecDeque::new();
+        loop {
+            if self.host.should_stop() {
+                return Ok(false);
             }
-            let batch = &archives[start..(start + BATCH_SIZE).min(total)];
-            if self.batch(batch, start, &mut modified)? {
-                return Ok((modified, false));
+            while fed.len() <= BATCHES_AHEAD
+                && let Some((k, batch)) = to_feed.next()
+            {
+                let start = k * BATCH_SIZE;
+                fed.push_back(Fed { start, batch, looks: self.feed(start, batch, scout, queue)? });
+            }
+            let Some(next) = fed.pop_front() else { return Ok(true) };
+            if self.batch(next, scout, queue, modified)? {
+                return Ok(false);
             }
         }
-        Ok((modified, true))
     }
 
     /// Write the sidecars of the folders that changed.
@@ -1270,7 +1528,7 @@ impl Run<'_> {
     }
 
     /// The last log line, and what the crawl did.
-    fn finish(mut self) -> Summary {
+    fn finish(mut self, took: Duration) -> Summary {
         for line in self.patterns.gave_up() {
             self.host.emit(Event::Warning(line));
         }
@@ -1283,21 +1541,25 @@ impl Run<'_> {
             }
         }
         self.log(format!("{done}."));
+        self.log(self.times.line(took));
         self.summary
     }
 }
 
 /// Crawl `cfg.source_dir` into the database at `db_path`.
 pub fn crawl(db_path: &Path, store: Option<&ThumbStore>, cfg: &CrawlConfig, host: &dyn Host) -> Result<Summary, CrawlError> {
+    let start = Instant::now();
     let mut run = Run::open(db_path, store, cfg, host)?;
     let library = run.enter_library()?;
     // Inside an excluded folder there is nothing to crawl (and nothing to judge gone).
     if let Some(x) = storage::libraries::excluded_roots(&run.conn, library)?.into_iter().find(|x| storage::libraries::contains(x, &cfg.source_dir)) {
         host.emit(Event::Warning(format!("{x} is excluded from crawls: {} is not crawled", cfg.source_dir)));
-        return Ok(run.finish());
+        return Ok(run.finish(start.elapsed()));
     }
+    let listing = Instant::now();
     let (archives, unreadable) = run.list();
     let missing = run.scan_missing(library, &archives, &unreadable)?;
+    run.times.listing = listing.elapsed();
 
     let total = archives.len();
     run.summary.total = total;
@@ -1305,9 +1567,13 @@ pub fn crawl(db_path: &Path, store: Option<&ThumbStore>, cfg: &CrawlConfig, host
     run.log(msg.clone());
     host.emit(Event::Phase(msg));
 
+    let sidecars = Instant::now();
     run.import_sidecars(&archives)?;
+    run.times.sidecars = sidecars.elapsed();
     let (modified, complete) = run.process(&archives)?;
+    let sidecars = Instant::now();
     run.export_sidecars(modified);
+    run.times.sidecars += sidecars.elapsed();
     // An archive not reached may be a missing record moved: judge none gone.
     if complete {
         run.settle_missing(missing)?;
@@ -1315,7 +1581,7 @@ pub fn crawl(db_path: &Path, store: Option<&ThumbStore>, cfg: &CrawlConfig, host
         run.log(format!("Stopped before every archive was read: {} record(s) not found on disk are left as they are.", missing.len()));
     }
     run.close(total)?;
-    Ok(run.finish())
+    Ok(run.finish(start.elapsed()))
 }
 
 /// After a commit: delete the thumbnails of the removed images `refs` that no image
@@ -1456,10 +1722,15 @@ mod tests {
     struct Recorder {
         embeds: std::sync::Mutex<Vec<usize>>,
         warnings: std::sync::Mutex<Vec<String>>,
+        /// Everything the crawl reported, in order.
+        events: std::sync::Mutex<Vec<String>>,
         /// What a PDF's first page gives (`None`: no PDF library).
         pdf: Option<Vec<u8>>,
         /// Stop requested from the start.
         stop: bool,
+        /// Stop requested when the crawl has asked this many times.
+        stop_after: Option<u64>,
+        asked: AtomicU64,
     }
 
     impl Host for Recorder {
@@ -1472,12 +1743,14 @@ mod tests {
             Some(vec![Some(unit); jpegs.len()])
         }
         fn emit(&self, e: Event) {
+            self.events.lock().unwrap().push(format!("{e:?}"));
             if let Event::Warning(w) = e {
                 self.warnings.lock().unwrap().push(w);
             }
         }
         fn should_stop(&self) -> bool {
-            self.stop
+            let asked = self.asked.fetch_add(1, Ordering::Relaxed);
+            self.stop || self.stop_after.is_some_and(|n| asked >= n)
         }
     }
 
@@ -1574,11 +1847,17 @@ endsolid
 
     /// A ZIP at `path` with one STL whose text makes it unlike other archives.
     fn zip_with(path: &Path, tag: &str) {
+        zip_of(path, &[("model.stl", format!("solid {tag}\nendsolid {tag}\n").into_bytes())]);
+    }
+
+    fn zip_of(path: &Path, members: &[(&str, Vec<u8>)]) {
         use std::io::Write;
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         let mut z = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
-        z.start_file("model.stl", zip::write::SimpleFileOptions::default()).unwrap();
-        z.write_all(format!("solid {tag}\nendsolid {tag}\n").as_bytes()).unwrap();
+        for (name, data) in members {
+            z.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(data).unwrap();
+        }
         z.finish().unwrap();
     }
 
@@ -1894,6 +2173,266 @@ endsolid
         };
         assert_eq!(crawled(true), (vec!["model.3mf".to_string()], false));
         assert_eq!(crawled(false), (Vec::<String>::new(), true));
+    }
+
+    /// A small picture unlike those of other numbers.
+    fn picture(n: usize) -> Vec<u8> {
+        let mut png = std::io::Cursor::new(Vec::new());
+        let at = |x: u32, y: u32| ((x * 7 + y * 13) as usize * (n + 1) % 251) as u8;
+        image::RgbImage::from_fn(40, 30, |x, y| image::Rgb([at(x, y), at(y, x), at(x / 5, y / 5)])).write_to(&mut png, image::ImageFormat::Png).unwrap();
+        png.into_inner()
+    }
+
+    fn jpeg() -> Vec<u8> {
+        crate::thumbnail::make_thumbnail(&picture(5), 32, false).unwrap()
+    }
+
+    /// Archive number `n`: with one, two or no pictures, some with tags or a PDF.
+    fn model(path: &Path, n: usize) {
+        let mut members = vec![("model.stl", format!("solid {n}\nendsolid {n}\n").into_bytes())];
+        members.extend(["front.png", "back.png"].into_iter().take(n % 3).enumerate().map(|(k, name)| (name, picture(2 * n + k))));
+        if n.is_multiple_of(7) {
+            members.push(("info.json", format!(r#"{{"title": "Model {n}", "tags": ["all", "tag {}"]}}"#, n % 5).into_bytes()));
+        }
+        if n.is_multiple_of(10) {
+            members.push(("sheet.pdf", b"%PDF".to_vec()));
+        }
+        zip_of(path, &members);
+    }
+
+    /// A library of 130 archives (three batches), two of them alike and one damaged, with
+    /// pictures beside some and in the folders above them.
+    fn library_of_130(folder: &Path) {
+        let folders = ["A", "A/deep", "B", "C/x/y", ""];
+        for n in 0..130 {
+            model(&folder.join(folders[n / 26]).join(format!("{n:03}.zip")), if n == 90 { 40 } else { n });
+        }
+        std::fs::write(folder.join("B/060.zip"), b"not an archive").unwrap();
+        for (n, name) in ["cover.png", "A/a.png", "A/b.png", "C/x/folder.png"].into_iter().enumerate() {
+            std::fs::write(folder.join(name), picture(1000 + n)).unwrap();
+        }
+    }
+
+    /// A database with its thumbnails.
+    struct Lib {
+        _dir: tempfile::TempDir,
+        db: std::path::PathBuf,
+        store: ThumbStore,
+    }
+
+    impl Lib {
+        fn new() -> Lib {
+            let dir = tempfile::tempdir().unwrap();
+            let db = dir.path().join("lib.db");
+            storage::migrate(&db, &storage::Vectors::default()).unwrap();
+            let store = ThumbStore::open(&dir.path().join("thumbs")).unwrap();
+            Lib { _dir: dir, db, store }
+        }
+
+        /// Every row of every table (but its uuid and the time it was written), and the thumbnails.
+        fn rows(&self) -> Vec<String> {
+            let c = storage::open(&self.db).unwrap();
+            let texts = |sql: &str| -> Vec<String> { c.prepare(sql).unwrap().query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect() };
+            let mut out = Vec::new();
+            for table in texts("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'image_vec%' ORDER BY name") {
+                let columns = texts(&format!("SELECT 'quote(\"' || name || '\")' FROM pragma_table_info('{table}') WHERE name <> 'uuid' AND name NOT LIKE '%#_at' ESCAPE '#'"));
+                out.extend(texts(&format!("SELECT '{table} ' || {} FROM {table} ORDER BY 1", columns.join(" || ',' || "))));
+            }
+            let ids: Vec<u64> = texts("SELECT CAST(id AS TEXT) FROM images").iter().map(|id| id.parse().unwrap()).collect();
+            out.extend(self.store.get_many(&ids).unwrap().iter().map(|(id, jpeg)| format!("thumbnail {id}: {:x}", crc32fast::hash(jpeg))));
+            out
+        }
+    }
+
+    fn crawl_of(folder: &Path, max_workers: usize) -> CrawlConfig {
+        CrawlConfig {
+            source_dir: crate::winpath::native(&folder.to_string_lossy()),
+            recurse: true,
+            max_thumbnails: 5,
+            max_thumb_size: 32,
+            max_workers,
+            pattern: "{collection}/{title}".into(),
+            ..Default::default()
+        }
+    }
+
+    /// However many workers read ahead, a crawl records the same and reports it in the same order.
+    #[test]
+    fn the_number_of_workers_changes_nothing_in_the_library() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("archives");
+        library_of_130(&folder);
+        let libs = [(1, Lib::new()), (8, Lib::new())];
+        let crawled = |what: &str, force_rescan: bool| {
+            let [one, eight] = libs.each_ref().map(|(workers, lib)| {
+                let host = Recorder { pdf: Some(jpeg()), ..Default::default() };
+                let s = crawl(&lib.db, Some(&lib.store), &CrawlConfig { force_rescan, ..crawl_of(&folder, *workers) }, &host).unwrap();
+                let mut events = host.events.into_inner().unwrap();
+                let took = events.pop().unwrap();
+                assert!(took.starts_with(r#"Log("Took "#), "{took}");
+                ((s.new, s.updated, s.unchanged, s.moved, s.deleted), events, lib.rows())
+            });
+            assert_eq!(one.0, eight.0, "{what}");
+            assert_eq!(one.1, eight.1, "{what}");
+            assert_eq!(one.2, eight.2, "{what}");
+            one
+        };
+        let (counts, _, rows) = crawled("all new", false);
+        assert_eq!(counts, (130, 0, 0, 0, 0));
+        let images = |rows: &[String], what: &str| rows.iter().filter(|r| r.starts_with("images ") && r.contains(what)).count();
+        assert_eq!(images(&rows, "cover.png"), 130, "the root's picture, for all");
+        assert_eq!(images(&rows, "a.png"), 52, "for A and the folder below");
+        assert_eq!(images(&rows, "sheet.pdf"), 12);
+
+        assert_eq!(crawled("nothing new", false).0, (0, 0, 130, 0, 0));
+
+        // Moved ahead of all others and behind them, deleted, changed, new, and a new picture.
+        for n in 0..10 {
+            std::fs::create_dir_all(folder.join("Z")).unwrap();
+            std::fs::rename(folder.join(format!("A/{n:03}.zip")), folder.join(format!("Z/{n:03}.zip"))).unwrap();
+        }
+        std::fs::create_dir_all(folder.join("0")).unwrap();
+        for n in 80..85 {
+            std::fs::rename(folder.join(format!("C/x/y/{n:03}.zip")), folder.join(format!("0/{n:03} b.zip"))).unwrap();
+        }
+        for n in 20..23 {
+            std::fs::remove_file(folder.join(format!("A/{n:03}.zip"))).unwrap();
+        }
+        for n in 110..116 {
+            model(&folder.join(format!("{n:03}.zip")), 1000 + n);
+        }
+        for n in 0..8 {
+            model(&folder.join(format!("B/new {n}.zip")), 200 + n);
+        }
+        std::fs::write(folder.join("B/side.png"), picture(2000)).unwrap();
+        let (counts, _, rows) = crawled("moved, deleted, changed and new", false);
+        assert_eq!(counts, (8, 6, 121, 15, 3));
+        assert_eq!(images(&rows, "side.png"), 8, "only new and changed archives take it");
+
+        assert_eq!(crawled("everything read again", true).0, (0, 135, 0, 0, 0));
+    }
+
+    /// A crawl stopped anywhere leaves whole records only, and the next one does the rest.
+    #[test]
+    fn a_stopped_crawl_is_completed_by_the_next() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("archives");
+        library_of_130(&folder);
+        let cfg = crawl_of(&folder, 4);
+        let host = |stop_after| Recorder { pdf: Some(jpeg()), stop_after, ..Default::default() };
+        // (Without what a folder's last crawl found: the counts differ.)
+        let rows = |lib: &Lib| -> Vec<String> { lib.rows().into_iter().filter(|r| !r.starts_with("libraries ")).collect() };
+        let whole = Lib::new();
+        crawl(&whole.db, Some(&whole.store), &cfg, &host(None)).unwrap();
+        let whole: HashSet<String> = rows(&whole).into_iter().collect();
+        for asks in [1, 3, 20, 60, 90, 120, 180, 240, 280] {
+            let lib = Lib::new();
+            let stopped = crawl(&lib.db, Some(&lib.store), &cfg, &host(Some(asks))).unwrap();
+            let some = rows(&lib);
+            for row in &some {
+                assert!(whole.contains(row), "after {asks} asks and {} archives: {row}", stopped.new);
+            }
+            let rest = crawl(&lib.db, Some(&lib.store), &cfg, &host(None)).unwrap();
+            assert_eq!(stopped.new + rest.new, 130, "after {asks} asks");
+            assert_eq!(rows(&lib).into_iter().collect::<HashSet<_>>(), whole, "after {asks} asks");
+        }
+    }
+
+    /// A reader that crashes on an archive ends the crawl with its message; it does not hang, and
+    /// what was recorded stays usable.
+    #[test]
+    fn a_crash_in_a_worker_ends_the_crawl() {
+        struct Crashes;
+        impl Host for Crashes {
+            fn pdf_thumbnail(&self, _: &[u8]) -> Option<Vec<u8>> {
+                panic!("a bad PDF")
+            }
+            fn embed(&self, _: &[Vec<u8>]) -> Option<Vec<Option<Vec<u8>>>> {
+                None
+            }
+            fn emit(&self, _: Event) {}
+            fn should_stop(&self) -> bool {
+                false
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("archives");
+        for n in 1..=130 {
+            // Number 70, in the second batch, has a PDF.
+            model(&folder.join(format!("{n:03}.zip")), if n == 70 { 70 } else { 10 * n + 1 });
+        }
+        for workers in [1, 4] {
+            let (lib, cfg) = (Lib::new(), crawl_of(&folder, workers));
+            let crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crawl(&lib.db, Some(&lib.store), &cfg, &Crashes)));
+            assert_eq!(crashed.unwrap_err().downcast_ref::<&str>(), Some(&"a bad PDF"));
+            assert_eq!(records(&lib.db).len(), 50, "the batch before is recorded");
+            assert_eq!(crawl(&lib.db, Some(&lib.store), &cfg, &Recorder::default()).unwrap().new, 80);
+        }
+    }
+
+    /// The pictures beside archives are read once, and forgotten when the crawl has left their folder.
+    #[test]
+    fn pictures_beside_archives_are_kept_while_needed() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("archives");
+        for (n, sub) in ["", "A", "A/deep", "B"].into_iter().enumerate() {
+            model(&folder.join(sub).join("m.zip"), n);
+            std::fs::write(folder.join(sub).join("cover.png"), picture(n)).unwrap();
+        }
+        let (cfg, host) = (crawl_of(&folder, 2), Recorder::default());
+        let scout = Scout {
+            cfg: &cfg,
+            host: &host,
+            patterns: Arc::new(PresupportPatterns::new::<&str>(None).unwrap()),
+            checks: Checks::default(),
+            from_sidecar: HashSet::new(),
+            missing: HashSet::new(),
+            outside: Arc::default(),
+            beside: Mutex::default(),
+            times: WorkerTimes::default(),
+        };
+        let at = |sub: &str| crate::winpath::native(&folder.join(sub).to_string_lossy()).trim_end_matches(crate::winpath::SEP).to_string();
+        let paths = ["A/deep", "A", "B"].map(|sub| crate::winpath::join(&at(sub), "m.zip"));
+        let kept = || {
+            let mut dirs: Vec<String> = scout.beside().keys().cloned().collect();
+            dirs.sort();
+            dirs
+        };
+        ahead::with_queue(&ahead::workers(2).unwrap(), |queue| {
+            for (n, path) in paths.iter().enumerate() {
+                let scout = &scout;
+                assert!(queue.last(move |queue| scout.look(path, n, None, queue)).wait().unwrap().prepared.is_some());
+            }
+            assert_eq!(kept(), [at(""), at("A"), at("A/deep"), at("B")]);
+            let first = folders_up(&paths[0], cfg.root());
+            assert_eq!(first, [at("A/deep"), at("A"), at("")]);
+            for dir in &first {
+                let images = scout.take_beside(dir, 0, queue);
+                assert_eq!(images.len(), 1, "{dir}");
+                assert!(images[0].1.is_some() && images[0].2.is_some());
+            }
+            scout.leave_folders(0, &first);
+            assert_eq!(kept().len(), 4, "B was asked for by a later archive");
+            scout.leave_folders(2, &folders_up(&paths[2], cfg.root()));
+            assert_eq!(kept(), [at(""), at("B")]);
+        });
+    }
+
+    #[test]
+    fn the_log_says_where_the_time_went() {
+        let s = Duration::from_secs;
+        let quick = Times { listing: Duration::from_millis(420), archives: Duration::from_millis(880), ..Times::default() };
+        assert_eq!(quick.line(Duration::from_millis(1310)), "Took 1.3 s: 0.4 s listing, 0.9 s on the archives.");
+        let first = Times { listing: s(4), archives: s(700), waiting: s(658), sidecars: s(21), workers: 16, reading: s(6832), pictures: s(3360) };
+        assert_eq!(
+            first.line(s(725)),
+            "Took 12 min 5 s: 4.0 s listing, 11 min 40 s on the archives, 21 s on METADATA.7z files. The 16 workers spent 61% of \
+             that time reading and unpacking files and 30% making thumbnails; the database took 6% of it."
+        );
+        let one = Times { archives: s(10), waiting: s(10), workers: 1, reading: s(5), ..Times::default() };
+        assert!(one.line(s(10)).contains("The 1 worker spent 50% "), "{}", one.line(s(10)));
+        assert_eq!([s(9), s(10), s(59), s(60), s(3599), s(7800)].map(duration), ["9.0 s", "10 s", "59 s", "1 min 0 s", "59 min 59 s", "2 h 10 min"]);
+        assert_eq!(duration(Duration::from_millis(9960)), "10 s");
     }
 
     #[test]

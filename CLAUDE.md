@@ -61,7 +61,7 @@ stl_database/
 │   │                  #   ONNX Runtime), AI (llama-server), backups
 │   ├── stl-desktop/   # Tauri shell: launcher page (ui/), window on a server, tray, menus
 │   ├── stl-proc/      # end_with_parent: child processes die with their parent (Windows job);
-│   │                  #   no_window: no console window for a child
+│   │                  #   no_window: no console window for a child; in_background: threads that yield
 │   └── stl-viewer/    # the web client's model viewer: meshpeek-render in WebAssembly
 ├── web/               # React 19 + Mantine 8 + TanStack client
 ├── docker/            # Server image (Dockerfile, built from the repository root), compose.yml
@@ -109,6 +109,10 @@ stl_database/
   either, call `lib.edited(paths)` (edits; it queues the sidecars too) or `lib.refresh_names(scope)`;
   jobs do it when they end (`names.rs` in `stl-server`). Check only the models concerned: a
   warning the user cleared must stay cleared.
+- **Crawl workers:** they read archives (`crawler::Scout`, on an `ahead::Queue`) some batches ahead of the
+  one being recorded and never touch the database, which has the last word (`Run::prepare_rest`). What a
+  crawl records and logs must not depend on their number (a test compares 1 and 8). Never wait for an
+  `ahead::Pending` inside a job. *Rescan* and *Generate Thumbnails* use `ahead::in_order`.
 - **Missing records:** a crawl never treats what it could not see as gone: records below an
   unreadable folder are not judged, a library that lists empty is flagged, not deleted
   (`Summary.listing_incomplete`), and a flagged archive found again is unflagged.

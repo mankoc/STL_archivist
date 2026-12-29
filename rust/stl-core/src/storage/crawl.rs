@@ -8,6 +8,7 @@
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::sync::Mutex;
 
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -682,7 +683,8 @@ pub struct Outside {
     rows: Vec<Missing>,
     by_hash: HashMap<String, Vec<usize>>,
     by_name: HashMap<(String, i64), Vec<usize>>,
-    checked: HashSet<usize>,
+    /// The records already answered for by [`Outside::gone_with_hash`] and `gone_with_name`.
+    checked: Mutex<HashSet<usize>>,
 }
 
 impl Outside {
@@ -700,26 +702,29 @@ impl Outside {
         outside
     }
 
-    /// The records with this content whose archive is gone.
-    pub fn gone_with_hash(&mut self, hash: &str) -> Vec<Missing> {
-        let found = self.by_hash.remove(hash).unwrap_or_default();
-        self.gone(found)
+    /// Whether the archive of a record with this content is gone.
+    pub fn any_gone(&self, hash: &str) -> bool {
+        self.by_hash.get(hash).is_some_and(|found| found.iter().any(|&i| self.is_gone(i)))
     }
 
-    /// The records of this file name and size whose archive is gone.
-    pub fn gone_with_name(&mut self, name: &str, size: i64) -> Vec<Missing> {
-        let found = self.by_name.remove(&(name.to_string(), size)).unwrap_or_default();
-        self.gone(found)
+    /// The records with this content whose archive is gone; each record once, whichever way it
+    /// is asked for.
+    pub fn gone_with_hash(&self, hash: &str) -> Vec<Missing> {
+        self.gone(self.by_hash.get(hash))
     }
 
-    fn gone(&mut self, found: Vec<usize>) -> Vec<Missing> {
-        let mut gone = Vec::new();
-        for i in found {
-            if self.checked.insert(i) && !Path::new(&crate::relpath::on_disk(&self.rows[i].path)).exists() {
-                gone.push(self.rows[i].clone());
-            }
-        }
-        gone
+    /// The records of this file name and size whose archive is gone; each record once.
+    pub fn gone_with_name(&self, name: &str, size: i64) -> Vec<Missing> {
+        self.gone(self.by_name.get(&(name.to_string(), size)))
+    }
+
+    fn gone(&self, found: Option<&Vec<usize>>) -> Vec<Missing> {
+        let mut checked = self.checked.lock().unwrap_or_else(|e| e.into_inner());
+        found.into_iter().flatten().filter(|&&i| checked.insert(i) && self.is_gone(i)).map(|&i| self.rows[i].clone()).collect()
+    }
+
+    fn is_gone(&self, i: usize) -> bool {
+        !Path::new(&crate::relpath::on_disk(&self.rows[i].path)).exists()
     }
 }
 

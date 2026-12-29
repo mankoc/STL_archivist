@@ -1,6 +1,7 @@
 //! Child processes that must not outlive their parent: the desktop shell's local
-//! `stl-server` (it holds the library lock) and the server's `llama-server`; and
-//! [`limit_memory`] for a helper process (the server's PDF renderer).
+//! `stl-server` (it holds the library lock) and the server's `llama-server`;
+//! [`limit_memory`] for a helper process (the server's PDF renderer); and [`in_background`]
+//! for threads that leave the processors to other programs.
 //! Killing a child on drop covers a normal exit; this covers a crash or a forced
 //! kill of the parent too.
 //!
@@ -25,13 +26,35 @@ pub fn no_window(cmd: &mut std::process::Command) -> &mut std::process::Command 
 /// uses its pipes, works without a console (PowerShell does not) and starts no console program
 /// itself (that one would open a window). With [`no_window`] Windows still makes a hidden
 /// console, served by a process of its own, which takes longer than a short helper runs.
+/// Started by a thread [`in_background`], it runs in the background too.
 pub fn no_console(cmd: &mut std::process::Command) -> &mut std::process::Command {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0000_0008); // DETACHED_PROCESS
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+        cmd.creation_flags(DETACHED_PROCESS | if is_in_background() { BELOW_NORMAL_PRIORITY_CLASS } else { 0 });
     }
     cmd
+}
+
+thread_local! {
+    static IN_BACKGROUND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Let this thread run only where the computer has nothing more pressing to do: for work that
+/// takes all processors and that nobody waits for, a crawl's. On Linux the programs it starts
+/// inherit that; on Windows those started with [`no_console`] do. On other systems only
+/// [`is_in_background`] tells.
+pub fn in_background() {
+    IN_BACKGROUND.set(true);
+    imp::in_background();
+}
+
+/// Whether this thread is one of those that keep all processors busy ([`in_background`]): what
+/// it starts gains nothing from threads of its own.
+pub fn is_in_background() -> bool {
+    IN_BACKGROUND.get()
 }
 
 /// Make `child` end when this process ends. Best effort: returns whether the
@@ -90,6 +113,12 @@ mod imp {
         .as_ref()
     }
 
+    pub fn in_background() {
+        use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+        // SAFETY: a plain call on this thread's own pseudo handle.
+        unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+    }
+
     pub fn attach(child: &Child) -> bool {
         let Some(job) = job() else { return false };
         // SAFETY: both handles are valid for the duration of the call.
@@ -122,6 +151,16 @@ mod imp {
 
 #[cfg(not(windows))]
 mod imp {
+    pub fn in_background() {
+        // The kernel's threads have nice values of their own, and pass them on to the programs
+        // they start. (On macOS the value is the whole process's.)
+        // SAFETY: a plain system call; 0 is the calling thread.
+        #[cfg(target_os = "linux")]
+        unsafe {
+            libc::setpriority(libc::PRIO_PROCESS, 0, 10);
+        }
+    }
+
     pub fn attach(_child: &std::process::Child) -> bool {
         false
     }
@@ -143,5 +182,52 @@ mod tests {
         assert!(end_with_parent(&child));
         let _ = child.kill();
         let _ = child.wait();
+    }
+
+    /// A background thread's helpers run in the background too, and nobody else's.
+    #[test]
+    fn the_helpers_of_a_background_thread_are_in_the_background() {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::System::Threading::{
+            BELOW_NORMAL_PRIORITY_CLASS, GetCurrentThread, GetPriorityClass, GetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+        };
+        fn class_of_a_helper() -> u32 {
+            let mut cmd = std::process::Command::new("ping");
+            cmd.args(["-n", "3", "127.0.0.1"]).stdout(std::process::Stdio::null());
+            let mut child = no_console(&mut cmd).spawn().unwrap();
+            // SAFETY: the child's handle is open until it is dropped.
+            let class = unsafe { GetPriorityClass(child.as_raw_handle() as _) };
+            let _ = child.kill();
+            let _ = child.wait();
+            class
+        }
+        // SAFETY: a plain call on this thread's own pseudo handle.
+        let own = || unsafe { GetThreadPriority(GetCurrentThread()) };
+        // What this process gives its children: less than normal when it was itself started so.
+        let usual = (own(), class_of_a_helper());
+        let in_background = std::thread::spawn(move || {
+            in_background();
+            (is_in_background(), own(), class_of_a_helper())
+        });
+        assert_eq!(in_background.join().unwrap(), (true, THREAD_PRIORITY_BELOW_NORMAL, BELOW_NORMAL_PRIORITY_CLASS));
+        assert_eq!((is_in_background(), (own(), class_of_a_helper())), (false, usual));
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_thread_goes_to_the_background_alone() {
+        // SAFETY: a plain system call; 0 is the calling thread.
+        let nice = || unsafe { libc::getpriority(libc::PRIO_PROCESS, 0) };
+        let usual = nice();
+        let in_background = std::thread::spawn(move || {
+            in_background();
+            (is_in_background(), nice())
+        });
+        assert_eq!(in_background.join().unwrap(), (true, usual.max(10)));
+        assert_eq!((is_in_background(), nice()), (false, usual));
     }
 }
