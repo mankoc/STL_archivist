@@ -79,17 +79,11 @@ pub fn model_pairs(
 ) -> (Vec<ModelPair>, usize) {
     // Distinct (item, model) entries with image counts, models in order.
     let mut entries: Vec<Vec<(i64, i64)>> = vec![Vec::new(); n_items];
-    {
-        let mut counts: HashMap<(usize, i64), i64> = HashMap::new();
-        for (&item, &model) in img_item.iter().zip(img_model) {
-            *counts.entry((item, model)).or_default() += 1;
-        }
-        for ((item, model), n) in counts {
-            entries[item].push((model, n));
-        }
-        for e in &mut entries {
-            e.sort_unstable();
-        }
+    let mut images: Vec<(usize, i64)> = img_item.iter().copied().zip(img_model.iter().copied()).collect();
+    images.sort_unstable();
+    for same in images.chunk_by(|a, b| a == b) {
+        let (item, model) = same[0];
+        entries[item].push((model, same.len() as i64));
     }
     let shared = shared_items(&entries, edges, max_models);
     let better = |a: f64, b: f64| if higher_is_better { a.max(b) } else { a.min(b) };
