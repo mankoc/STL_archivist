@@ -18,3 +18,8 @@ codegen-units = 1
 # binaries, so builds write far less to disk.
 [profile.dev]
 debug = "line-tables-only"
+
+# Dependencies optimised (SQLite, password hashing, picture and archive decoding): the tests
+# spend most of their time in them. They are built once, not at each change here.
+[profile.dev.package."*"]
+opt-level = 2

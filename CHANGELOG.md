@@ -35,6 +35,10 @@
 - **Sign-ins under load:** one address gets at most two of the server's four password checks at a time, whatever the
   names, so that a stream of made-up names from it no longer delays everyone else's sign-in. A name that signed in
   from that address in the last 30 days does not wait for them.
+- **Faster test runs (development):** the server's test files are one program instead of 26, and dependencies are
+  built optimised in development builds too. Building and running all tests after a change in `stl-core` takes about
+  80 s instead of 260 s. A new file in `stl-server/tests/` needs its `mod` line in `tests/all.rs`; a test checks that.
+  The first build after this change, or after a dependency changes, takes longer.
 
 ## 2026.52.2 — 2026-12-27
 

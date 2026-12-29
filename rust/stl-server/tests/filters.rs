@@ -1,8 +1,6 @@
 //! Include and exclude filters: exact values, and what an exclusion keeps.
 
-mod common;
-
-use common::{TestLib, call, empty_library};
+use crate::common::{TestLib, call, empty_library};
 use serde_json::{Value, json};
 use stl_server::accounts::Role;
 

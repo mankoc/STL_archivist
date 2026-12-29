@@ -1,13 +1,11 @@
 //! Damaged input and hostile requests must not take the server down, and files
 //! named in decomposed Unicode are found where they are.
 
-mod common;
-
 use std::io::Write;
 use std::time::Duration;
 
 use axum::http::{StatusCode, header};
-use common::{LOCAL, TestLib, call, empty_library, request, send_from};
+use crate::common::{LOCAL, TestLib, call, empty_library, request, send_from};
 use serde_json::{Value, json};
 use stl_server::accounts::Role;
 

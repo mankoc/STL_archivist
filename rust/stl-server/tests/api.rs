@@ -1,9 +1,7 @@
 //! The library API against a small temporary library, through the real router.
 
-mod common;
-
 use axum::http::{StatusCode, header};
-use common::{TestLib, call, empty_library};
+use crate::common::{self, TestLib, call, empty_library};
 use serde_json::{Value, json};
 use stl_server::accounts::Role;
 use stl_server::{Config, Library};

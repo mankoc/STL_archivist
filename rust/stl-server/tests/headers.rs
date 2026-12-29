@@ -1,9 +1,7 @@
 //! Security headers on the web client's pages, its files and the API.
 
-mod common;
-
 use axum::http::{StatusCode, header};
-use common::{call, library_with};
+use crate::common::{call, library_with};
 
 #[tokio::test]
 async fn every_response_carries_the_security_headers() {

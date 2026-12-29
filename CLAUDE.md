@@ -125,7 +125,8 @@ stl_database/
 
 - Handlers convert JSON and call `stl-core`; blocking work goes through `Library::run`.
   Every route gets a `#[utoipa::path]`, an entry in `api::ApiDoc`, and a test in
-  `stl-server/tests/` (the router on a temporary library, `tests/common`). Request types use
+  `stl-server/tests/` (the router on a temporary library, `tests/common`; the files are modules of
+  one program, so a new one gets its `mod` line in `tests/all.rs`). Request types use
   `deny_unknown_fields` and validate names before reaching the core.
 - **Accounts:** `accounts.rs` over `<data_dir>/server.db` (never the library database). Every
   library route takes an `auth::CurrentUser` and calls `me.require(Role::…)` when it needs

@@ -1,9 +1,7 @@
 //! Accounts over HTTP: setup, sign-in, roles, administration, settings.
 
-mod common;
-
 use axum::http::{StatusCode, header};
-use common::{LOCAL, REMOTE, call, empty_library, library_with, request, send_from};
+use crate::common::{self, LOCAL, REMOTE, call, empty_library, library_with, request, send_from};
 use serde_json::json;
 use stl_server::AppState;
 use stl_server::accounts::Role;

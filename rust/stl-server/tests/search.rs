@@ -1,10 +1,8 @@
 //! Statistics and Find by Image over HTTP.
 
-mod common;
-
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use common::{LOCAL, call, empty_library, send_from};
+use crate::common::{LOCAL, call, empty_library, send_from};
 use serde_json::json;
 use stl_server::accounts::Role;
 
