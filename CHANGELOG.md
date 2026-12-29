@@ -134,6 +134,10 @@
   (`Studio` to `STUDIO`), the next crawl gave every archive concerned a second record beside the one with your edits.
   Now the record takes the new spelling, and a path pattern of the folder's own goes with it. *Settings → Maintenance →
   Find duplicate entries* lists the records that were doubled before.
+- **Faster image builds (development):** the Docker image compiles the server's dependencies in a step of their own, which
+  is kept until one of them changes. On GitHub the image takes about 4 minutes instead of 6, or 7½ when the dependencies
+  changed or nothing was built for a week; it no longer spends up to 2 minutes storing files that no later build can use.
+  Building the image on your own computer after an update gains the same way.
 
 ## 2026.52.2 — 2026-12-27
 
