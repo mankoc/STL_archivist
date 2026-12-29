@@ -168,7 +168,7 @@ pub async fn login(
     }
     let name = c.name.clone();
     let client = client_addr(&lib, peer, &headers);
-    let (_attempt, _permit) = check_turn(&lib, &name, client).await?;
+    let _turn = check_turn(&lib, &name, client).await?;
     let found = lib
         .run(move |lib| {
             Ok(lib.accounts.with(|db| {
@@ -195,26 +195,34 @@ fn client_addr(lib: &AppState, peer: SocketAddr, headers: &HeaderMap) -> IpAddr 
     crate::peer::client_ip(peer.ip(), headers, &lib.config.trusted_proxies)
 }
 
+/// A password check that may run; dropped (in this order) once it has.
+struct Turn<'a> {
+    _permit: tokio::sync::SemaphorePermit<'a>,
+    _place: Option<tokio::sync::OwnedSemaphorePermit>,
+    _attempt: auth::Attempt<'a>,
+}
+
 /// Wait for a check of `name`'s password from `client`: its turn (see
-/// [`auth::LoginThrottle`]), then one of the checks that may run at once (each
-/// takes about 19 MB, and anyone can ask for one). Refused (429) while the name
+/// [`auth::LoginThrottle`]), a place among its address's checks, then one of the checks
+/// that may run at once (each takes about 19 MB, and anyone can ask for one). Refused (429) while the name
 /// is locked out there, or when its turn is too far away.
 async fn check_turn<'a>(
     lib: &'a AppState,
     name: &str,
     client: IpAddr,
-) -> Result<(auth::Attempt<'a>, tokio::sync::SemaphorePermit<'a>), ApiError> {
+) -> Result<Turn<'a>, ApiError> {
     let (wait, attempt) = lib.logins.begin(name, client, auth::now_ms()).map_err(refused)?;
     if !wait.is_zero() {
         tokio::time::sleep(wait).await;
     }
+    let place = attempt.place().await;
     let permit = lib.password_checks.acquire().await.map_err(|e| ApiError::internal(e.to_string()))?;
     // Again: the failures of the attempts that went before may have locked the name
     // out meanwhile.
     if let Some(left) = lib.logins.locked_for(name, client, auth::now_ms()) {
         return Err(refused(auth::Refusal::Locked(left)));
     }
-    Ok((attempt, permit))
+    Ok(Turn { _permit: permit, _place: place, _attempt: attempt })
 }
 
 fn refused(r: auth::Refusal) -> ApiError {
@@ -254,7 +262,7 @@ pub async fn change_password(
     // Checked like a sign-in: the same memory bound, and the same limits for guesses.
     let name = me.user.name.clone();
     let client = client_addr(&lib, peer, &headers);
-    let (_attempt, _permit) = check_turn(&lib, &name, client).await?;
+    let _turn = check_turn(&lib, &name, client).await?;
     let (id, session) = (me.user.id, me.token.clone());
     let changed = lib.run(move |lib| Ok(lib.accounts.with_tx(|tx| accounts::change_own_password(tx, id, &p.current, &p.new, &session)))).await?;
     if let Err(accounts::AccountError::Invalid(m)) = &changed

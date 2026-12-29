@@ -29,6 +29,9 @@
 - **nginx example:** it now sends `X-Forwarded-Proto`, without which the server does not know it is reached over
   HTTPS and leaves the session cookie usable over plain http. Add the line to an nginx set up from the old example
   (Caddy sends it by itself).
+- **Sign-ins under load:** one address gets at most two of the server's four password checks at a time, whatever the
+  names, so that a stream of made-up names from it no longer delays everyone else's sign-in. A name that signed in
+  from that address in the last 30 days does not wait for them.
 
 ## 2026.52.2 — 2026-12-27
 

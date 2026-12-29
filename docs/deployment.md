@@ -320,7 +320,9 @@ that address for 15 minutes (an IPv6 address counts with its /64 network); from 
 addresses its owner still signs in. Past five failures from anywhere, sign-ins of that name
 are spaced out, up to 4 seconds apart, and one whose turn is more than 10 seconds away is
 refused for the moment; an address where the name signed in during the last 30 days (since
-the server started) skips this. A wrong current password when changing one's own password
+the server started) skips this. Whatever the names, one address gets at most two password
+checks at a time (the server runs four), so that made-up names from it cannot hold up everyone
+else; a name that signed in there before does not wait for them. A wrong current password when changing one's own password
 counts the same way.
 
 **Behind a reverse proxy** every client arrives from the proxy's address, so they would all
