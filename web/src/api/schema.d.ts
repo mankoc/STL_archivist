@@ -3710,6 +3710,12 @@ export interface components {
         };
         /** @description The settings, with their effective values (defaults filled in). */
         Settings: {
+            /**
+             * Format: int32
+             * @description How many questions the AI tagger's jobs ask at the same time (1 to 8). A service with a limit
+             *     of questions per minute refuses more of them sooner; a local model needs more memory for each.
+             */
+            ai_at_once: number;
             ai_embeddings_during_crawl: boolean;
             ai_embeddings_enabled: boolean;
             /**
@@ -3812,6 +3818,8 @@ export interface components {
          *     Each takes the values [`Settings`] describes.
          */
         SettingsPatch: {
+            /** Format: int32 */
+            ai_at_once?: number | null;
             ai_embeddings_during_crawl?: boolean | null;
             ai_embeddings_enabled?: boolean | null;
             ai_provider?: string | null;

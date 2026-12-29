@@ -83,7 +83,16 @@ pub enum ToWorker {
     Welcome { clip: bool, chat: bool, note: Option<String> },
     /// Images (base64) to embed.
     Embed { id: u64, images: Vec<String> },
-    Chat { id: u64, images: Vec<String>, prompt: String, max_tokens: u32, temperature: f64 },
+    Chat {
+        id: u64,
+        images: Vec<String>,
+        prompt: String,
+        max_tokens: u32,
+        temperature: f64,
+        /// [`Prompt::at_once`]; an older server does not say (0).
+        #[serde(default)]
+        at_once: u32,
+    },
 }
 
 pub fn b64(bytes: &[u8]) -> String {
@@ -295,8 +304,15 @@ impl Workers {
         let encoded: Vec<String> = p.images.iter().map(|b| b64(b)).collect();
         let mut waited = false;
         loop {
-            let make = |id| ToWorker::Chat { id, images: encoded.clone(), prompt: p.text.to_string(), max_tokens: p.max_tokens, temperature: p.temperature };
-            match self.request(Need::Chat, make, CHAT_TIMEOUT) {
+            let make = |id| ToWorker::Chat {
+                id,
+                images: encoded.clone(),
+                prompt: p.text.to_string(),
+                max_tokens: p.max_tokens,
+                temperature: p.temperature,
+                at_once: p.at_once,
+            };
+            match self.request(Need::Chat, make, CHAT_TIMEOUT * p.at_once) {
                 Some(Ok(Reply::Text(t))) => return Some(Ok(t)),
                 Some(Ok(_)) => return Some(Err("the compute worker sent a malformed reply".into())),
                 Some(Err(Failed::Error(e))) => return Some(Err(format!("compute worker: {e}"))),

@@ -169,7 +169,8 @@ stl_database/
   missing library disables the feature. CLIP preprocessing is `stl_core::clip`.
 - **AI tagger:** `ai.rs` runs `llama-server` as a child (never link llama.cpp) or uses
   `ai.url`; text handling is `stl_core::ai_tagging` (a port of the old Python
-  `ai_tagging.py`, kept faithful: Python `str.split`/`splitlines` semantics).
+  `ai_tagging.py`, kept faithful: Python `str.split`/`splitlines` semantics). Jobs on many models go
+  through `each_model` (`jobs/archives.rs`), which asks as many questions at once as `ai_at_once` says.
 - **Compute workers:** `workers.rs` (the hub: `/api/workers/connect`, a WebSocket of
   `ToServer`/`ToWorker` JSON) and `worker.rs` (`stl-server worker`, the client; opens no
   library). Embeddings go through `Library::embed` / `can_embed` / `wait_for_embedder`, the

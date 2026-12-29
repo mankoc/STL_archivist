@@ -632,7 +632,9 @@ at the bottom of the page.
     and the crawl or job log says which pattern gave up and how often);
   - *Archive files* — allow *Sort files* and *Rename to match pattern*, allow *Delete files*, and the trash folder deleted
     archives go to;
-  - *AI tagger* — the temperature (lower keeps suggestions literal).
+  - *AI tagger* — where its model runs, the temperature (lower keeps suggestions literal), and how
+    many models jobs ask about at once (more is faster with a hosted model that allows it, or a
+    graphics card with about 1 GB to spare for each).
 - **Users** (administrators) — add users with a role, change roles, set a new password,
   disable or delete accounts.
 

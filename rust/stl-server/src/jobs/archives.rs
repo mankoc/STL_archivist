@@ -222,67 +222,99 @@ pub(super) fn ai_pattern(lib: &Library, job: &Job, folder: &str, ids: &[i64]) ->
     Ok(msg)
 }
 
-/// "AI fill" over a selection: infer and save each model's fields. A failure on
-/// the first model (most likely the setup) or a rate limit ends the job; other
-/// failures are logged and skipped.
-pub(super) fn ai_fill(lib: &Library, job: &Job, ids: &[i64], overwrite: bool) -> Result<String, String> {
-    let log = |line: String| lib.job_log(job, line);
+/// Ask about every model, `ai_at_once` of them at the same time, and `take` the answers one by one
+/// as they come, each with its model's place in `ids`. The first model goes alone: what fails there
+/// (most likely the setup) would fail for all. That ends the job, as do a rate limit and an answer
+/// that could not be taken; the other failures are logged and skipped.
+fn each_model<T>(
+    lib: &Library,
+    job: &Job,
+    ids: &[i64],
+    ask: impl Fn(i64) -> Result<T, String> + Sync,
+    take: impl FnMut(usize, T) -> Result<(), String> + Send,
+) -> Result<(), String> {
     job.ctl.set_total(ids.len() as u64);
-    let mut saved = 0usize;
-    for (k, &id) in ids.iter().enumerate() {
-        if job.stopped() {
-            break;
-        }
-        match crate::ai::fill(lib, &job.ctl, &log, id, overwrite) {
-            Ok(Some(path)) => {
-                saved += 1;
-                job.touch_sidecars([path]);
-            }
-            Ok(None) => {}
-            Err(e) if e.starts_with(crate::ai::RATE_LIMITED) => {
-                log_rate_limit(lib, job, &e);
-                return Err(format!("{e} (saved {saved} of {} model(s))", ids.len()));
-            }
-            Err(e) if k == 0 => return Err(e),
-            Err(e) => log(format!("Error: model #{id}: {e}")),
+    let take = Mutex::new(take);
+    let one = |k: usize| {
+        match ask(ids[k]) {
+            Ok(answer) => take.lock().unwrap_or_else(|e| e.into_inner())(k, answer)?,
+            Err(_) if job.ctl.stop_requested() => return Ok(()), // cut short, not a failure
+            Err(e) if k == 0 || e.starts_with(crate::ai::RATE_LIMITED) => return Err(e),
+            Err(e) => lib.job_log(job, format!("Error: model #{}: {e}", ids[k])),
         }
         job.ctl.advance(1);
+        Ok(())
+    };
+    let (next, ended) = (AtomicUsize::new(0), OnceLock::new());
+    let work = |most: usize| {
+        for _ in 0..most {
+            if ended.get().is_some() || job.stopped() {
+                return;
+            }
+            let k = next.fetch_add(1, Ordering::Relaxed);
+            if k >= ids.len() {
+                return;
+            }
+            if let Err(e) = one(k) {
+                let _ = ended.set(e); // the first one counts
+            }
+        }
+    };
+    work(1);
+    std::thread::scope(|threads| {
+        for _ in 1..LibrarySettings::load(&lib.config.data_dir).ai_at_once() {
+            threads.spawn(|| work(ids.len()));
+        }
+        work(ids.len());
+    });
+    match ended.into_inner() {
+        Some(e) => {
+            log_rate_limit(lib, job, &e);
+            Err(e)
+        }
+        None => Ok(()),
     }
+}
+
+/// The error that ended a job, with what had been saved until a rate limit was hit.
+fn saved_until(e: String, saved: usize, ids: &[i64]) -> String {
+    if e.starts_with(crate::ai::RATE_LIMITED) { format!("{e} (saved {saved} of {} model(s))", ids.len()) } else { e }
+}
+
+/// "AI fill" over a selection: infer and save each model's fields.
+pub(super) fn ai_fill(lib: &Library, job: &Job, ids: &[i64], overwrite: bool) -> Result<String, String> {
+    let log = |line: String| lib.job_log(job, line);
+    let mut saved = 0usize;
+    let fill = |id| crate::ai::fill(lib, &job.ctl, &log, id, overwrite);
+    each_model(lib, job, ids, fill, |_, path| {
+        if let Some(path) = path {
+            saved += 1;
+            job.touch_sidecars([path]);
+        }
+        Ok(())
+    })
+    .map_err(|e| saved_until(e, saved, ids))?;
     Ok(format!("filled {saved} of {} model(s)", ids.len()))
 }
 
-/// Check each model's metadata with the model; the problems go in the result.
-/// A failure on the first model (most likely the setup) or a rate limit ends
-/// the job with what was found so far; other failures are logged and skipped.
+/// Check each model's metadata with the model; the problems go in the result, also those found
+/// until an error ended the job.
 pub(super) fn ai_check(lib: &Library, job: &Job, ids: &[i64]) -> Result<String, String> {
     let log = |line: String| lib.job_log(job, line);
-    job.ctl.set_total(ids.len() as u64);
-    let mut rows = Vec::new();
-    let mut checked = 0usize;
-    for (k, &id) in ids.iter().enumerate() {
-        if job.stopped() {
-            break;
+    let mut found = Vec::new();
+    let done = each_model(lib, job, ids, |id| crate::ai::check(lib, &job.ctl, &log, id), |k, issues| {
+        for i in &issues {
+            log(format!("{}: {} — {}", i.title, i.field, i.problem));
         }
-        match crate::ai::check(lib, &job.ctl, &log, id) {
-            Ok(found) => {
-                for i in &found {
-                    log(format!("{}: {} — {}", i.title, i.field, i.problem));
-                }
-                rows.extend(found);
-                checked += 1;
-            }
-            Err(e) if e.starts_with(crate::ai::RATE_LIMITED) || k == 0 => {
-                log_rate_limit(lib, job, &e);
-                job.set_result(crate::jobs::JobResult::AiIssues { rows });
-                return Err(e);
-            }
-            Err(e) => log(format!("Error: model #{id}: {e}")),
-        }
-        job.ctl.advance(1);
-    }
+        found.push((k, issues));
+        Ok(())
+    });
+    found.sort_unstable_by_key(|&(k, _)| k);
+    let checked = found.len();
+    let rows: Vec<_> = found.into_iter().flat_map(|(_, issues)| issues).collect();
     let msg = format!("{} problem(s) in {checked} of {} model(s)", rows.len(), ids.len());
     job.set_result(crate::jobs::JobResult::AiIssues { rows });
-    Ok(msg)
+    done.map(|()| msg)
 }
 
 /// An error line (`Error: `, shown in red) when the model's rate limit was hit.
@@ -292,32 +324,18 @@ fn log_rate_limit(lib: &Library, job: &Job, e: &str) {
     }
 }
 
-/// `_BatchThread`: suggest and save each model in turn. A failure on the first
-/// model (most likely the setup) or a rate limit ends the job; other failures
-/// are logged and skipped.
+/// `_BatchThread`: suggest and save each model.
 pub(super) fn ai_tag(lib: &Library, job: &Job, ids: &[i64], overwrite: bool, ignore_meta: bool, max_tags: usize, collections: bool) -> Result<String, String> {
     let log = |line: String| lib.job_log(job, line);
-    job.ctl.set_total(ids.len() as u64);
     let mut saved = 0usize;
-    for (k, &id) in ids.iter().enumerate() {
-        if job.stopped() {
-            break;
+    let suggest = |id| crate::ai::suggest(lib, &job.ctl, &log, id, max_tags, ignore_meta, collections);
+    each_model(lib, job, ids, suggest, |_, s| {
+        if let Some(path) = crate::ai::commit(lib, s.model_id, s.fields, &s.tags, overwrite)? {
+            saved += 1;
+            job.touch_sidecars([path]);
         }
-        match crate::ai::suggest(lib, &job.ctl, &log, id, max_tags, ignore_meta, collections) {
-            Ok(s) => {
-                if let Some(path) = crate::ai::commit(lib, id, s.fields, &s.tags, overwrite)? {
-                    saved += 1;
-                    job.touch_sidecars([path]);
-                }
-            }
-            Err(e) if e.starts_with(crate::ai::RATE_LIMITED) => {
-                log_rate_limit(lib, job, &e);
-                return Err(format!("{e} (saved {saved} of {} model(s))", ids.len()));
-            }
-            Err(e) if k == 0 => return Err(e),
-            Err(e) => lib.job_log(job, format!("Error: model #{id}: {e}")),
-        }
-        job.ctl.advance(1);
-    }
+        Ok(())
+    })
+    .map_err(|e| saved_until(e, saved, ids))?;
     Ok(format!("saved {saved} of {} model(s)", ids.len()))
 }

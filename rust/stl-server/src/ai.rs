@@ -12,6 +12,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
@@ -64,9 +65,10 @@ pub fn model_label(config: &Config) -> String {
         None => local_model(config).label.into(),
     }
 }
-/// Context window: several downscaled images plus the prompt and reply.
+/// Context window of one question: several downscaled images plus the prompt and reply.
 const N_CTX: u32 = 8192;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(240);
+/// For one question; a model server here that is asked several at once takes longer for each.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
 /// A started `llama-server` stops after this long without requests.
 pub const IDLE: Duration = Duration::from_secs(600);
@@ -198,7 +200,7 @@ fn ask_openai(lib: &Library, model: &str, p: Prompt) -> Result<String, String> {
     let ep = lib.accounts.with(openai_endpoint).map_err(|e| format!("server.db: {e}"))?;
     let key = ep.key.ok_or(NO_OPENAI_KEY)?;
     let url = format!("{}/chat/completions", ep.url.trim_end_matches('/'));
-    complete(&url, Some(Remote { key: &key, model, openrouter: false }), p)
+    complete(&url, Some(Remote { key: &key, model, openrouter: false }), p, REQUEST_TIMEOUT)
 }
 
 /// `/api/ai/status` with `ai_provider: openrouter`.
@@ -214,7 +216,7 @@ pub fn openrouter_status(lib: &Library, model: String) -> AiStatus {
 fn ask_openrouter(lib: &Library, model: &str, p: Prompt) -> Result<String, String> {
     let key = lib.accounts.with(openrouter_key).map_err(|e| format!("server.db: {e}"))?.ok_or(NO_KEY)?;
     let base = lib.config.ai.openrouter_url.as_deref().unwrap_or(OPENROUTER_URL).trim_end_matches('/');
-    complete(&format!("{base}/v1/chat/completions"), Some(Remote { key: &key, model, openrouter: true }), p)
+    complete(&format!("{base}/v1/chat/completions"), Some(Remote { key: &key, model, openrouter: true }), p, REQUEST_TIMEOUT)
 }
 
 /// One question for the model.
@@ -224,6 +226,9 @@ pub struct Prompt<'a> {
     pub text: &'a str,
     pub max_tokens: u32,
     pub temperature: f64,
+    /// How many questions may be asked at the same time, this one included (the setting
+    /// `ai_at_once`): a model server started here makes room for as many.
+    pub at_once: u32,
 }
 
 /// What the AI tagger can use.
@@ -249,6 +254,8 @@ struct Running {
     base: String,
     /// Its `--api-key`, new for each start: other programs on the machine cannot use it.
     key: String,
+    /// How many questions it answers at the same time; more wait their turn.
+    at_once: u32,
 }
 
 impl Drop for Running {
@@ -258,6 +265,9 @@ impl Drop for Running {
     }
 }
 
+/// Where to ask: the base URL of a model server, and its key when it was started here.
+type Ready = (String, Option<String>);
+
 #[derive(Default)]
 pub struct AiRuntime {
     running: Mutex<Option<Running>>,
@@ -265,6 +275,24 @@ pub struct AiRuntime {
     /// `running` itself is held only briefly, for `status` and the idle watch.
     starting: Mutex<()>,
     last_used: Mutex<Option<Instant>>,
+    /// Questions being asked now.
+    asking: AtomicU32,
+}
+
+/// Counts a question while it is asked.
+struct Counted<'a>(&'a AtomicU32);
+
+impl<'a> Counted<'a> {
+    fn new(asking: &'a AtomicU32) -> Self {
+        asking.fetch_add(1, Ordering::Relaxed);
+        Counted(asking)
+    }
+}
+
+impl Drop for Counted<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 fn exe_name() -> &'static str {
@@ -342,19 +370,25 @@ impl AiRuntime {
         }
     }
 
-    /// The base URL of a ready model server and its key, starting one when needed.
-    fn ensure(self: &Arc<Self>, config: &Config, ctl: &Control, log: &dyn Fn(String)) -> Result<(String, Option<String>), String> {
+    fn used(&self) {
         *self.last_used.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+    }
+
+    /// A ready model server for `at_once` questions at the same time, starting one when needed.
+    fn ensure(self: &Arc<Self>, config: &Config, at_once: u32, ctl: &Control, log: &dyn Fn(String)) -> Result<Ready, String> {
+        self.used();
         if let Some(url) = &config.ai.url {
             return Ok((url.trim_end_matches('/').to_string(), None));
         }
-        let ready = || -> Option<(String, Option<String>)> {
+        let ready = || -> Option<Ready> {
             let mut guard = self.running.lock().unwrap_or_else(|e| e.into_inner());
             let r = guard.as_mut()?;
-            if matches!(r.child.try_wait(), Ok(None)) {
+            // One started for another number of questions stays as long as it is asked others.
+            let fits = r.at_once == at_once || self.asking.load(Ordering::Relaxed) > 1;
+            if fits && matches!(r.child.try_wait(), Ok(None)) {
                 return Some((r.base.clone(), Some(r.key.clone())));
             }
-            *guard = None; // it exited
+            *guard = None; // it exited, or makes way
             None
         };
         if let Some(base) = ready() {
@@ -369,7 +403,9 @@ impl AiRuntime {
         let key = new_key();
         let mut cmd = Command::new(&spec.exe);
         cmd.arg("-m").arg(&spec.model).arg("--mmproj").arg(&spec.mmproj);
-        cmd.args(["--host", "127.0.0.1", "--port", &port.to_string(), "-c", &N_CTX.to_string()]);
+        cmd.args(["--host", "127.0.0.1", "--port", &port.to_string()]);
+        // `-c` is shared out: each question gets all of `N_CTX`, whatever the others need.
+        cmd.args(["-np", &at_once.to_string(), "-c", &(at_once * N_CTX).to_string()]);
         // Only this server may ask (`/health` stays open), and no web page is served.
         cmd.args(["--no-webui"]).env("LLAMA_API_KEY", &key);
         if let Some(n) = spec.gpu_layers {
@@ -381,13 +417,14 @@ impl AiRuntime {
         tracing::info!(exe = %spec.exe.display(), port, "starting llama-server");
         let child = cmd.spawn().map_err(|e| format!("cannot start {}: {e}", spec.exe.display()))?;
         stl_proc::end_with_parent(&child);
-        let mut running = Running { child, base: format!("http://127.0.0.1:{port}"), key };
+        let mut running = Running { child, base: format!("http://127.0.0.1:{port}"), key, at_once };
         let deadline = Instant::now() + STARTUP_TIMEOUT;
         let health = format!("{}/health", running.base);
         let client = agent(Duration::from_secs(3));
         loop {
             if !matches!(running.child.try_wait(), Ok(None)) {
-                return Err("the AI model server exited during startup".into());
+                let why = if at_once > 1 { format!(" (it may lack the memory for {at_once} questions at once: Settings, AI tagger)") } else { String::new() };
+                return Err(format!("the AI model server exited during startup{why}"));
             }
             // Not a checkpoint: a paused job must not hold up the start.
             if ctl.stop_requested() {
@@ -415,7 +452,7 @@ impl AiRuntime {
             loop {
                 std::thread::sleep(Duration::from_secs(30));
                 let Some(rt) = weak.upgrade() else { return };
-                let idle = rt.last_used.lock().unwrap_or_else(|e| e.into_inner()).is_none_or(|t| t.elapsed() > IDLE);
+                let idle = rt.asking.load(Ordering::Relaxed) == 0 && rt.last_used.lock().unwrap_or_else(|e| e.into_inner()).is_none_or(|t| t.elapsed() > IDLE);
                 let mut guard = rt.running.lock().unwrap_or_else(|e| e.into_inner());
                 if guard.is_none() {
                     return;
@@ -431,37 +468,49 @@ impl AiRuntime {
 
     /// Stop a started model server (before its files are replaced).
     pub fn stop(&self) {
-        self.restart();
-    }
-
-    /// Stop a started model server (a restart after corrupted output).
-    fn restart(&self) {
         *self.running.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
-    /// One answer from the model (started when needed): output that looks
-    /// corrupted restarts a started model server and is asked for once more.
-    pub fn ask(self: &Arc<Self>, config: &Config, ctl: &Control, log: &dyn Fn(String), p: Prompt) -> Result<String, String> {
-        let endpoint = self.ensure(config, ctl, log)?;
-        let reply = self.chat(&endpoint, p)?;
-        if stl_core::ai_tagging::is_corrupted_output(&reply) && config.ai.url.is_none() {
-            log("The model is in a bad state: reloading it…".into());
-            self.restart();
-            let endpoint = self.ensure(config, ctl, log)?;
-            return self.chat(&endpoint, p);
+    /// Whether the started model server is still `server`; if so, `stop` it.
+    fn still(&self, server: &Ready, stop: bool) -> bool {
+        let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+        let same = running.as_ref().is_some_and(|r| Some(&r.key) == server.1.as_ref());
+        if same && stop {
+            *running = None;
         }
-        Ok(reply)
+        same
     }
 
-    fn chat(&self, (base, key): &(String, Option<String>), p: Prompt) -> Result<String, String> {
-        *self.last_used.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+    /// One answer from the model (started when needed). Output that looks corrupted restarts a
+    /// started model server and is asked for once more; so is every question that it was answering
+    /// then.
+    pub fn ask(self: &Arc<Self>, config: &Config, ctl: &Control, log: &dyn Fn(String), p: Prompt) -> Result<String, String> {
+        let _counted = Counted::new(&self.asking);
+        let server = self.ensure(config, p.at_once, ctl, log)?;
+        let reply = self.chat(&server, p);
+        if config.ai.url.is_some() {
+            return reply;
+        }
+        let corrupted = reply.as_ref().is_ok_and(|text| stl_core::ai_tagging::is_corrupted_output(text));
+        let still = self.still(&server, corrupted);
+        if corrupted && still {
+            log("The model is in a bad state: reloading it…".into());
+        } else if !corrupted && (still || reply.is_ok()) {
+            return reply;
+        } // else another question had the server stopped, which cut this one off
+        let server = self.ensure(config, p.at_once, ctl, log)?;
+        self.chat(&server, p)
+    }
+
+    fn chat(&self, (base, key): &Ready, p: Prompt) -> Result<String, String> {
+        self.used();
         let local = key.as_deref().map(|key| Remote { key, model: "", openrouter: false });
-        complete(&format!("{base}/v1/chat/completions"), local, p)
+        let reply = complete(&format!("{base}/v1/chat/completions"), local, p, REQUEST_TIMEOUT * p.at_once);
+        self.used();
+        reply
     }
 }
 
-/// `chat`: images and a prompt in, the reply text out, from an OpenAI-compatible
-/// server at `base`; `remote` is OpenRouter's (API key, model).
 /// A remote model: its API key and name; OpenRouter also gets its own fields.
 struct Remote<'a> {
     key: &'a str,
@@ -469,7 +518,8 @@ struct Remote<'a> {
     openrouter: bool,
 }
 
-fn complete(url: &str, remote: Option<Remote>, p: Prompt) -> Result<String, String> {
+/// Images and a prompt in, the reply text out, from an OpenAI-compatible server.
+fn complete(url: &str, remote: Option<Remote>, p: Prompt, timeout: Duration) -> Result<String, String> {
     let b64 = base64::engine::general_purpose::STANDARD;
     let mut content: Vec<Value> = p
         .images
@@ -484,7 +534,7 @@ fn complete(url: &str, remote: Option<Remote>, p: Prompt) -> Result<String, Stri
         "stream": false,
     });
     // Error statuses carry their reason in the body (rate limits, a bad key).
-    let client: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(REQUEST_TIMEOUT)).http_status_as_error(false).build().into();
+    let client: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(timeout)).http_status_as_error(false).build().into();
     let mut req = client.post(url).content_type("application/json");
     if let Some(r) = remote {
         if !r.model.is_empty() {
@@ -648,8 +698,8 @@ fn prepare(lib: &Library, model_id: i64) -> Result<Asking, String> {
 /// chosen; else a compute worker when there is one (see `workers`), else this
 /// server's model.
 fn ask_model(lib: &Library, ctl: &Control, log: &dyn Fn(String), images: &[Vec<u8>], text: &str, max_tokens: u32) -> Result<String, String> {
-    let temperature = LibrarySettings::load(&lib.config.data_dir).ai_temperature();
-    let p = Prompt { images, text, max_tokens, temperature };
+    let settings = LibrarySettings::load(&lib.config.data_dir);
+    let p = Prompt { images, text, max_tokens, temperature: settings.ai_temperature(), at_once: settings.ai_at_once() };
     match Provider::of(lib) {
         Provider::OpenRouter { model } => return ask_openrouter(lib, &model, p),
         Provider::OpenAi { model } => return ask_openai(lib, &model, p),

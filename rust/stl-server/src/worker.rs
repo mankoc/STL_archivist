@@ -17,6 +17,7 @@ use tokio_tungstenite::tungstenite::{self, Message};
 
 use crate::Config;
 use crate::ai::{AiRuntime, Prompt};
+use crate::library_settings::AI_AT_ONCE_MAX;
 use crate::tools::Tools;
 use crate::workers::{ChatInfo, ClipInfo, Hello, MAX_MESSAGE, ToServer, ToWorker, b64, unb64, sha256_file};
 
@@ -67,7 +68,7 @@ impl Engines {
 
     /// Answer one request (blocking). What the server sends is not trusted: images
     /// reach the model only as this worker's own JPEGs ([`chat_images`]), and the
-    /// tokens asked for are bounded.
+    /// tokens and the questions at once asked for are bounded.
     pub fn answer(&self, msg: ToWorker) -> Option<ToServer> {
         match msg {
             ToWorker::Welcome { .. } => None,
@@ -79,10 +80,11 @@ impl Engines {
                     ToServer::Vectors { id, vectors }
                 }
             }),
-            ToWorker::Chat { id, images, prompt, max_tokens, temperature } => {
+            ToWorker::Chat { id, images, prompt, max_tokens, temperature, at_once } => {
                 let images = chat_images(&images);
                 let log = |line: String| tracing::info!("{line}");
-                let p = Prompt { images: &images, text: &prompt, max_tokens: max_tokens.min(MAX_TOKENS), temperature };
+                let at_once = at_once.clamp(1, AI_AT_ONCE_MAX);
+                let p = Prompt { images: &images, text: &prompt, max_tokens: max_tokens.min(MAX_TOKENS), temperature, at_once };
                 Some(match self.ai.ask(&self.config, &Control::new(), &log, p) {
                     Ok(text) => ToServer::Text { id, text },
                     Err(message) => ToServer::Error { id, message },
@@ -323,6 +325,13 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_server_from_before_several_questions_at_once_is_understood() {
+        let sent = r#"{"type": "chat", "id": 7, "images": [], "prompt": "tags?", "max_tokens": 120, "temperature": 0.2}"#;
+        let chat = ToWorker::Chat { id: 7, images: vec![], prompt: "tags?".into(), max_tokens: 120, temperature: 0.2, at_once: 0 };
+        assert_eq!(serde_json::from_str::<ToWorker>(sent).unwrap(), chat);
+    }
+
     /// Without its components a worker refuses each request with an error; with a
     /// model server (`ai.url`) it answers chats with the model's text, sent only
     /// the images it encoded itself and at most [`MAX_TOKENS`].
@@ -346,6 +355,7 @@ mod tests {
             prompt: "tags?".into(),
             max_tokens: 100_000,
             temperature: 0.1,
+            at_once: 0,
         };
         let replies = tokio::task::spawn_blocking(move || {
             let bare = Engines::load(config.clone(), "pc".into());
