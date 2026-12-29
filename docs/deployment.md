@@ -210,6 +210,7 @@ Without Compose, the same container:
 
 ```bash
 docker run -d --name stlarchivist --restart unless-stopped \
+  --cap-drop ALL --security-opt no-new-privileges:true \
   -p 8770:8770 -v "$PWD/data":/data -v /srv/STL:/library \
   mankoc/stlarchivist:latest
 docker exec -it stlarchivist stl-server create-admin admin

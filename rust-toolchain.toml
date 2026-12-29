@@ -1,4 +1,4 @@
-# The Rust that development and CI use (keep RUST_VERSION in docker/Dockerfile the same).
+# The Rust that development and CI use (keep the rust image in docker/Dockerfile the same).
 [toolchain]
 channel = "1.99.0"
 components = ["clippy"]
