@@ -467,6 +467,24 @@ impl Remote {
         self.ok(resp).map(|_| ())
     }
 
+    /// End this session on the remote, which would otherwise stay valid until it expires.
+    /// A remote that is off or no longer knows it is only noted in the server's log.
+    pub fn sign_out(&self) {
+        let sent = self
+            .agent
+            .post(self.url("/api/auth/logout"))
+            .config()
+            .timeout_global(Some(Duration::from_secs(10)))
+            .build()
+            .header("Authorization", self.auth())
+            .send_empty()
+            .map_err(|e| self.unreachable(e))
+            .and_then(|resp| self.ok(resp));
+        if let Err(e) = sent {
+            tracing::warn!(remote = %self.name, "the session there was not ended: {e}");
+        }
+    }
+
     /// Sign in as `user`; the account must be an administrator there.
     pub fn sign_in(&self, user: &str, password: &str) -> Result<SignedIn, String> {
         let resp = self
@@ -479,10 +497,11 @@ impl Remote {
             return Err(format!("{} refused the name or password", self.name));
         }
         let session = self.json_of(self.ok(resp)?)?;
+        let token = session["token"].as_str().ok_or_else(|| format!("{}: no session in the answer", self.name))?.to_string();
         if session["user"]["role"] != "admin" {
+            Remote::new(&self.name, &self.base, Some(&token)).sign_out();
             return Err(format!("{user} is not an administrator on {}", self.name));
         }
-        let token = session["token"].as_str().ok_or_else(|| format!("{}: no session in the answer", self.name))?.to_string();
         let status = Remote::new(&self.name, &self.base, Some(&token)).status()?;
         Ok(SignedIn { token, version: status.0 })
     }

@@ -12,7 +12,7 @@ import { useState } from "react";
 import { api, unwrap } from "../api/client";
 import { FolderPicker } from "./FolderPicker";
 import type { Job, JobRequest } from "./jobs";
-import { cleanRules, type Direction, lastSyncText, previewSummary, type RemoteInfo, type RuleRow, syncWarning } from "./sync";
+import { cleanRules, type Direction, lastSyncText, previewSummary, type RemoteInfo, type RuleRow, syncWarning, unencrypted } from "./sync";
 
 const fail = (title: string) => (err: unknown) => notifications.show({ color: "red", title, message: (err as Error).message });
 const when = (unix: number) => new Date(unix * 1000).toLocaleString();
@@ -98,7 +98,7 @@ export function SyncCard({ jobs, start }: { jobs: Job[] | undefined; start: (r: 
       {syncing && <SyncDialog {...syncing} start={start} onClose={() => setSyncing(null)} />}
       <Modal opened={removing !== null} onClose={() => setRemoving(null)} title="Remove a server">
         <Stack>
-          <Text size="sm">Forget {removing?.name} and its folder rules? Nothing changes on either server.</Text>
+          <Text size="sm">Forget {removing?.name} and its folder rules, and sign out there? Both libraries stay as they are.</Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setRemoving(null)}>Cancel</Button>
             <Button color="red" onClick={() => removing && void remove(removing)}>Remove</Button>
@@ -106,6 +106,17 @@ export function SyncCard({ jobs, start }: { jobs: Job[] | undefined; start: (r: 
         </Stack>
       </Modal>
     </Card>
+  );
+}
+
+/** Before a password goes to another computer over plain http. */
+function NotEncrypted({ url }: { url: string }) {
+  if (!unencrypted(url)) return null;
+  return (
+    <Alert color="orange" p="xs" data-testid="sync-unencrypted">
+      Not encrypted: over plain http, anyone on the network between can read this password and everything synced. Use https
+      where you can.
+    </Alert>
   );
 }
 
@@ -132,6 +143,7 @@ function AddRemote({ onClose }: { onClose: () => void }) {
         <TextInput label="Address" placeholder="http://nas:8770" value={form.url} onChange={set("url")} />
         <TextInput label="Administrator there" value={form.user} onChange={set("user")} />
         <PasswordInput label="Password" description="Used once to sign in; only the session is kept." value={form.password} onChange={set("password")} />
+        <NotEncrypted url={form.url} />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>Cancel</Button>
           <Button loading={busy} disabled={!form.name.trim() || !form.url.trim() || !form.user.trim() || !form.password} onClick={() => void add()}>
@@ -164,6 +176,7 @@ function SignIn({ remote, onClose }: { remote: RemoteInfo; onClose: () => void }
       <Stack>
         <TextInput label="Administrator there" value={user} onChange={(e) => setUser(e.currentTarget.value)} />
         <PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} data-autofocus />
+        <NotEncrypted url={remote.url} />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>Cancel</Button>
           <Button loading={busy} disabled={!user.trim() || !password} onClick={() => void go()}>Sign in</Button>

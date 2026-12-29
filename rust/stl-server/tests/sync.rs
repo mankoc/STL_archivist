@@ -210,6 +210,44 @@ async fn pull_and_push_mirror_the_library() {
     assert!(v["job"]["message"].as_str().unwrap().contains("is this server itself"), "{v}");
 }
 
+/// Every session this server opened on a remote and no longer uses is ended there.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn sessions_on_the_remote_end_with_their_use() {
+    let remote = empty_library();
+    remote.user("boss", Role::Admin);
+    remote.user("ed", Role::Editor);
+    let url = serve(&remote).await;
+    let local = empty_library();
+    let me = local.user("me", Role::Admin);
+    let sessions = || remote.state.accounts.with(|c| c.query_row("SELECT count(*) FROM sessions", [], |r| r.get::<_, i64>(0))).unwrap();
+    let before = sessions();
+    let add = |name: &str, user: &str| {
+        let body = json!({"name": name, "url": url, "user": user, "password": "password123"});
+        let (state, me) = (local.state.clone(), me.clone());
+        async move { call(&state, "POST", "/api/sync/remotes", Some(&me), Some(body)).await }
+    };
+
+    assert_eq!(add("nas", "ed").await.status, StatusCode::BAD_GATEWAY);
+    assert_eq!(sessions(), before, "an account that is no administrator");
+    let id = add("nas", "boss").await.json()["id"].as_i64().unwrap();
+    assert_eq!(sessions(), before + 1);
+    assert_eq!(add("nas", "boss").await.status, StatusCode::CONFLICT);
+    assert_eq!(sessions(), before + 1, "a name already taken");
+    let uri = format!("/api/sync/remotes/{id}");
+    let login = json!({"user": "boss", "password": "password123"});
+    assert_eq!(call(&local.state, "POST", &format!("{uri}/login"), Some(&me), Some(login)).await.status, StatusCode::OK);
+    assert_eq!(sessions(), before + 1, "signing in again replaces the session");
+    assert_eq!(call(&local.state, "GET", &format!("{uri}/preview?direction=pull"), Some(&me), None).await.status, StatusCode::OK, "by the new one");
+    assert_eq!(call(&local.state, "DELETE", &uri, Some(&me), None).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(sessions(), before, "forgetting the remote");
+    assert_eq!(call(&local.state, "DELETE", &uri, Some(&me), None).await.status, StatusCode::NOT_FOUND);
+
+    // A remote that is off, or whose session is gone already, is forgotten all the same.
+    let id = add("nas", "boss").await.json()["id"].as_i64().unwrap();
+    local.state.accounts.with(|c| c.execute("UPDATE sync_remotes SET url = 'http://127.0.0.1:9'", [])).unwrap();
+    assert_eq!(call(&local.state, "DELETE", &format!("/api/sync/remotes/{id}"), Some(&me), None).await.status, StatusCode::NO_CONTENT);
+}
+
 /// These routes take bodies of any size, so anyone but an administrator is refused
 /// before the body is read: a viewer could otherwise make the server hold whatever it sent.
 #[tokio::test(flavor = "multi_thread")]
