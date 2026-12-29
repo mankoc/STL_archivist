@@ -21,6 +21,19 @@ pub fn no_window(cmd: &mut std::process::Command) -> &mut std::process::Command 
     cmd
 }
 
+/// Start a child without any console on Windows (nothing elsewhere): for a helper that only
+/// uses its pipes, works without a console (PowerShell does not) and starts no console program
+/// itself (that one would open a window). With [`no_window`] Windows still makes a hidden
+/// console, served by a process of its own, which takes longer than a short helper runs.
+pub fn no_console(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0000_0008); // DETACHED_PROCESS
+    }
+    cmd
+}
+
 /// Make `child` end when this process ends. Best effort: returns whether the
 /// child was attached.
 pub fn end_with_parent(child: &Child) -> bool {

@@ -249,8 +249,8 @@ impl PdfRenderer {
     }
 
     fn command(&self, args: &[&str]) -> Command {
-        let mut cmd = Command::new(&self.exe);
-        cmd.arg("pdf-thumb").arg("--pdfium").arg(&self.library).args(args);
+        let mut cmd = helper(&self.exe, "pdf-thumb");
+        cmd.arg("--pdfium").arg(&self.library).args(args);
         cmd
     }
 
@@ -302,11 +302,19 @@ fn helper_exe() -> Option<PathBuf> {
     up.is_file().then_some(up)
 }
 
+/// `stl-server TASK`, run from the program at `exe` as a helper: without a console, because
+/// it only uses its pipes and starts no other program.
+fn helper(exe: &Path, task: &str) -> Command {
+    let mut cmd = Command::new(exe);
+    cmd.arg(task);
+    stl_proc::no_console(&mut cmd);
+    cmd
+}
+
 /// Run `cmd` with `input` on its standard input: its standard output, when it ends well
 /// within `timeout` (else it is killed) with at most `max_output` bytes.
 pub fn run_limited(mut cmd: Command, input: &[u8], timeout: Duration, max_output: usize) -> Result<Vec<u8>, String> {
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
-    stl_proc::no_window(&mut cmd);
     let mut child = cmd.spawn().map_err(|e| format!("cannot start the helper: {e}"))?;
     stl_proc::end_with_parent(&child);
     let (mut stdin, stdout) = (child.stdin.take().expect("piped"), child.stdout.take().expect("piped"));
@@ -315,16 +323,20 @@ pub fn run_limited(mut cmd: Command, input: &[u8], timeout: Duration, max_output
     let writer = std::thread::spawn(move || {
         let _ = stdin.write_all(&input); // a helper that stops reading ends the write
     });
+    let (done, answered) = std::sync::mpsc::channel();
     let reader = std::thread::spawn(move || {
         let mut out = Vec::new();
         let _ = stdout.take(max_output as u64 + 1).read_to_end(&mut out);
+        let _ = done.send(());
         out
     });
     let start = Instant::now();
+    // Its output ends when it does: until then there is no end to look for.
+    let _ = answered.recv_timeout(timeout);
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
-            Ok(None) if start.elapsed() < timeout => std::thread::sleep(Duration::from_millis(20)),
+            Ok(None) if start.elapsed() < timeout => std::thread::sleep(Duration::from_millis(1)),
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -397,9 +409,7 @@ fn avif_in_helper(data: &[u8]) -> Result<(u32, u32, Vec<u8>), stl_core::avif::Er
     if data.len() as u64 > AVIF_MAX_INPUT {
         return Err(Error::Unsupported(format!("AVIF pictures over {} MB", AVIF_MAX_INPUT >> 20)));
     }
-    let mut cmd = Command::new(exe);
-    cmd.arg("avif-decode");
-    let out = run_limited(cmd, data, AVIF_TIMEOUT, AVIF_MAX_OUTPUT).map_err(|e| Error::Decode(format!("not decoded: {e}")))?;
+    let out = run_limited(helper(&exe, "avif-decode"), data, AVIF_TIMEOUT, AVIF_MAX_OUTPUT).map_err(|e| Error::Decode(format!("not decoded: {e}")))?;
     if out.len() < 8 {
         return Err(Error::Decode("not decoded".into()));
     }
@@ -523,6 +533,7 @@ mod tests {
         if cfg!(windows) {
             let mut c = Command::new("powershell");
             c.args(["-NoProfile", "-NonInteractive", "-Command", script]);
+            stl_proc::no_window(&mut c); // PowerShell needs a console, a hidden one here
             c
         } else {
             let mut c = Command::new("sh");
