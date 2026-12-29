@@ -34,6 +34,7 @@ mod update_sig;
 
 use std::collections::{BTreeMap, HashSet};
 use std::io::BufRead;
+use std::net::{SocketAddr, TcpStream};
 use std::sync::Arc;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -476,21 +477,35 @@ fn spawn_local(app: &AppHandle, data_dir: &str, sign_in: Option<String>) -> Resu
     // Even if this shell crashes, the server (and its library lock) goes with it.
     stl_proc::end_with_parent(&child);
     let stdin = child.stdin.take();
-    let url = format!("http://127.0.0.1:{port}");
-    let base = Url::parse(&url).map_err(|e| e.to_string())?;
-    let deadline = Instant::now() + LOCAL_START_TIMEOUT;
-    loop {
-        if let Ok(Some(status)) = child.try_wait() {
-            return Err(format!("the local server stopped ({status}):\n{}", log_tail(&log_path)));
+    let stopped = || child.try_wait().ok().flatten().map(|status| format!("the local server stopped ({status})"));
+    match wait_for_local(port, LOCAL_START_TIMEOUT, stopped) {
+        Ok(url) => Ok(LocalServer { child, stdin, url, data_dir: data_dir.to_string(), sign_in }),
+        Err(why) => {
+            let _ = child.kill();
+            Err(format!("{why}:\n{}", log_tail(&log_path)))
         }
-        if reachable(&base, Duration::from_secs(2)).is_ok() {
-            return Ok(LocalServer { child, stdin, url, data_dir: data_dir.to_string(), sign_in });
+    }
+}
+
+/// Wait until the server on `port` of this computer answers, and return its address. `stopped`
+/// says why it ended, once it has.
+fn wait_for_local(port: u16, timeout: Duration, mut stopped: impl FnMut() -> Option<String>) -> Result<String, String> {
+    let address = SocketAddr::from(([127, 0, 0, 1], port));
+    let url = format!("http://{address}");
+    let base = Url::parse(&url).map_err(|e| e.to_string())?;
+    let deadline = Instant::now() + timeout;
+    loop {
+        if let Some(why) = stopped() {
+            return Err(why);
+        }
+        // Short tries: Windows keeps trying a port on which nobody listens yet for two seconds.
+        if TcpStream::connect_timeout(&address, Duration::from_millis(20)).is_ok() && reachable(&base, Duration::from_secs(2)).is_ok() {
+            return Ok(url);
         }
         if Instant::now() > deadline {
-            let _ = child.kill();
-            return Err(format!("the local server did not answer within {} minutes:\n{}", LOCAL_START_TIMEOUT.as_secs() / 60,log_tail(&log_path)));
+            return Err(format!("the local server did not answer within {} minutes", timeout.as_secs() / 60));
         }
-        std::thread::sleep(Duration::from_millis(300));
+        std::thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -802,6 +817,29 @@ async fn pick_worker_folder(app: AppHandle, webview: tauri::Webview) -> Result<O
     Ok(Some(dir))
 }
 
+/// Have a local server run on `dir`: the one that does, or a new one in the place of another
+/// library's.
+fn local_server(app: &AppHandle, dir: &str) -> Result<(), String> {
+    let shell = app.state::<Shell>();
+    let _starting = shell.starting.lock().unwrap_or_else(|e| e.into_inner());
+    let old = {
+        let mut local = shell.local.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(l) = local.as_mut()
+            && l.data_dir == dir
+            && matches!(l.child.try_wait(), Ok(None))
+        {
+            return Ok(());
+        }
+        local.take()
+    };
+    drop(old); // stop another library first, outside the lock
+    let accounts = load_saved(app).local_accounts == Some(true);
+    let secret = if accounts { None } else { Some(new_secret()?) };
+    let started = spawn_local(app, dir, secret)?;
+    *shell.local.lock().unwrap_or_else(|e| e.into_inner()) = Some(started);
+    Ok(())
+}
+
 /// Start (or reuse) a local server on `data_dir` and open it.
 #[tauri::command]
 async fn start_local(app: AppHandle, data_dir: String) -> Result<String, String> {
@@ -811,27 +849,13 @@ async fn start_local(app: AppHandle, data_dir: String) -> Result<String, String>
     }
     std::fs::create_dir_all(&dir).map_err(|e| format!("{dir}: {e}"))?;
     let app2 = app.clone();
-    let accounts = load_saved(&app).local_accounts == Some(true);
     // The server's URL, and the secret to sign in with when it is still unused.
     let (url, sign_in) = tauri::async_runtime::spawn_blocking(move || -> Result<(String, Option<String>), String> {
+        local_server(&app2, &dir)?;
         let shell = app2.state::<Shell>();
-        let _starting = shell.starting.lock().unwrap_or_else(|e| e.into_inner());
-        let old = {
-            let mut local = shell.local.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(l) = local.as_mut()
-                && l.data_dir == dir
-                && matches!(l.child.try_wait(), Ok(None))
-            {
-                return Ok((l.url.clone(), l.sign_in.take()));
-            }
-            local.take()
-        };
-        drop(old); // stop another library first, outside the lock
-        let secret = if accounts { None } else { Some(new_secret()?) };
-        let mut started = spawn_local(&app2, &dir, secret)?;
-        let found = (started.url.clone(), started.sign_in.take());
-        *shell.local.lock().unwrap_or_else(|e| e.into_inner()) = Some(started);
-        Ok(found)
+        let mut local = shell.local.lock().unwrap_or_else(|e| e.into_inner());
+        let l = local.as_mut().filter(|l| l.data_dir == dir).ok_or("another library was opened meanwhile")?;
+        Ok((l.url.clone(), l.sign_in.take()))
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -859,7 +883,11 @@ fn startup_target(app: AppHandle) -> Option<Opened> {
     if app.state::<Shell>().started.swap(true, std::sync::atomic::Ordering::Relaxed) {
         return None;
     }
-    let saved = load_saved(&app);
+    last_library(load_saved(&app))
+}
+
+/// The library the app opens when it starts, unless that is turned off.
+fn last_library(saved: Saved) -> Option<Opened> {
     if saved.open_last_at_start == Some(false) {
         return None;
     }
@@ -1289,6 +1317,17 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let help = SubmenuBuilder::new(handle, "Help").item(&help_item).item(&changelog).separator().item(&about).build()?;
     let menu = MenuBuilder::new(handle).items(&[&file, &edit, &view, &help]).build()?;
 
+    // The last library's server starts beside the window: the launcher finds it running, or starts
+    // it again and shows what went wrong.
+    let app2 = handle.clone();
+    std::thread::spawn(move || {
+        if let Some(Opened::Local { data_dir }) = last_library(load_saved(&app2))
+            && !data_dir.trim().is_empty()
+        {
+            let _ = local_server(&app2, data_dir.trim());
+        }
+    });
+
     WebviewWindowBuilder::new(handle, MAIN, WebviewUrl::App("index.html".into()))
         .title(TITLE)
         // Pages name their version in their title (the launcher the shell's, a server's
@@ -1468,6 +1507,51 @@ mod tests {
         assert!(newer_version("2026.45.12", "2026.45.13").is_err());
         assert!(newer_version("../../evil", "2026.45.13").is_err());
         assert!(newer_version("2027.1", "2026.45.13").is_err());
+    }
+
+    #[test]
+    fn a_local_server_is_found_once_it_answers() {
+        // One that listens a moment after the wait begins.
+        let port = free_port().unwrap();
+        let server = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+            loop {
+                let (mut socket, _) = listener.accept().unwrap();
+                let mut head = [0; 2000];
+                // A try that only connects sends nothing.
+                if std::io::Read::read(&mut socket, &mut head).is_ok_and(|n| n > 0) {
+                    std::io::Write::write_all(&mut socket, b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}").unwrap();
+                    return;
+                }
+            }
+        });
+        assert_eq!(wait_for_local(port, Duration::from_secs(60), || None), Ok(format!("http://127.0.0.1:{port}")));
+        server.join().unwrap();
+        // One that ends instead, and one that never answers.
+        let port = free_port().unwrap();
+        let mut looks = 0;
+        let ended = wait_for_local(port, Duration::from_secs(60), || {
+            looks += 1;
+            (looks == 3).then(|| "it stopped".to_string())
+        });
+        assert_eq!(ended, Err("it stopped".into()));
+        assert!(wait_for_local(port, Duration::ZERO, || None).unwrap_err().contains("did not answer"));
+    }
+
+    #[test]
+    fn the_last_library_opens_unless_turned_off() {
+        let local = |dir: &str| Opened::Local { data_dir: dir.into() };
+        let saved = |last: Option<Opened>, dir: Option<&str>, open: Option<bool>| Saved { last_opened: last, local_data_dir: dir.map(String::from), open_last_at_start: open, ..Default::default() };
+        let dir_of = |o: Option<Opened>| match o {
+            Some(Opened::Local { data_dir }) => data_dir,
+            Some(Opened::Server { url }) => url,
+            None => "none".into(),
+        };
+        assert_eq!(dir_of(last_library(saved(Some(local("a")), Some("b"), None))), "a");
+        assert_eq!(dir_of(last_library(saved(None, Some("b"), Some(true)))), "b", "remembered before 2026.44.9");
+        assert_eq!(dir_of(last_library(saved(Some(local("a")), Some("b"), Some(false)))), "none");
+        assert_eq!(dir_of(last_library(saved(None, None, None))), "none");
     }
 
     #[test]
