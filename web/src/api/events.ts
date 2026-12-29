@@ -53,18 +53,23 @@ export async function reloadAfterWrite(queryClient: QueryClient, keys: readonly 
   for (const key of ownReloads(keys, live)) await queryClient.invalidateQueries({ queryKey: [key] });
 }
 
-/** How long library changes are gathered into one reload. */
+/** Library changes that follow one another reload the views this often at most. */
 export const RELOAD_DELAY = 300;
+/** A change after a quiet time waits only this long, for those that come together with it. */
+export const FIRST_DELAY = 30;
 
-/** `run`, once, `ms` after the first of any number of calls. */
-export function coalesced(run: () => void, ms: number): { call: () => void; cancel: () => void } {
+/** `run`, once for any number of calls: `first` ms after a call, but not before `ms` have passed
+ * since it last ran. */
+export function coalesced(run: () => void, ms: number, first: number): { call: () => void; cancel: () => void } {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let last = -Infinity;
   return {
     call: () => {
       timer ??= setTimeout(() => {
         timer = undefined;
+        last = performance.now();
         run();
-      }, ms);
+      }, Math.max(first, last + ms - performance.now()));
     },
     cancel: () => clearTimeout(timer),
   };
@@ -143,7 +148,7 @@ export function useServerEvents(onEvent?: (e: ServerEvent) => void): void {
     const reload = coalesced(() => {
       for (const key of staleKeys(whats)) void queryClient.invalidateQueries({ queryKey: [key] });
       whats.clear();
-    }, RELOAD_DELAY);
+    }, RELOAD_DELAY, FIRST_DELAY);
     const proto = location.protocol === "https:" ? "wss" : "ws";
     const stop = followEvents(`${proto}://${location.host}/api/events`, {
       event: (event) => {

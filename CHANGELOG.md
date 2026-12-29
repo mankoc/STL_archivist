@@ -73,6 +73,10 @@
 - **API:** in the answer of `/api/filter-tree`, `folders` is now a list per library folder with the names, depths and
   counts of the folders in it; `path_counts`, `scoped_path_counts`, `scoped_folders` and `new_folders` are gone. Only
   scripts of your own would notice.
+- **Edits show at once:** a cell edited in the table shows its new text right away instead of the old one for a third of
+  a second. If saving fails, the old text comes back with the message. Changes made elsewhere (another window, a mass
+  edit, a job) also show sooner: the first one after a quiet moment reloads the page's lists after 0.03 s instead of
+  0.3 s; when many come one after another, the lists are still reloaded at most every 0.3 s.
 
 ## 2026.52.2 — 2026-12-27
 

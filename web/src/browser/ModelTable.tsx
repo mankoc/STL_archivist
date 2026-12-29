@@ -4,7 +4,7 @@
 import { Anchor, Box, Center, Checkbox, Group, HoverCard, Image, Loader, Text, Tooltip, UnstyledButton } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconAlertTriangle, IconChevronDown, IconChevronUp, IconGripVertical, IconPhotoOff } from "@tabler/icons-react";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type ColumnDef,
   type ColumnSizingState,
@@ -16,13 +16,12 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, type Schemas, unwrap } from "../api/client";
-import { reloadAfterWrite } from "../api/events";
 import { baseName, formatDate, formatSize } from "../format";
 import type { FilterSpec } from "./filters";
 import { stars } from "./printing";
 import { type ColumnChoice, visible } from "./columns";
 import { rowTone, warningLines } from "./warnings";
-import { shownPath, webHref } from "./cells";
+import { type SavedCell, savedText, shownPath, webHref, withRow } from "./cells";
 import { CELL_CHOICES } from "./suggest";
 import { SuggestInput } from "./SuggestInput";
 import { blockIds, blocksFor } from "./rowBlocks";
@@ -222,9 +221,14 @@ function useThumbs(all: number[], blocks: number[], enabled: boolean): Map<numbe
 const CHECK_WIDTH = 34;
 const CORNER_WIDTH = 32;
 
-/** Save one cell (`PATCH /api/models/cells`). */
-async function saveCell(id: number, field: string, value: string) {
+/** Save one cell (`PATCH /api/models/cells`), and put the row as it is then into the table: the
+ * views are loaded again a moment later (`api/events.ts`), and tags and names may be saved in
+ * another form than typed. */
+async function saveCell(queryClient: QueryClient, id: number, field: string, value: string) {
   unwrap(await api.PATCH("/api/models/cells", { body: { edits: [{ id, field, value }] } }));
+  // It is saved also when this fails.
+  const fresh = await api.POST("/api/models/rows", { body: { ids: [id] } }).catch(() => undefined);
+  for (const row of fresh?.data?.rows ?? []) queryClient.setQueriesData<Row[]>({ queryKey: ["rows"] }, (old) => old && withRow(old, row));
 }
 
 /** The values a cell of `field` suggests (`suggest.ts`), and whether it is a list. */
@@ -271,6 +275,8 @@ function CellEditor(props: { initial: string; options: string[]; list: boolean; 
 export function ModelTable({ query, onSort, selection, onRowClick, onRowContextMenu, editable, choice, highlightWarnings, onMoveColumn, checkboxes, relativePaths = false, corner }: Props) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<{ id: number; column: number } | null>(null);
+  // Their cells show the new text already.
+  const [saving, setSaving] = useState<SavedCell[]>([]);
   const ids = useModelIds(query);
   const all = ids.data ?? NO_IDS;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -482,6 +488,7 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
               {table.getHeaderGroups()[0].headers.map((h, i) => {
                 const c = shown[i];
                 const isEditing = editing?.id === id && editing.column === i && row;
+                const saved = savedText(saving, id, c.id);
                 return (
                   <div
                     key={h.id}
@@ -498,14 +505,20 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
                         onDone={async (value) => {
                           setEditing(null);
                           if (value === null) return;
+                          const cell = { id, column: c.id, text: value };
+                          setSaving((s) => [...s, cell]);
                           try {
-                            await saveCell(id, c.field!, value);
-                            await reloadAfterWrite(queryClient, ["rows"]);
+                            await saveCell(queryClient, id, c.field!, value);
                           } catch (err) {
                             notifications.show({ color: "red", title: "Could not save", message: String((err as Error).message) });
+                          } finally {
+                            setSaving((s) => s.filter((x) => x !== cell));
                           }
                         }}
                       />
+                    ) : row && saved !== undefined ? (
+                      // The title keeps the sign of its warnings.
+                      c.id === "title" ? <TitleCell row={{ ...row, title: saved || null }} /> : saved
                     ) : row ? (
                       c.render(row, { relativePaths, thumbs })
                     ) : i === 0 ? (
