@@ -47,6 +47,13 @@
   4000 pixels) at a half or a quarter of their size, which takes little more than half the time. New thumbnails differ
   invisibly from those made before; the existing ones stay, and so does the format of the hashes that Duplicates and
   Find by Image use.
+- **Crawls without pauses:** the workers read archives ahead while earlier ones are being recorded; until now they
+  waited for each other and for the database after every 50 archives. *Rescan* and *Generate Thumbnails* work the
+  same way. *Parallel workers* is now as many as the server has processors (up to 32) unless you set a number; it was
+  half of them, up to 8. The workers run at a low priority, so that other programs and the pages go first, and
+  UnRAR uses one thread for each archive they read, which takes a quarter less of the processors' time.
+- **Where a crawl's time went:** the last line of a crawl's log says how long the listing, the archives and the
+  `METADATA.7z` files took, and what the workers spent it on: reading and unpacking, or making thumbnails.
 
 ## 2026.52.2 — 2026-12-27
 

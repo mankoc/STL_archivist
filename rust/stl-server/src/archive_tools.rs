@@ -1,10 +1,11 @@
 //! Archive tools on selected models (the desktop browser's context menu):
 //! Rescan, Generate Thumbnails, Delete Files, and Warning Details.
 
-use rayon::prelude::*;
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+use stl_core::ahead;
 use stl_core::control::Control;
 use stl_core::rescan::{self, Options};
 use stl_core::rules::{self, Checks, PresupportPatterns};
@@ -50,11 +51,45 @@ fn apply_folder_pattern(lib: &Library, roots: &Roots, id: i64, path: &str) -> Re
     }
 }
 
-/// The crawl's workers, and how many models to give them at a time: archives are
-/// read and converted in parallel, while the writes stay in order.
-fn workers(settings: &LibrarySettings) -> Result<(rayon::ThreadPool, usize), String> {
-    let n = settings.max_workers().max(1);
-    Ok((rayon::ThreadPoolBuilder::new().num_threads(n).build().map_err(|e| e.to_string())?, n * 2))
+/// `read` done to each model's archive (its path, size, time and hash as recorded) by the crawl's
+/// workers, and the results given to `store` in order, with the model's number in `ids` from 1,
+/// until the job is stopped. Models without a record are passed over.
+fn each_archive<R: Send>(
+    lib: &Library,
+    settings: &LibrarySettings,
+    ctl: &Control,
+    ids: &[i64],
+    read: impl Fn(&str, Option<i64>, Option<i64>, &str) -> R + Sync,
+    mut store: impl FnMut(usize, i64, String, R) -> Result<(), String>,
+) -> Result<(), String> {
+    let pool = ahead::workers(settings.max_workers()).map_err(|e| e.to_string())?;
+    ctl.set_total(ids.len() as u64);
+    let records = ids.iter().enumerate().map(|(k, &id)| (k + 1, id, lib.db.with(|c| jobs_db::rescan_state(c, id)).map_err(db_err)));
+    ahead::in_order(
+        &pool,
+        records,
+        |(k, id, record)| {
+            let found = match record? {
+                Some((Some(path), size, mtime, hash)) if !ctl.is_stopped() => {
+                    let result = read(&path, size, mtime, &hash);
+                    Some((path, result))
+                }
+                _ => None,
+            };
+            Ok::<_, String>((k, id, found))
+        },
+        |done| {
+            let (k, id, found) = done?;
+            if ctl.is_stopped() {
+                return Ok(ControlFlow::Break(()));
+            }
+            ctl.advance(1);
+            if let Some((path, result)) = found {
+                store(k, id, path, result)?;
+            }
+            Ok(ControlFlow::Continue(()))
+        },
+    )
 }
 
 /// Rescan: re-read each archive's metadata, rules and hash, keeping user edits
@@ -63,41 +98,24 @@ pub fn rescan_models(lib: &Library, ctl: &Control, log: &dyn Fn(String), ids: &[
     let settings = LibrarySettings::load(&lib.config.data_dir);
     let opts = options(lib, &settings)?;
     let roots = lib.db.with(Roots::load).map_err(db_err)?;
-    let (pool, chunk) = workers(&settings)?;
-    ctl.set_total(ids.len() as u64);
     let mut out = Outcome::default();
-    for chunk in ids.chunks(chunk) {
-        if ctl.is_stopped() {
-            break;
-        }
-        let mut models = Vec::with_capacity(chunk.len());
-        for &id in chunk {
-            match lib.db.with(|c| jobs_db::rescan_state(c, id)).map_err(db_err)? {
-                Some((Some(path), size, mtime, hash)) => models.push((id, path, size, mtime, hash)),
-                _ => ctl.advance(1),
+    let read = |path: &str, size, mtime, hash: &str| rescan::rescan(path, size, mtime, hash, &opts);
+    each_archive(lib, &settings, ctl, ids, read, |_, id, path, read| {
+        let applied = match read {
+            Ok(values) => lib.db.with_tx(|tx| Ok::<_, rusqlite::Error>(jobs_db::apply_rescan(tx, id, &values))).map_err(db_err)?.map_err(|e| e.to_string()),
+            Err(e) => Err(e),
+        };
+        match applied {
+            Ok(true) => {
+                apply_folder_pattern(lib, &roots, id, &path)?;
+                out.done += 1;
+                out.touched.push(path);
             }
+            Ok(false) => {}
+            Err(e) => log(format!("{}: {e}", file_name(&path))),
         }
-        let read: Vec<_> =
-            pool.install(|| models.par_iter().map(|(_, path, size, mtime, hash)| rescan::rescan(path, *size, *mtime, hash, &opts)).collect());
-        for ((id, path, ..), read) in models.into_iter().zip(read) {
-            ctl.advance(1);
-            match read {
-                Ok(values) => {
-                    let applied = lib.db.with_tx(|tx| Ok::<_, rusqlite::Error>(jobs_db::apply_rescan(tx, id, &values))).map_err(db_err)?;
-                    match applied {
-                        Ok(true) => {
-                            apply_folder_pattern(lib, &roots, id, &path)?;
-                            out.done += 1;
-                            out.touched.push(path);
-                        }
-                        Ok(false) => {}
-                        Err(e) => log(format!("{}: {e}", file_name(&path))),
-                    }
-                }
-                Err(e) => log(format!("{}: {e}", file_name(&path))),
-            }
-        }
-    }
+        Ok(())
+    })?;
     opts.patterns.gave_up().into_iter().for_each(log);
     Ok(out)
 }
@@ -109,48 +127,34 @@ pub fn generate_thumbnails(lib: &Library, ctl: &Control, log: &dyn Fn(String), i
     let mut opts = options(lib, &settings)?;
     opts.render_previews |= render;
     let size = settings.max_thumb_size();
-    let (pool, chunk) = workers(&settings)?;
-    ctl.set_total(ids.len() as u64);
     let mut out = Outcome::default();
-    let mut position = 0;
-    for chunk in ids.chunks(chunk) {
-        if ctl.is_stopped() {
-            log("Thumbnail generation cancelled".into());
-            break;
-        }
-        let mut models = Vec::with_capacity(chunk.len());
-        for &id in chunk {
-            position += 1;
-            match lib.db.with(|c| jobs_db::rescan_state(c, id)).map_err(db_err)? {
-                Some((Some(path), ..)) => models.push((position, id, path)),
-                _ => ctl.advance(1),
+    let read = |path: &str, _, _, _: &str| rescan::thumbnails(path, max, size, &opts);
+    each_archive(lib, &settings, ctl, ids, read, |k, id, path, made| {
+        log(format!("[{k}/{}] {}", ids.len(), file_name(&path)));
+        let t = match made {
+            Ok(t) => t,
+            Err(e) => {
+                log(format!("  WARNING: {e}, skipping"));
+                return Ok(());
             }
+        };
+        for f in &t.failed {
+            log(format!("  WARNING: thumbnail conversion failed for {f}"));
         }
-        let made: Vec<_> = pool.install(|| models.par_iter().map(|(_, _, path)| rescan::thumbnails(path, max, size, &opts)).collect());
-        for ((k, id, path), made) in models.into_iter().zip(made) {
-            ctl.advance(1);
-            log(format!("[{}/{}] {}", k, ids.len(), file_name(&path)));
-            let t = match made {
-                Ok(t) => t,
-                Err(e) => {
-                    log(format!("  WARNING: {e}, skipping"));
-                    continue;
-                }
-            };
-            for f in &t.failed {
-                log(format!("  WARNING: thumbnail conversion failed for {f}"));
-            }
-            let stored = lib
-                .db
-                .with_tx(|tx| jobs_db::replace_thumbnails(tx, Some(&lib.thumbs), id, &t.thumbs, t.warning.as_deref()))
-                .map_err(db_err)?;
-            if let Some((n, drops)) = stored {
-                lib.drop_thumbs(&drops).map_err(db_err)?;
-                log(format!("  {n} thumbnail(s) stored"));
-                out.done += 1;
-                out.touched.push(path);
-            }
+        let stored = lib
+            .db
+            .with_tx(|tx| jobs_db::replace_thumbnails(tx, Some(&lib.thumbs), id, &t.thumbs, t.warning.as_deref()))
+            .map_err(db_err)?;
+        if let Some((n, drops)) = stored {
+            lib.drop_thumbs(&drops).map_err(db_err)?;
+            log(format!("  {n} thumbnail(s) stored"));
+            out.done += 1;
+            out.touched.push(path);
         }
+        Ok(())
+    })?;
+    if ctl.is_stopped() {
+        log("Thumbnail generation cancelled".into());
     }
     opts.patterns.gave_up().into_iter().for_each(log);
     Ok(out)

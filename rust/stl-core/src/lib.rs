@@ -4,6 +4,7 @@
 //! reading, hashing, the crawler and the services. It has no UI or HTTP
 //! dependency; `stl-server` puts both on top.
 
+pub mod ahead;
 pub mod archive;
 pub mod ask;
 pub mod avif;

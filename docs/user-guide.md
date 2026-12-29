@@ -92,6 +92,14 @@ Jobs page, and you can leave the page, close the browser or use the app meanwhil
 one at a time; new ones wait their turn. The stop button stops a job at its next safe point,
 keeping the work already done.
 
+A crawl uses every processor of the server, at a low priority: other programs and the pages go
+first (*Settings → Library → Parallel workers* sets another number). The last line of its log
+says where the time went, for example: *Took 12 min 5 s: 4.0 s listing, 11 min 40 s on the
+archives, 21 s on METADATA.7z files. The 16 workers spent 61% of that time reading and unpacking
+files and 30% making thumbnails; the database took 6% of it.* Workers that mostly read are
+waiting for the disk or the network; workers that mostly make thumbnails would gain from fewer
+*Thumbnails per archive*.
+
 Later crawls are quick: a crawl opens only new and changed archives (an archive whose size
 and modification time match its record is skipped without being opened). Moved archives are
 recognised by their content and keep their record, edits and images. A folder copied with
@@ -601,7 +609,8 @@ at the bottom of the page.
   elsewhere since the page read them it saves nothing: the page shows them again with your
   changes on top, to check and save again):
   - *Crawler* — thumbnails per archive, thumbnail size, the size of model viewer captures
-    (the thumbnail size unless set), parallel workers, crawl subfolders, **make thumbnails of
+    (the thumbnail size unless set), parallel workers (as many as the server has processors
+    unless set, up to 32), crawl subfolders, **make thumbnails of
     PDFs** (on by default: a PDF's first page becomes one of the archive's thumbnails, with
     pdfium; off, crawls do not read PDFs, and *Maintenance → Remove PDF images* removes those
     already made), **pictures of slicer files** (on by default: an archive without images takes

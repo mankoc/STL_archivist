@@ -107,13 +107,14 @@ impl LibrarySettings {
         self.0.get("max_thumbnails").and_then(Value::as_u64).map_or(MAX_THUMBS_DEFAULT, |n| n.min(MAX_THUMBNAILS_MAX as u64) as usize)
     }
 
-    /// Default: half the logical CPUs, clamped to 2..=8 (`_platform_defaults`).
+    /// Default: every logical processor, 2 to 32 (the workers run in the background,
+    /// `stl_proc::in_background`).
     pub fn max_workers(&self) -> usize {
         let cpus = std::thread::available_parallelism().map_or(2, |n| n.get());
         self.0
             .get("max_workers")
             .and_then(Value::as_u64)
-            .map_or_else(|| (cpus / 2).clamp(2, 8), |n| n.clamp(1, MAX_WORKERS_MAX as u64) as usize)
+            .map_or_else(|| cpus.clamp(2, 32), |n| n.clamp(1, MAX_WORKERS_MAX as u64) as usize)
     }
 
     pub fn recurse_subdirs(&self) -> bool {

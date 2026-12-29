@@ -16,6 +16,7 @@
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use super::{ArchiveError, ArchiveMember};
@@ -679,19 +680,39 @@ fn unrar_time_limit(decoded: u64) -> Duration {
 
 /// The UnRAR run that prints `members`. `-cfg-`: without its configuration file, whose
 /// lookup takes longer than starting it (50 ms against 15 on Windows) and whose switches
-/// could change what it prints.
-fn unrar_command(path: &Path, unrar: &str, members: &[&str]) -> Command {
+/// could change what it prints. `alone`: without threads of its own.
+fn unrar_command(path: &Path, unrar: &str, members: &[&str], alone: bool) -> Command {
     let names = members.iter().map(|m| m.replace('/', std::path::MAIN_SEPARATOR_STR));
     let mut cmd = Command::new(unrar);
-    cmd.args(["p", "-cfg-", "-inul", "-p-", "-@", "--"]).arg(path).args(names);
+    cmd.args(["p", "-cfg-", "-inul", "-p-", "-@"]).args(alone.then_some("-mt1")).arg("--").arg(path).args(names);
     stl_proc::no_console(&mut cmd);
     cmd
+}
+
+/// Whether this UnRAR can be told to use one thread; one built without threads ends with an
+/// error. Asked once.
+fn takes_threads(unrar: &str) -> bool {
+    static ANSWER: Mutex<Option<(String, bool)>> = Mutex::new(None);
+    let mut answer = ANSWER.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((of, takes)) = &*answer
+        && of == unrar
+    {
+        return *takes;
+    }
+    let mut cmd = Command::new(unrar);
+    stl_proc::no_console(cmd.args(["-cfg-", "-inul", "-mt1"]));
+    let takes = cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+    *answer = Some((unrar.to_string(), takes));
+    takes
 }
 
 /// What UnRAR prints for `members`, one after the other in archive order: at
 /// most `cap` bytes, and nothing when it takes longer than `limit` (an error).
 fn unrar_print(path: &Path, unrar: &str, members: &[&str], cap: u64, limit: Duration) -> Result<Vec<u8>, ArchiveError> {
-    run_capped(&mut unrar_command(path, unrar, members), cap, limit)?.ok_or_else(|| {
+    // Its threads take a third more of the processors' time than one does, which pays only
+    // where they have nothing else to do.
+    let alone = stl_proc::is_in_background() && takes_threads(unrar);
+    run_capped(&mut unrar_command(path, unrar, members, alone), cap, limit)?.ok_or_else(|| {
         let e = std::io::Error::new(std::io::ErrorKind::TimedOut, format!("UnRAR did not finish within {} s", limit.as_secs()));
         ArchiveError::Io(e)
     })
@@ -822,10 +843,14 @@ mod tests {
 
     #[test]
     fn unrar_gets_its_switches_before_the_names() {
-        let cmd = unrar_command(Path::new("a.rar"), "unrar", &["dir/front.png", "b.png"]);
-        let args: Vec<String> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        let args = |alone| -> Vec<String> {
+            let cmd = unrar_command(Path::new("a.rar"), "unrar", &["dir/front.png", "b.png"], alone);
+            cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect()
+        };
         let front = ["dir", "front.png"].join(std::path::MAIN_SEPARATOR_STR);
-        assert_eq!(args, ["p", "-cfg-", "-inul", "-p-", "-@", "--", "a.rar", &front, "b.png"]);
+        assert_eq!(args(false), ["p", "-cfg-", "-inul", "-p-", "-@", "--", "a.rar", &front, "b.png"]);
+        assert_eq!(args(true), ["p", "-cfg-", "-inul", "-p-", "-@", "-mt1", "--", "a.rar", &front, "b.png"]);
+        assert!(!takes_threads("no such program"));
     }
 
     #[test]
