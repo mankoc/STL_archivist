@@ -135,6 +135,7 @@ jobs:
         with:
           workspaces: rust
           key: deb-desktop
+          prefix-key: v1-rust # raise it when a build uses other features: a full match is never saved again
 
       - name: Cache the Tauri CLI
         id: tauri-cli
@@ -147,13 +148,14 @@ jobs:
         if: steps.tauri-cli.outputs.cache-hit != 'true'
         run: cargo install tauri-cli --version "$TAURI_CLI_VERSION" --locked
 
+      # As in build.ps1: the server and the app in one build, then the package.
       - name: Desktop app
-        working-directory: rust
+        working-directory: rust/stl-desktop
         env:
           STL_BUILD: ${{ inputs.build_label }}
         run: |
-          cargo build --release -p stl-server -p stl-desktop
-          cd stl-desktop && cargo tauri build --config tauri.deb.json --bundles deb
+          cargo tauri build --config tauri.deb.json --config tauri.compile.json --no-bundle -- -p stl-server -p stl-desktop
+          cargo tauri bundle --config tauri.deb.json --bundles deb
 
       - name: Show it
         run: |

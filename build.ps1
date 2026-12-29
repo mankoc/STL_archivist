@@ -27,26 +27,30 @@ try {
     Pop-Location
 
     Write-Host "== Server and desktop shell"
-    Push-Location "$root\rust"
-    cargo build --release -p stl-server -p stl-desktop
+    Push-Location "$root\rust\stl-desktop"
+    if ($Installer) {
+        # Tauri's build, with a feature and the program's properties that a plain one lacks: the
+        # server goes along, so that nothing is compiled twice. tauri.compile.json leaves out the
+        # files to pack, which would have to be there before the server is built.
+        cargo tauri build --config tauri.bundle.json --config tauri.compile.json --no-bundle -- -p stl-server -p stl-desktop
+    } else {
+        cargo build --release -p stl-server -p stl-desktop
+    }
     if ($LASTEXITCODE) { throw "cargo build failed" }
 
     if ($Installer) {
         Write-Host "== Installer"
         # tauri.bundle.json adds the server and the web client (installed beside the
         # shell, where it looks for them); kept apart so plain builds need neither.
-        Push-Location "stl-desktop"
-        # Tauri downloads NSIS from GitHub, which sometimes answers 504: try again
-        # (the binaries are built by then, so a retry only bundles).
+        # Tauri downloads NSIS from GitHub, which sometimes answers 504: try again.
         foreach ($attempt in 1..3) {
-            cargo tauri build --config tauri.bundle.json
+            cargo tauri bundle --config tauri.bundle.json
             if (-not $LASTEXITCODE) { break }
             if ($attempt -eq 3) { throw "installer build failed" }
             Write-Host "Installer build failed (attempt $attempt of 3); trying again in 30 s"
             Start-Sleep -Seconds 30
         }
-        Pop-Location
-        Get-ChildItem "target\release\bundle\nsis\*.exe" | ForEach-Object { Write-Host "Installer: $($_.FullName)" }
+        Get-ChildItem "..\target\release\bundle\nsis\*.exe" | ForEach-Object { Write-Host "Installer: $($_.FullName)" }
     }
     Pop-Location
     Write-Host "Done. Run rust\target\release\stl-desktop.exe"
