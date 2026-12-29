@@ -1,10 +1,10 @@
 //! `stl-server health` (Docker's health check) against a served library.
 
-mod common;
-
 use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
+
+use crate::common;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn health_answers_for_a_running_server_and_fails_without_one() {

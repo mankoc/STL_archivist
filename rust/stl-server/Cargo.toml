@@ -4,6 +4,8 @@ description = "StlArchivist server: HTTP + WebSocket API over stl-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+# The tests are two programs, not one per file: see tests/all.rs.
+autotests = false
 
 [dependencies]
 base64 = "0.22.1"
@@ -44,6 +46,12 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Stora
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.191"
+
+[[test]]
+name = "all"
+
+[[test]]
+name = "tools"
 
 [dev-dependencies]
 http-body-util = "0.1.5"

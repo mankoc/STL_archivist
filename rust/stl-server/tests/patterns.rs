@@ -1,13 +1,11 @@
 //! The path pattern each folder was crawled with is kept: later crawls of the
 //! library, monitored ones included, and rescans use the same one.
 
-mod common;
-
 use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
 
-use common::{TestLib, call, empty_library};
+use crate::common::{TestLib, call, empty_library};
 use serde_json::{Value, json};
 use stl_server::accounts::Role;
 

@@ -3,8 +3,6 @@
 //! for a different CLIP model, and with `compute: workers` a job waits for it
 //! (and, waiting, gives a job to pause).
 
-mod common;
-
 use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
@@ -12,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use axum::http::StatusCode;
-use common::{TestLib, call, library_with};
+use crate::common::{TestLib, call, library_with};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use stl_server::accounts::Role;

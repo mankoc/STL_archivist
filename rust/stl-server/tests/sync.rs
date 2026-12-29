@@ -2,14 +2,12 @@
 //! previews, pull and push with path rules, only missing thumbnails sent, and
 //! the refusals (an expired sign-in, a remote that is this server).
 
-mod common;
-
 use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
 
 use axum::http::StatusCode;
-use common::{TestLib, call, empty_library};
+use crate::common::{self, TestLib, call, empty_library};
 use serde_json::{Value, json};
 use stl_server::accounts::Role;
 

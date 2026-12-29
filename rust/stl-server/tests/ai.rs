@@ -1,8 +1,6 @@
 //! The AI tagger against a stand-in OpenAI-compatible server (`ai.url`): the
 //! suggestion job, saving a reviewed suggestion, and the batch job.
 
-mod common;
-
 use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -11,7 +9,7 @@ use std::time::Duration;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use common::{TestLib, call, empty_library, library_with};
+use crate::common::{TestLib, call, empty_library, library_with};
 use serde_json::{Value, json};
 use stl_server::accounts::Role;
 

@@ -1,11 +1,9 @@
 //! Editing over HTTP: cell edits, the editor, the mass editor, deletes,
 //! images, lookups; roles and sidecar refreshes.
 
-mod common;
-
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use common::{LOCAL, TestLib, call, empty_library, send_from};
+use crate::common::{self, LOCAL, TestLib, call, empty_library, send_from};
 use serde_json::{Value, json};
 use stl_server::accounts::Role;
 

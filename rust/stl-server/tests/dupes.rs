@@ -1,13 +1,11 @@
 //! The duplicate finder jobs: content, images (dHash) and metadata.
 
-mod common;
-
 use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
 
 use axum::http::StatusCode;
-use common::{TestLib, call, empty_library};
+use crate::common::{TestLib, call, empty_library};
 use serde_json::{Value, json};
 use stl_server::accounts::Role;
 use stl_server::jobs::ServerEvent;

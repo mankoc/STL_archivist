@@ -1,9 +1,7 @@
 //! Library settings over HTTP: defaults, admin-only changes, unknown keys kept.
 
-mod common;
-
 use axum::http::StatusCode;
-use common::{call, empty_library};
+use crate::common::{self, call, empty_library};
 use stl_server::accounts::Role;
 
 #[tokio::test]
