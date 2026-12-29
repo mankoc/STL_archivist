@@ -145,6 +145,8 @@
   settings an installer needs. The server and the app are now compiled together, once, with those settings: 5 minutes
   instead of 7½ on the computer it was measured on, and about 2 minutes less on GitHub, also for the Linux desktop package.
   The installer holds the same files as before.
+- **Web tests on a busy computer (development):** a test may take 30 s instead of 5 before it counts as hanging. Beside a
+  compiler that uses every processor, one could stand still that long and fail.
 
 ## 2026.52.2 — 2026-12-27
 

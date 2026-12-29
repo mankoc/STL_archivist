@@ -15,6 +15,8 @@ export default defineConfig({
     environment: "node",
     globals: true,
     css: false,
+    // Only for tests that hang: beside a compiler on all processors, one can stand still for over 5 s.
+    testTimeout: 30_000,
     // The Playwright suite (`npm run e2e`).
     exclude: [...configDefaults.exclude, "e2e/**"],
   },
