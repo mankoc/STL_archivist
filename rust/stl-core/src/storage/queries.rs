@@ -10,7 +10,9 @@
 //! * creator and source compare the exact value, as the pane lists and counts them;
 //! * folders are found by library folder and relative folder ([`folder_conditions`]).
 //!
-//! File-type values use `pathlib.WindowsPath` semantics ([`WinPath`]).
+//! The pane's sections run side by side ([`SECTIONS`]). Under a filter each is about the models that
+//! match the other sections' values: those are read first ([`Scope`]), once for the sections
+//! that share them, and handed to every query as a set.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -19,7 +21,7 @@ use rusqlite::{Connection, params_from_iter};
 
 use super::libraries::Roots;
 use super::{Result, like_literal};
-use crate::winpath::WinPath;
+use crate::winpath::suffix_of;
 
 /// Filter-pane sections, in display order (`FACETS`).
 pub const FACETS: &[&str] = &[
@@ -116,7 +118,7 @@ pub fn prune_ancestor_paths(paths: &[&str]) -> Vec<String> {
 }
 
 /// A SQL fragment with its parameters.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 struct Sql {
     text: String,
     params: Vec<Value>,
@@ -709,24 +711,29 @@ pub fn model_summary(conn: &Connection, model_id: i64) -> Result<Option<Vec<(Str
 
 // ── Filter pane ──────────────────────────────────────────────────────────────
 
-/// Count/value keys: `(kind, value)` as the Python payload uses them.
+/// What is counted: the models with a value of a facet (a text, or the id of a lookup's row),
+/// released in a month or a year, or with any value of a facet or a mark (see [`GROUPS`]).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Key {
-    Text(String, String),
-    Int(String, i64),
+    Text(&'static str, String),
+    Int(&'static str, i64),
     Month(i64, Option<i64>),
     Year(i64),
-    Group(String),
+    Group(&'static str),
 }
+
+pub type Counts = HashMap<Key, i64>;
 
 /// A collection with its subcollections: `(name, id, [(sub name, sub id)])`.
 pub type Collection = (String, i64, Vec<(String, i64)>);
 
-/// What `filter_tree_data` returns.
+/// The filter pane's lists and counts.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct FilterTree {
-    pub counts: HashMap<Key, i64>,
-    pub scoped_counts: HashMap<Key, i64>,
+    /// Over the whole library.
+    pub counts: Counts,
+    /// Under a filter: over the models that match the other sections'.
+    pub scoped_counts: Counts,
     pub creators: Vec<String>,
     pub tags: Vec<String>,
     pub sources: Vec<String>,
@@ -752,24 +759,6 @@ impl Show {
     fn get(&self, k: &str) -> bool {
         self.0.contains(k)
     }
-}
-
-fn rows_i64_text(conn: &Connection, sql: &str, params: &[Value]) -> Result<Vec<(Value, i64)>> {
-    let mut st = conn.prepare(sql)?;
-    st.query_map(params_from_iter(params.iter()), |r| Ok((r.get::<_, Value>(0)?, r.get::<_, i64>(1)?)))?.collect()
-}
-
-fn key_for(kind: &str, v: Value) -> Option<Key> {
-    match v {
-        Value::Text(s) => Some(Key::Text(kind.into(), s)),
-        Value::Integer(i) => Some(Key::Int(kind.into(), i)),
-        _ => None,
-    }
-}
-
-/// Python's `str.rstrip("_id")`: strip any trailing `_`, `i`, `d`.
-fn rstrip_id(kind: &str) -> &str {
-    kind.trim_end_matches(['_', 'i', 'd'])
 }
 
 /// The folders below the root of a library folder that hold archives, in the order of a walk
@@ -821,21 +810,26 @@ impl FolderList {
 
 /// The library folders that hold archives (in scope), each with its folders. A library folder
 /// inside another counts in the folders above it there: choosing one of them shows its archives.
-fn folder_lists(conn: &Connection, sc: Option<&Sql>) -> Result<Vec<FolderList>> {
+fn folder_lists(s: &Section) -> Result<Vec<FolderList>> {
     let mut found: BTreeMap<i64, Vec<(String, i64)>> = BTreeMap::new();
-    let (scope, params) = sc.map_or(("1".into(), Vec::new()), |sc| (format!("id IN ({})", sc.text), sc.params.clone()));
-    let mut st = conn.prepare(&format!("SELECT library_id, rel_folder, count(*) FROM models WHERE {scope} GROUP BY library_id, rel_folder"))?;
-    let mut rows = st.query(params_from_iter(params))?;
-    while let Some(row) = rows.next()? {
-        found.entry(row.get(0)?).or_default().push((row.get(1)?, row.get(2)?));
-    }
-    let roots = Roots::load(conn)?;
+    // Counted here, in half the time that `GROUP BY` takes.
+    let sql = format!("SELECT library_id, rel_folder FROM models WHERE {} ORDER BY library_id, rel_folder", s.holds("id"));
+    s.each(&sql, |r| {
+        let folders = found.entry(r.get(0)?).or_default();
+        let folder = r.get_ref(1)?.as_str()?;
+        match folders.last_mut() {
+            Some((last, n)) if last == folder => *n += 1,
+            _ => folders.push((folder.to_string(), 1)),
+        }
+        Ok(())
+    })?;
+    let roots = Roots::load(&*s.pool.get()?)?;
     let mut lists: Vec<FolderList> = Vec::new();
     for (id, mut folders) in found {
         let root = roots.root(id).map(|root| crate::relpath::posix_join(root, "")).unwrap_or_default();
         // Part by part, as a walk goes: `A/x` before `A b`, though a space sorts before a slash.
-        let parts = |folder: &str| folder.bytes().map(|b| if b == b'/' { 0 } else { b as u16 + 1 }).collect::<Vec<_>>();
-        folders.sort_by_cached_key(|(folder, _)| parts(folder));
+        let part = |b: u8| if b == b'/' { 0 } else { b as u16 + 1 };
+        folders.sort_by(|(a, _), (b, _)| a.bytes().map(part).cmp(b.bytes().map(part)));
         let mut list = FolderList { id, root, ..Default::default() };
         let mut way = Vec::new();
         for (folder, n) in folders {
@@ -854,48 +848,101 @@ fn folder_lists(conn: &Connection, sc: Option<&Sql>) -> Result<Vec<FolderList>> 
     Ok(lists)
 }
 
-/// The sections of `show` at once, each on a connection of `pool`: on a hard disk
-/// the reads of several indexes queue together instead of one after the other.
-fn sections_parallel(pool: &super::pool::Pool, scopes: &Scopes, show: &Show, counts: bool) -> Result<FilterTree> {
+/// The models a section lists and counts the values of: those that match every other
+/// section's filter.
+struct Scope {
+    models: i64,
+    /// What [`Scope::holds`] compares with. A large part of the library: a bit for each id (see
+    /// `in_bits` in [`super::add_path_functions`]), asked about each entry of the index a
+    /// section reads. A small one: the ids as JSON, which lead to the entries.
+    ids: Value,
+}
+
+impl Scope {
+    /// `last`: the largest id of a model, which is about how many there are.
+    fn of(ids: &[i64], last: i64) -> Scope {
+        let few = (ids.len() as i64) * 10 < last || ids.iter().any(|&id| id < 0);
+        let value = if few {
+            Value::Text(super::id_json(ids))
+        } else {
+            let last = ids.iter().copied().fold(last, i64::max);
+            let mut bits = vec![0; last as usize / 8 + 1];
+            for &id in ids {
+                bits[id as usize / 8] |= 1 << (id % 8);
+            }
+            Value::Blob(bits)
+        };
+        Scope { models: ids.len() as i64, ids: value }
+    }
+
+    fn few(&self) -> bool {
+        matches!(self.ids, Value::Text(_))
+    }
+
+    /// That `column`, a model's id, is one of them, given [`Scope::ids`] as the only parameter.
+    fn holds(&self, column: &str) -> String {
+        if self.few() { format!("{column} IN (SELECT value FROM json_each(?1))") } else { format!("in_bits(?1, {column})") }
+    }
+}
+
+/// Per facet its section's scope, where the filter gives it one.
+type Scopes = HashMap<&'static str, std::sync::Arc<Scope>>;
+
+fn scopes_of(pool: &super::pool::Pool, spec: &FilterSpec) -> Result<Scopes> {
     use rayon::prelude::*;
-    let parts = SECTIONS
-        .par_iter()
-        .map(|section| {
-            let conn = pool.get()?;
-            let mut ft = FilterTree::default();
-            section(&conn, scopes, show, counts, &mut ft)?;
-            Ok(ft)
-        })
-        .collect::<Result<Vec<_>>>()?;
+    let conn = pool.get()?;
+    let folders = folder_conditions(&conn, spec, "models")?;
+    let last = conn.query_row("SELECT coalesce(max(id), 0) FROM models", [], |r| r.get(0))?;
+    drop(conn);
+    // Most sections have the same one: each is read once.
+    let mut wanted: Vec<(Sql, Vec<&'static str>)> = Vec::new();
+    for &facet in FACETS {
+        let Some(w) = Sql::and(conditions(spec, "models", Some(facet), &folders)) else { continue };
+        match wanted.iter_mut().find(|(other, _)| *other == w) {
+            Some((_, facets)) => facets.push(facet),
+            None => wanted.push((w, vec![facet])),
+        }
+    }
+    let read = wanted.into_par_iter().map(|(w, facets)| {
+        let conn = pool.get()?;
+        let mut st = conn.prepare(&format!("SELECT models.id FROM models WHERE {}", w.text))?;
+        let ids = st.query_map(params_from_iter(w.params), |r| r.get(0))?.collect::<Result<Vec<i64>>>()?;
+        Ok((std::sync::Arc::new(Scope::of(&ids, last)), facets))
+    });
+    let read = read.collect::<Result<Vec<_>>>()?;
+    Ok(read.into_iter().flat_map(|(scope, facets)| facets.into_iter().map(move |f| (f, scope.clone()))).collect())
+}
+
+/// The pane's sections at once, each with connections of its own: on a hard disk the reads of
+/// several indexes queue together instead of one after the other.
+fn sections(pool: &super::pool::Pool, scopes: Option<&Scopes>, show: &Show, counts: bool) -> Result<FilterTree> {
+    use rayon::prelude::*;
+    let parts = SECTIONS.par_iter().map(|(facet, section)| {
+        let scope = scopes.and_then(|s| s.get(facet)).map(|s| &**s);
+        // Under a filter, a section that none of the others narrows has the library's counts.
+        let counts = counts && (scopes.is_none() || scope.is_some());
+        let mut ft = FilterTree::default();
+        section(&Section { pool, scope, show, counts }, &mut ft)?;
+        Ok(ft)
+    });
     let mut ft = FilterTree::default();
-    for part in parts {
+    for part in parts.collect::<Result<Vec<_>>>()? {
         ft.absorb(part);
     }
     Ok(ft)
 }
 
 /// The tree without a filter.
-pub fn filter_tree_parallel(pool: &super::pool::Pool, show: &Show, show_counts: bool) -> Result<FilterTree> {
-    sections_parallel(pool, &Scopes::default(), show, show_counts)
+pub fn filter_tree(pool: &super::pool::Pool, show: &Show, show_counts: bool) -> Result<FilterTree> {
+    sections(pool, None, show, show_counts)
 }
 
-/// The tree under a filter: each section's values, and with `show_counts` the
-/// scoped counts. The `counts` over the whole library do not depend on the
-/// filter, so they are left to the unfiltered tree, which is kept.
+/// The tree under a filter: each section's values, and with `show_counts` the scoped counts.
+/// The `counts` over the whole library do not depend on the filter, so they are left to the
+/// unfiltered tree, which is kept.
 pub fn scoped_tree(pool: &super::pool::Pool, spec: &FilterSpec, show: &Show, show_counts: bool) -> Result<FilterTree> {
-    let scopes = scopes_of(&*pool.get()?, spec)?;
-    let (sections, counts) = rayon::join(
-        || sections_parallel(pool, &scopes, show, false),
-        || {
-            let mut ft = FilterTree::default();
-            if show_counts {
-                scoped_counts(&*pool.get()?, &scopes, &mut ft)?;
-            }
-            Ok::<_, rusqlite::Error>(ft)
-        },
-    );
-    let mut ft = sections?;
-    ft.absorb(counts?);
+    let mut ft = sections(pool, Some(&scopes_of(pool, spec)?), show, show_counts)?;
+    ft.scoped_counts = std::mem::take(&mut ft.counts);
     ft.scoped = true;
     Ok(ft)
 }
@@ -948,574 +995,361 @@ impl FilterTree {
     }
 }
 
-/// One part of the tree: its counts (when asked) and its value list (when shown),
-/// so each index is read once.
-type Section = fn(&Connection, &Scopes, &Show, bool, &mut FilterTree) -> Result<()>;
+/// A section of the pane at work: where it reads, the models it is about (`None`: all), what the
+/// pane shows, and whether to count.
+struct Section<'a> {
+    pool: &'a super::pool::Pool,
+    scope: Option<&'a Scope>,
+    show: &'a Show,
+    counts: bool,
+}
 
-const SECTIONS: &[Section] = &[
-    library_section,
-    creator_section,
-    source_section,
-    sculptor_section,
-    collection_section,
-    subcollection_section,
-    category_section,
-    release_section,
-    presupports_section,
-    date_section,
-    warning_section,
-    marks_section,
-    filetype_section,
-    path_section,
-    tag_section,
-    scale_section,
+/// Each section by its facet: it reads its index once, for the counts and the list together.
+type ReadSection = fn(&Section, &mut FilterTree) -> Result<()>;
+
+const SECTIONS: &[(&str, ReadSection)] = &[
+    ("library", library_section),
+    ("creator", |s, ft| s.texts("creator", "author", &mut ft.counts, &mut ft.creators)),
+    ("source", |s, ft| s.texts("source", "source", &mut ft.counts, &mut ft.sources)),
+    ("sculptor", |s, ft| s.lookup("sculptor", ("sculptors", "sculptor_id"), &mut ft.counts, &mut ft.sculptors)),
+    ("collection", |s, ft| s.lookup("collection", ("collections", "collection_id"), &mut ft.counts, &mut ft.collections)),
+    ("subcollection", subcollection_section),
+    ("category", |s, ft| s.lookup("category", ("categories", "category_id"), &mut ft.counts, &mut ft.categories)),
+    ("release", |s, ft| s.lookup("release", ("releases", "release_id"), &mut ft.counts, &mut ft.releases)),
+    ("presupports", |s, ft| s.texts("presupports", "presupports", &mut ft.counts, &mut ft.presupports)),
+    ("date", date_section),
+    ("warning", warning_section),
+    ("rating", rating_section),
+    ("filetype", filetype_section),
+    ("path", path_section),
+    ("tag", tag_section),
+    ("scale", scale_section),
 ];
 
-/// Per section, the SELECT of ids matching every other filter (`facet_scopes`).
-fn scopes_of(conn: &Connection, spec: &FilterSpec) -> Result<Scopes> {
-    let folders = folder_conditions(conn, spec, "models")?;
-    let mut scopes = Scopes::default();
-    for &facet in FACETS {
-        let conds = conditions(spec, "models", Some(facet), &folders);
-        scopes
-            .0
-            .insert(facet, Sql::and(conds).map(|w| Sql::with(format!("SELECT models.id FROM models WHERE {}", w.text), w.params)));
-    }
-    Ok(scopes)
+/// How many models have each id of a lookup, and how many have any.
+#[derive(Default)]
+struct Used {
+    by_id: HashMap<i64, i64>,
+    models: i64,
 }
 
-/// Models per value of a `models` column, and the group's total.
-fn column_counts(conn: &Connection, col: &str, kind: &str, ft: &mut FilterTree) -> Result<()> {
-    let mut total = 0;
-    let col = column_of("models", col);
-    for (v, c) in rows_i64_text(conn, &format!("SELECT {col}, count(models.id) FROM models WHERE {col} IS NOT NULL GROUP BY {col}"), &[])? {
-        if let Some(k) = key_for(kind, v) {
-            ft.counts.insert(k, c);
+impl Section<'_> {
+    fn wanted(&self, shown: &str) -> bool {
+        self.counts || self.show.get(shown)
+    }
+
+    /// SQL: `column`, a model's id, is in scope. For a query of [`Section::each`].
+    fn holds(&self, column: &str) -> String {
+        self.scope.map_or("1".into(), |s| s.holds(column))
+    }
+
+    /// Call `row` with each row of `sql`, whose only parameter is that of [`Section::holds`].
+    fn each(&self, sql: &str, mut row: impl FnMut(&rusqlite::Row) -> Result<()>) -> Result<()> {
+        let conn = self.pool.get()?;
+        let mut st = conn.prepare(sql)?;
+        let mut rows = st.query(params_from_iter(self.scope.map(|s| &s.ids)))?;
+        while let Some(r) = rows.next()? {
+            row(r)?;
         }
-        total += c;
+        Ok(())
     }
-    ft.counts.insert(Key::Group(kind.into()), total);
-    Ok(())
+
+    /// A facet that is a text column of `models`: its values into `list`, in order.
+    fn texts(&self, facet: &'static str, shown: &str, counts: &mut Counts, list: &mut Vec<String>) -> Result<()> {
+        if !self.wanted(shown) {
+            return Ok(());
+        }
+        let mut models = 0;
+        let sql = format!("SELECT {facet}, count(*) FROM models WHERE {facet} IS NOT NULL AND {} GROUP BY {facet} ORDER BY {facet}", self.holds("id"));
+        self.each(&sql, |r| {
+            let (value, n): (String, i64) = (r.get(0)?, r.get(1)?);
+            if self.counts {
+                counts.insert(Key::Text(facet, value.clone()), n);
+                models += n;
+            }
+            if self.show.get(shown) && !value.is_empty() {
+                list.push(value);
+            }
+            Ok(())
+        })?;
+        if self.counts {
+            counts.insert(Key::Group(facet), models);
+        }
+        Ok(())
+    }
+
+    /// The list is every row of the lookup, and nothing is counted.
+    fn needs_no_models(&self) -> bool {
+        !self.counts && self.scope.is_none()
+    }
+
+    /// The models by a column of `models` that holds a lookup's id.
+    fn by_column(&self, column: &str) -> Result<Used> {
+        let mut used = Used::default();
+        if self.needs_no_models() {
+            return Ok(used);
+        }
+        let sql = format!("SELECT {column}, count(*) FROM models WHERE {column} IS NOT NULL AND {} GROUP BY {column}", self.holds("id"));
+        self.each(&sql, |r| {
+            let n = r.get(1)?;
+            used.by_id.insert(r.get(0)?, n);
+            used.models += n;
+            Ok(())
+        })?;
+        Ok(used)
+    }
+
+    /// The models by a lookup they may have several of: `column` of `table`, which links the two.
+    fn by_link(&self, table: &str, column: &str) -> Result<Used> {
+        use rayon::prelude::*;
+        if self.needs_no_models() {
+            return Ok(Used::default());
+        }
+        // Models have several each, so this is the longest read of all: in parts, side by side.
+        let last: i64 = self.pool.get()?.query_row(&format!("SELECT coalesce(max(model_id), 0) FROM {table}"), [], |r| r.get(0))?;
+        let quarter = last.max(0) / 4;
+        let cuts = match self.scope {
+            Some(scope) if scope.few() => vec![i64::MIN, i64::MAX],
+            _ => vec![i64::MIN, quarter, quarter * 2, quarter * 3, i64::MAX],
+        };
+        let parts = cuts.par_windows(2).map(|part| {
+            let mut used = Used::default();
+            let mut before = None;
+            // In the order of the primary key: the rows of a model come together.
+            let sql = format!(
+                "SELECT model_id, {column} FROM {table} WHERE {} AND model_id > {} AND model_id <= {} ORDER BY model_id",
+                self.holds("model_id"),
+                part[0],
+                part[1]
+            );
+            self.each(&sql, |r| {
+                let model: i64 = r.get(0)?;
+                used.models += (before.replace(model) != Some(model)) as i64;
+                *used.by_id.entry(r.get(1)?).or_default() += 1;
+                Ok(())
+            })?;
+            Ok(used)
+        });
+        let mut used = Used::default();
+        for part in parts.collect::<Result<Vec<_>>>()? {
+            used.models += part.models;
+            for (id, n) in part.by_id {
+                *used.by_id.entry(id).or_default() += n;
+            }
+        }
+        Ok(used)
+    }
+
+    /// The rows of a lookup's `table` by name, without a scope also those that no model has.
+    fn names(&self, table: &str, used: &Used) -> Result<Vec<(String, i64)>> {
+        let conn = self.pool.get()?;
+        let mut st = conn.prepare(&format!("SELECT name, id FROM {table} ORDER BY name"))?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.filter(|r| self.scope.is_none() || r.as_ref().map_or(true, |(_, id)| used.by_id.contains_key(id))).collect()
+    }
+
+    /// A facet that is a lookup, counted by the ids of its `table`: the rows into `list`.
+    fn rows(&self, facet: &'static str, table: &str, used: &Used, counts: &mut Counts, list: &mut Vec<(String, i64)>) -> Result<()> {
+        if self.counts {
+            counts.extend(used.by_id.iter().map(|(id, n)| (Key::Int(facet, *id), *n)));
+            counts.insert(Key::Group(facet), used.models);
+        }
+        if self.show.get(facet) {
+            *list = self.names(table, used)?;
+        }
+        Ok(())
+    }
+
+    /// The same for one that a column of `models` names.
+    fn lookup(&self, facet: &'static str, (table, column): (&str, &str), counts: &mut Counts, list: &mut Vec<(String, i64)>) -> Result<()> {
+        if self.wanted(facet) { self.rows(facet, table, &self.by_column(column)?, counts, list) } else { Ok(()) }
+    }
 }
 
-fn library_section(conn: &Connection, scopes: &Scopes, show: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
-    if counts {
-        column_counts(conn, LIBRARY, "library_id", ft)?;
-    }
-    if show.get("library") {
-        ft.libraries = lookup_list(conn, "library_groups", LIBRARY, scopes.get("library"))?;
-    }
-    Ok(())
-}
-
-fn creator_section(conn: &Connection, scopes: &Scopes, show: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
-    if counts {
-        column_counts(conn, "creator", "creator", ft)?;
-    }
-    if show.get("author") {
-        ft.creators = distinct_texts(conn, "creator", scopes.get("creator"))?;
-    }
-    Ok(())
-}
-
-fn source_section(conn: &Connection, scopes: &Scopes, show: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
-    if counts {
-        column_counts(conn, "source", "source", ft)?;
-    }
-    if show.get("source") {
-        ft.sources = distinct_texts(conn, "source", scopes.get("source"))?;
-    }
-    Ok(())
-}
-
-fn sculptor_section(conn: &Connection, scopes: &Scopes, show: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
-    if counts {
-        column_counts(conn, "sculptor_id", "sculptor_id", ft)?;
-    }
-    if show.get("sculptor") {
-        ft.sculptors = lookup_list(conn, "sculptors", "sculptor_id", scopes.get("sculptor"))?;
-    }
-    Ok(())
-}
-
-fn collection_section(conn: &Connection, scopes: &Scopes, show: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
-    if counts {
-        column_counts(conn, "collection_id", "collection_id", ft)?;
-    }
-    if show.get("collection") {
-        ft.collections = lookup_list(conn, "collections", "collection_id", scopes.get("collection"))?;
-    }
-    Ok(())
-}
-
-fn subcollection_section(conn: &Connection, scopes: &Scopes, show: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
-    if counts {
-        column_counts(conn, "subcollection_id", "subcollection_id", ft)?;
-    }
-    if !show.get("subcollection") {
+/// The libraries: the models by library folder, each folder's in its library.
+fn library_section(s: &Section, ft: &mut FilterTree) -> Result<()> {
+    if !s.wanted("library") {
         return Ok(());
     }
-    let scoped_ids: Option<HashSet<i64>> = match scopes.get("subcollection") {
-        None => None,
-        Some(sc) => Some(
-            column_ints(
-                conn,
-                &format!(
-                    "SELECT DISTINCT models.subcollection_id FROM models WHERE models.id IN ({}) \
-                     AND models.subcollection_id IS NOT NULL",
-                    sc.text
-                ),
-                &sc.params,
-            )?
-            .into_iter()
-            .collect(),
-        ),
-    };
+    let library: HashMap<i64, i64> = s.pool.with(|c| {
+        let mut st = c.prepare("SELECT id, group_id FROM libraries WHERE group_id IS NOT NULL")?;
+        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_>>()
+    })?;
+    let mut used = Used::default();
+    for (folder, n) in s.by_column("library_id")?.by_id {
+        if let Some(id) = library.get(&folder) {
+            *used.by_id.entry(*id).or_default() += n;
+            used.models += n;
+        }
+    }
+    s.rows("library", "library_groups", &used, &mut ft.counts, &mut ft.libraries)
+}
+
+/// The subcollections, below their collections.
+fn subcollection_section(s: &Section, ft: &mut FilterTree) -> Result<()> {
+    if !s.wanted("subcollection") {
+        return Ok(());
+    }
+    let used = s.by_column("subcollection_id")?;
+    if s.counts {
+        ft.counts.extend(used.by_id.iter().map(|(id, n)| (Key::Int("subcollection", *id), *n)));
+        ft.counts.insert(Key::Group("subcollection"), used.models);
+    }
+    if !s.show.get("subcollection") {
+        return Ok(());
+    }
+    let conn = s.pool.get()?;
     let mut st = conn.prepare(
         "SELECT collections.name, collections.id, subcollections.name, subcollections.id FROM collections \
          JOIN subcollections ON subcollections.collection_id = collections.id \
          ORDER BY collections.name, subcollections.name",
     )?;
-    let mut order: Vec<i64> = Vec::new();
-    let mut by_col: HashMap<i64, (String, Vec<(String, i64)>)> = HashMap::new();
     let mut rows = st.query([])?;
     while let Some(r) = rows.next()? {
-        let (cn, cid, sn, sid): (String, i64, String, i64) = (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?);
-        if scoped_ids.as_ref().is_some_and(|s| !s.contains(&sid)) {
+        let (id, sub): (i64, i64) = (r.get(1)?, r.get(3)?);
+        if s.scope.is_some() && !used.by_id.contains_key(&sub) {
             continue;
         }
-        by_col.entry(cid).or_insert_with(|| {
-            order.push(cid);
-            (cn, Vec::new())
-        });
-        by_col.get_mut(&cid).unwrap().1.push((sn, sid));
-    }
-    ft.sub_by_col = order
-        .into_iter()
-        .map(|cid| {
-            let (name, subs) = by_col.remove(&cid).unwrap();
-            (name, cid, subs)
-        })
-        .collect();
-    Ok(())
-}
-
-fn category_section(conn: &Connection, scopes: &Scopes, show: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
-    if counts {
-        column_counts(conn, "category_id", "category_id", ft)?;
-    }
-    if show.get("category") {
-        ft.categories = lookup_list(conn, "categories", "category_id", scopes.get("category"))?;
-    }
-    Ok(())
-}
-
-fn release_section(conn: &Connection, scopes: &Scopes, show: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
-    if counts {
-        column_counts(conn, "release_id", "release_id", ft)?;
-    }
-    if show.get("release") {
-        ft.releases = lookup_list(conn, "releases", "release_id", scopes.get("release"))?;
-    }
-    Ok(())
-}
-
-fn presupports_section(conn: &Connection, scopes: &Scopes, show: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
-    if counts {
-        column_counts(conn, "presupports", "presupports", ft)?;
-    }
-    if show.get("presupports") {
-        ft.presupports = distinct_texts(conn, "presupports", scopes.get("presupports"))?;
-    }
-    Ok(())
-}
-
-fn date_section(conn: &Connection, scopes: &Scopes, show: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
-    if counts {
-        let (year_cnt, date_total) = date_counts(conn, None, &mut ft.counts)?;
-        for (y, c) in year_cnt {
-            ft.counts.insert(Key::Year(y), c);
+        if ft.sub_by_col.last().is_none_or(|(_, last, _)| *last != id) {
+            ft.sub_by_col.push((r.get(0)?, id, Vec::new()));
         }
-        ft.counts.insert(Key::Group("date".into()), date_total);
-    }
-    if show.get("date") {
-        let mut sql =
-            String::from("SELECT DISTINCT models.release_year, models.release_month FROM models WHERE models.release_year IS NOT NULL");
-        let mut params = Vec::new();
-        if let Some(sc) = scopes.get("date") {
-            sql.push_str(&format!(" AND models.id IN ({})", sc.text));
-            params = sc.params.clone();
-        }
-        sql.push_str(" ORDER BY models.release_year DESC, models.release_month");
-        let mut st = conn.prepare(&sql)?;
-        ft.dates = st.query_map(params_from_iter(params), |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_>>()?;
+        ft.sub_by_col.last_mut().expect("just added").2.push((r.get(2)?, sub));
     }
     Ok(())
 }
 
-/// The marks' totals (`check`, `print`, `printed`: no section scopes them) and the
-/// models per rating.
-fn marks_section(conn: &Connection, _: &Scopes, _: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
-    if counts {
-        for (group, cond) in [("check", "models.needs_check"), ("print", "models.to_print"), ("printed", "models.printed_count > 0")] {
-            ft.counts.insert(Key::Group(group.into()), scalar(conn, &format!("SELECT count(*) FROM models WHERE {cond}"), &[])?);
+/// The months with releases: the latest year first, its months in order.
+fn date_section(s: &Section, ft: &mut FilterTree) -> Result<()> {
+    if !s.wanted("date") {
+        return Ok(());
+    }
+    let mut models = 0;
+    let sql = format!(
+        "SELECT release_year, release_month, count(*) FROM models WHERE release_year IS NOT NULL AND {} \
+         GROUP BY release_year, release_month ORDER BY release_year DESC, release_month",
+        s.holds("id")
+    );
+    s.each(&sql, |r| {
+        let (year, month, n) = (r.get(0)?, r.get(1)?, r.get::<_, i64>(2)?);
+        if s.counts {
+            ft.counts.insert(Key::Month(year, month), n);
+            *ft.counts.entry(Key::Year(year)).or_default() += n;
+            models += n;
         }
-        column_counts(conn, "rating", "rating", ft)?;
+        if s.show.get("date") {
+            ft.dates.push((year, month));
+        }
+        Ok(())
+    })?;
+    if s.counts {
+        ft.counts.insert(Key::Group("date"), models);
     }
     Ok(())
 }
 
-fn warning_section(conn: &Connection, _: &Scopes, _: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
-    if counts {
-        let by_code = warning_counts(conn, &Sql::with("1".to_string(), vec![]))?;
-        for (code, _) in super::warnings::CODES {
-            ft.counts.insert(Key::Text("warning".into(), code.to_string()), by_code.get(*code).copied().unwrap_or(0));
+/// The models with each warning, by its code, and those with any.
+fn warning_section(s: &Section, ft: &mut FilterTree) -> Result<()> {
+    if !s.counts {
+        return Ok(());
+    }
+    ft.counts.extend(super::warnings::CODES.iter().map(|(code, _)| (Key::Text("warning", code.to_string()), 0)));
+    s.each(&format!("SELECT code, count(*) FROM model_warnings WHERE {} GROUP BY code", s.holds("model_id")), |r| {
+        ft.counts.insert(Key::Text("warning", r.get(0)?), r.get(1)?);
+        Ok(())
+    })?;
+    // `<> ''` leaves out NULL too, and that way SQLite reads the index of the warnings.
+    s.each(&format!("SELECT count(*) FROM models WHERE warning <> '' AND {}", s.holds("id")), |r| {
+        ft.counts.insert(Key::Group("warning"), r.get(0)?);
+        Ok(())
+    })
+}
+
+/// The models with each rating. Over the whole library also the marks' totals (`check`,
+/// `print`, `printed`), which no filter changes: they have no section.
+fn rating_section(s: &Section, ft: &mut FilterTree) -> Result<()> {
+    if !s.counts {
+        return Ok(());
+    }
+    let mut marks = [("check", 0), ("print", 0), ("printed", 0)];
+    let mut rated = 0;
+    let sql = format!("SELECT rating, needs_check, to_print, printed_count > 0 FROM models WHERE {}", s.holds("id"));
+    s.each(&sql, |r| {
+        if let Some(rating) = r.get(0)? {
+            *ft.counts.entry(Key::Int("rating", rating)).or_default() += 1;
+            rated += 1;
         }
-        let warned: i64 = conn.query_row("SELECT count(*) FROM models WHERE coalesce(warning, '') <> ''", [], |r| r.get(0))?;
-        ft.counts.insert(Key::Group("warning".into()), warned);
+        for (i, (_, n)) in marks.iter_mut().enumerate() {
+            *n += r.get::<_, bool>(i + 1)? as i64;
+        }
+        Ok(())
+    })?;
+    ft.counts.insert(Key::Group("rating"), rated);
+    if s.scope.is_none() {
+        ft.counts.extend(marks.map(|(mark, n)| (Key::Group(mark), n)));
     }
     Ok(())
 }
 
-/// File types: counted over every model, listed in the scope (one read without one).
-fn filetype_section(conn: &Connection, scopes: &Scopes, _: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
-    let scope = scopes.get("filetype");
-    let all = if counts || scope.is_none() { Some(filetype_suffixes(conn, None, true)?) } else { None };
-    if counts && let Some(suffixes) = &all {
-        let mut ft_counts: HashMap<String, i64> = HashMap::new();
-        for s in suffixes {
-            *ft_counts.entry(s.clone()).or_default() += 1;
+/// The archives' suffixes, in lower case.
+fn filetype_section(s: &Section, ft: &mut FilterTree) -> Result<()> {
+    let mut found: HashMap<String, i64> = HashMap::new();
+    s.each(&format!("SELECT rel_path FROM models WHERE rel_path <> '' AND {}", s.holds("id")), |r| {
+        let suffix = suffix_of(r.get_ref(0)?.as_str()?.rsplit(['/', '\\']).next().unwrap_or_default());
+        match found.get_mut(suffix) {
+            Some(n) => *n += 1,
+            None => _ = found.insert(suffix.to_string(), 1),
         }
-        for (s, c) in ft_counts {
-            ft.counts.insert(Key::Text("filetype".into(), s), c);
-        }
-        ft.counts.insert(Key::Group("filetype".into()), suffixes.len() as i64);
+        Ok(())
+    })?;
+    let mut types: BTreeMap<String, i64> = BTreeMap::new();
+    for (suffix, n) in found {
+        *types.entry(suffix.to_lowercase()).or_default() += n;
     }
-    let listed = match (scope, all) {
-        (None, Some(all)) => all,
-        (sc, _) => filetype_suffixes(conn, sc, true)?,
-    };
-    let mut fts: Vec<String> = listed.into_iter().filter(|s| !s.is_empty()).collect();
-    fts.sort();
-    fts.dedup();
-    ft.filetypes = fts;
+    if s.counts {
+        ft.counts.insert(Key::Group("filetype"), types.values().sum());
+        ft.counts.extend(types.iter().map(|(suffix, n)| (Key::Text("filetype", suffix.clone()), *n)));
+    }
+    ft.filetypes = types.into_keys().filter(|suffix| !suffix.is_empty()).collect();
     Ok(())
 }
 
 /// Folders, with their counts, and how many archives they hold in all.
-fn path_section(conn: &Connection, scopes: &Scopes, show: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
-    if counts {
-        ft.counts.insert(Key::Group("path".into()), scalar(conn, "SELECT count(*) FROM models", &[])?);
-    }
-    if show.get("path") {
-        ft.folders = folder_lists(conn, scopes.get("path"))?;
-    }
-    Ok(())
-}
-
-fn tag_section(conn: &Connection, scopes: &Scopes, show: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
-    if counts {
-        for (v, c) in rows_i64_text(
-            conn,
-            "SELECT tags.name, count(model_tags.model_id) FROM tags JOIN model_tags ON tags.id = model_tags.tag_id GROUP BY tags.name",
-            &[],
-        )? {
-            if let Some(k) = key_for("tag", v) {
-                ft.counts.insert(k, c);
-            }
-        }
-        ft.counts.insert(Key::Group("tag".into()), scalar(conn, "SELECT count(DISTINCT model_tags.model_id) FROM model_tags", &[])?);
-    }
-    if show.get("tags") {
-        ft.tags = match scopes.get("tag") {
-            None => column_texts(conn, "SELECT tags.name FROM tags ORDER BY tags.name", &[])?,
-            Some(sc) => scoped_tag_names(conn, sc)?,
+fn path_section(s: &Section, ft: &mut FilterTree) -> Result<()> {
+    if s.counts {
+        let models = match s.scope {
+            Some(scope) => scope.models,
+            None => s.pool.get()?.query_row("SELECT count(*) FROM models", [], |r| r.get(0))?,
         };
+        ft.counts.insert(Key::Group("path"), models);
+    }
+    if s.show.get("path") {
+        ft.folders = folder_lists(s)?;
     }
     Ok(())
 }
 
-fn scale_section(conn: &Connection, scopes: &Scopes, show: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
-    if counts {
-        for (v, c) in rows_i64_text(
-            conn,
-            "SELECT model_scales.scale_id, count(model_scales.model_id) FROM model_scales GROUP BY model_scales.scale_id",
-            &[],
-        )? {
-            if let Some(k) = key_for("scale_id", v) {
-                ft.counts.insert(k, c);
-            }
-        }
-        ft.counts
-            .insert(Key::Group("scale".into()), scalar(conn, "SELECT count(DISTINCT model_scales.model_id) FROM model_scales", &[])?);
+/// The tags, which a filter names by their text.
+fn tag_section(s: &Section, ft: &mut FilterTree) -> Result<()> {
+    if !s.wanted("tags") {
+        return Ok(());
     }
-    if show.get("scale") {
-        let mut sql = String::from("SELECT scales.name, scales.id FROM scales");
-        let mut params = Vec::new();
-        if let Some(sc) = scopes.get("scale") {
-            sql.push_str(&format!(
-                " WHERE scales.id IN (SELECT DISTINCT model_scales.scale_id FROM model_scales \
-                 WHERE model_scales.model_id IN ({}))",
-                sc.text
-            ));
-            params = sc.params.clone();
-        }
-        sql.push_str(" ORDER BY scales.name");
-        let mut st = conn.prepare(&sql)?;
-        ft.scales = st.query_map(params_from_iter(params), |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_>>()?;
+    let used = s.by_link("model_tags", "tag_id")?;
+    let tags = s.names("tags", &used)?;
+    if s.counts {
+        ft.counts.extend(tags.iter().filter_map(|(tag, id)| Some((Key::Text("tag", tag.clone()), *used.by_id.get(id)?))));
+        ft.counts.insert(Key::Group("tag"), used.models);
+    }
+    if s.show.get("tags") {
+        ft.tags = tags.into_iter().map(|(tag, _)| tag).collect();
     }
     Ok(())
 }
 
-fn scoped_tag_names(conn: &Connection, sc: &Sql) -> Result<Vec<String>> {
-    column_texts(
-        conn,
-        &format!(
-            "SELECT name FROM (SELECT DISTINCT tags.id, tags.name FROM tags JOIN model_tags \
-             ON tags.id = model_tags.tag_id WHERE model_tags.model_id IN ({})) ORDER BY name",
-            sc.text
-        ),
-        &sc.params,
-    )
-}
-
-/// Per section, the SELECT of ids matching every other filter (`None`: unscoped).
-#[derive(Default)]
-struct Scopes(HashMap<&'static str, Option<Sql>>);
-
-impl Scopes {
-    fn get(&self, section: &str) -> Option<&Sql> {
-        self.0.get(section).and_then(Option::as_ref)
+fn scale_section(s: &Section, ft: &mut FilterTree) -> Result<()> {
+    if !s.wanted("scale") {
+        return Ok(());
     }
-}
-
-fn in_scope(col: &str, sc: &Sql) -> Sql {
-    Sql::with(format!("{col} IN ({})", sc.text), sc.params.clone())
-}
-
-/// Each scoped section's counts, by the other sections' filters.
-fn scoped_counts(conn: &Connection, scopes: &Scopes, ft: &mut FilterTree) -> Result<()> {
-    scoped_column_counts(conn, scopes, ft)?;
-    if let Some(sc) = scopes.get("scale") {
-        let cond = in_scope("model_scales.model_id", sc);
-        let rows = format!(
-            "SELECT model_scales.scale_id, count(model_scales.model_id) FROM model_scales WHERE {} \
-             GROUP BY model_scales.scale_id",
-            cond.text
-        );
-        let models = format!("SELECT count(DISTINCT model_scales.model_id) FROM model_scales WHERE {}", cond.text);
-        scoped_link_counts(conn, &cond, "scale_id", "scale", &rows, &models, ft)?;
-    }
-    if let Some(sc) = scopes.get("tag") {
-        let cond = in_scope("model_tags.model_id", sc);
-        let rows = format!(
-            "SELECT tags.name, count(model_tags.model_id) FROM tags JOIN model_tags ON tags.id = model_tags.tag_id \
-             WHERE {} GROUP BY tags.name",
-            cond.text
-        );
-        let models = format!("SELECT count(DISTINCT model_tags.model_id) FROM model_tags WHERE {}", cond.text);
-        scoped_link_counts(conn, &cond, "tag", "tag", &rows, &models, ft)?;
-    }
-    if let Some(sc) = scopes.get("date") {
-        scoped_date_counts(conn, sc, ft)?;
-    }
-    if let Some(sc) = scopes.get("warning") {
-        scoped_warning_counts(conn, sc, ft)?;
-    }
-    if let Some(sc) = scopes.get("filetype") {
-        scoped_filetype_counts(conn, sc, ft)?;
-    }
-    if let Some(sc) = scopes.get("path") {
-        ft.scoped_counts.insert(Key::Group("path".into()), scalar(conn, &format!("SELECT count(*) FROM ({})", sc.text), &sc.params)?);
-    }
-    Ok(())
-}
-
-/// The scoped counts of the sections that are a column of `models` (or its library).
-fn scoped_column_counts(conn: &Connection, scopes: &Scopes, ft: &mut FilterTree) -> Result<()> {
-    for (section, col, kind) in [
-        ("library", LIBRARY, "library_id"),
-        ("creator", "creator", "creator"),
-        ("source", "source", "source"),
-        ("sculptor", "sculptor_id", "sculptor_id"),
-        ("collection", "collection_id", "collection_id"),
-        ("subcollection", "subcollection_id", "subcollection_id"),
-        ("category", "category_id", "category_id"),
-        ("release", "release_id", "release_id"),
-        ("presupports", "presupports", "presupports"),
-        ("rating", "rating", "rating"),
-    ] {
-        if let Some(sc) = scopes.get(section) {
-            let cond = in_scope("models.id", sc);
-            let rows = rows_i64_text(
-                conn,
-                &format!(
-                    "SELECT {col}, count(models.id) FROM models WHERE {} AND {col} IS NOT NULL \
-                     GROUP BY {col}",
-                    cond.text,
-                    col = column_of("models", col)
-                ),
-                &cond.params,
-            )?;
-            let mut total = 0;
-            for (v, c) in rows {
-                if let Some(k) = key_for(kind, v) {
-                    ft.scoped_counts.insert(k, c);
-                }
-                total += c;
-            }
-            ft.scoped_counts.insert(Key::Group(rstrip_id(kind).into()), total);
-        }
-    }
-    Ok(())
-}
-
-/// A linked section's scoped counts (scales, tags): per value from `rows` (value,
-/// count), and the models with any of them from `models`, both under `cond`.
-fn scoped_link_counts(conn: &Connection, cond: &Sql, kind: &str, group: &str, rows: &str, models: &str, ft: &mut FilterTree) -> Result<()> {
-    for (v, c) in rows_i64_text(conn, rows, &cond.params)? {
-        if let Some(k) = key_for(kind, v) {
-            ft.scoped_counts.insert(k, c);
-        }
-    }
-    ft.scoped_counts.insert(Key::Group(group.into()), scalar(conn, models, &cond.params)?);
-    Ok(())
-}
-
-fn scoped_date_counts(conn: &Connection, sc: &Sql, ft: &mut FilterTree) -> Result<()> {
-    let (years, total) = date_counts(conn, Some(sc), &mut ft.scoped_counts)?;
-    for (y, c) in years {
-        ft.scoped_counts.insert(Key::Year(y), c);
-    }
-    ft.scoped_counts.insert(Key::Group("date".into()), total);
-    Ok(())
-}
-
-/// Models with each warning code, of the models `cond` (on `w.model_id`) keeps.
-fn warning_counts(conn: &Connection, cond: &Sql) -> Result<HashMap<String, i64>> {
-    let mut st = conn.prepare(&format!("SELECT w.code, count(*) FROM model_warnings w WHERE {} GROUP BY w.code", cond.text))?;
-    st.query_map(params_from_iter(cond.params.iter()), |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
-}
-
-fn scoped_warning_counts(conn: &Connection, sc: &Sql, ft: &mut FilterTree) -> Result<()> {
-    let by_code = warning_counts(conn, &in_scope("w.model_id", sc))?;
-    // Every warning but an unreadable archive, which has no scoped count.
-    for (code, _) in super::warnings::CODES.iter().filter(|(c, _)| *c != super::warnings::UNREADABLE) {
-        ft.scoped_counts.insert(Key::Text("warning".into(), code.to_string()), by_code.get(*code).copied().unwrap_or(0));
-    }
-    let cond = in_scope("models.id", sc);
-    let warned: i64 = conn.query_row(
-        &format!("SELECT count(*) FROM models WHERE {} AND coalesce(models.warning, '') <> ''", cond.text),
-        params_from_iter(cond.params.iter()),
-        |r| r.get(0),
-    )?;
-    ft.scoped_counts.insert(Key::Group("warning".into()), warned);
-    Ok(())
-}
-
-fn scoped_filetype_counts(conn: &Connection, sc: &Sql, ft: &mut FilterTree) -> Result<()> {
-    let suffixes = filetype_suffixes(conn, Some(sc), true)?;
-    let mut counts: HashMap<String, i64> = HashMap::new();
-    for s in &suffixes {
-        *counts.entry(s.clone()).or_default() += 1;
-    }
-    for (s, c) in counts {
-        ft.scoped_counts.insert(Key::Text("filetype".into(), s), c);
-    }
-    ft.scoped_counts.insert(Key::Group("filetype".into()), suffixes.len() as i64);
-    Ok(())
-}
-
-/// Month counts into `counts`; returns per-year totals and the overall total.
-fn date_counts(conn: &Connection, sc: Option<&Sql>, counts: &mut HashMap<Key, i64>) -> Result<(BTreeMap<i64, i64>, i64)> {
-    let mut sql = String::from("SELECT models.release_year, models.release_month, count(models.id) FROM models WHERE ");
-    let mut params = Vec::new();
-    if let Some(sc) = sc {
-        sql.push_str(&format!("models.id IN ({}) AND ", sc.text));
-        params = sc.params.clone();
-    }
-    sql.push_str("models.release_year IS NOT NULL GROUP BY models.release_year, models.release_month");
-    let mut st = conn.prepare(&sql)?;
-    let rows: Vec<(i64, Option<i64>, i64)> =
-        st.query_map(params_from_iter(params), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_>>()?;
-    let mut years = BTreeMap::new();
-    let mut total = 0;
-    for (y, m, c) in rows {
-        counts.insert(Key::Month(y, m), c);
-        *years.entry(y).or_default() += c;
-        total += c;
-    }
-    Ok((years, total))
-}
-
-/// `Path(ap).suffix.lower()` of every non-empty archive path (in scope).
-fn filetype_suffixes(conn: &Connection, sc: Option<&Sql>, _all: bool) -> Result<Vec<String>> {
-    let mut sql = String::from("SELECT models.rel_path FROM models WHERE 1");
-    let mut params = Vec::new();
-    if let Some(sc) = sc {
-        sql.push_str(&format!(" AND models.id IN ({})", sc.text));
-        params = sc.params.clone();
-    }
-    Ok(column_texts(conn, &sql, &params)?
-        .into_iter()
-        .filter(|ap| !ap.is_empty())
-        .map(|ap| WinPath::new(&ap).suffix().to_lowercase())
-        .collect())
-}
-
-fn distinct_texts(conn: &Connection, col: &str, sc: Option<&Sql>) -> Result<Vec<String>> {
-    let mut sql = format!("SELECT DISTINCT models.{col} FROM models");
-    let mut params = Vec::new();
-    let null_filter = col == "presupports";
-    let mut wheres = Vec::new();
-    if null_filter {
-        wheres.push(format!("models.{col} IS NOT NULL"));
-    }
-    if let Some(sc) = sc {
-        wheres.push(format!("models.id IN ({})", sc.text));
-        params = sc.params.clone();
-    }
-    if !wheres.is_empty() {
-        sql.push_str(&format!(" WHERE {}", wheres.join(" AND ")));
-    }
-    sql.push_str(&format!(" ORDER BY models.{col}"));
-    Ok(column_opt_texts_p(conn, &sql, &params)?.into_iter().flatten().filter(|s| !s.is_empty()).collect())
-}
-
-fn lookup_list(conn: &Connection, table: &str, fk: &str, sc: Option<&Sql>) -> Result<Vec<(String, i64)>> {
-    let mut sql = format!("SELECT {table}.name, {table}.id FROM {table}");
-    let mut params = Vec::new();
-    if let Some(sc) = sc {
-        sql.push_str(&format!(
-            " WHERE {table}.id IN (SELECT DISTINCT {fk} FROM models WHERE models.id IN ({}) \
-             AND {fk} IS NOT NULL)",
-            sc.text,
-            fk = column_of("models", fk)
-        ));
-        params = sc.params.clone();
-    }
-    sql.push_str(&format!(" ORDER BY {table}.name"));
-    let mut st = conn.prepare(&sql)?;
-    st.query_map(params_from_iter(params), |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
-}
-
-fn scalar(conn: &Connection, sql: &str, params: &[Value]) -> Result<i64> {
-    conn.query_row(sql, params_from_iter(params.iter()), |r| r.get::<_, Option<i64>>(0)).map(|v| v.unwrap_or(0))
-}
-
-fn column_texts(conn: &Connection, sql: &str, params: &[Value]) -> Result<Vec<String>> {
-    let mut st = conn.prepare(sql)?;
-    st.query_map(params_from_iter(params.iter()), |r| r.get(0))?.collect()
-}
-
-fn column_opt_texts_p(conn: &Connection, sql: &str, params: &[Value]) -> Result<Vec<Option<String>>> {
-    let mut st = conn.prepare(sql)?;
-    st.query_map(params_from_iter(params.iter()), |r| r.get(0))?.collect()
-}
-
-fn column_ints(conn: &Connection, sql: &str, params: &[Value]) -> Result<Vec<i64>> {
-    let mut st = conn.prepare(sql)?;
-    st.query_map(params_from_iter(params.iter()), |r| r.get(0))?.collect()
+    s.rows("scale", "scales", &s.by_link("model_scales", "scale_id")?, &mut ft.counts, &mut ft.scales)
 }
 
 #[cfg(test)]
@@ -1689,7 +1523,7 @@ mod tests {
             let scoped = scoped_tree(&pool, &spec, &Show::default(), true).unwrap().scoped_counts;
             // The creators' section is scoped by the folders too.
             let counted: i64 = pool.with(|c| c.query_row("SELECT count(*) FROM models WHERE creator IS NOT NULL AND id IN (SELECT value FROM json_each(?1))", [crate::storage::id_json(&ids)], |r| r.get(0))).unwrap();
-            assert_eq!(scoped.get(&Key::Group("creator".into())).copied().unwrap_or(0), counted, "{facet} {folders:?}");
+            assert_eq!(scoped.get(&Key::Group("creator")).copied().unwrap_or(0), counted, "{facet} {folders:?}");
             ids
         };
         let expected = |folders: &[&str], below: bool, exclude: bool| -> Vec<i64> {
@@ -1749,7 +1583,7 @@ mod tests {
             if let Some(creator) = creator {
                 spec.include.insert("creator".into(), vec![FilterValue::Text(creator.into())]);
             }
-            let tree = if spec.is_empty() { filter_tree_parallel(&pool, &all, true) } else { scoped_tree(&pool, &spec, &all, true) }.unwrap();
+            let tree = if spec.is_empty() { filter_tree(&pool, &all, true) } else { scoped_tree(&pool, &spec, &all, true) }.unwrap();
             let below = |folder: &str| archives.iter().filter(|(.., f)| f == folder || f.starts_with(&format!("{folder}/"))).count() as i64;
             let ids: BTreeSet<i64> = archives.iter().map(|(id, ..)| *id).collect();
             assert_eq!(tree.folders.iter().map(|l| l.id).collect::<Vec<_>>(), ids.into_iter().collect::<Vec<_>>());
@@ -1772,7 +1606,7 @@ mod tests {
                 }
                 assert_eq!(found, expected, "{}", list.root);
             }
-            let group = if spec.is_empty() { &tree.counts } else { &tree.scoped_counts }.get(&Key::Group("path".into()));
+            let group = if spec.is_empty() { &tree.counts } else { &tree.scoped_counts }.get(&Key::Group("path"));
             assert_eq!(group, Some(&(archives.len() as i64)));
         }
     }
@@ -1825,41 +1659,239 @@ mod tests {
         assert_eq!(sorted(true), vec![3, 1, 2, 4]); // no date stays last
     }
 
+    /// Each section counts and lists what the models have that match the other sections' filter,
+    /// whether they are a few (looked up) or many (picked from an index), and no others.
     #[test]
-    fn parallel_tree_is_the_sequential_one() {
-        let (_dir, pool) = sample();
-        let all = Show(SHOW.iter().map(|s| s.to_string()).collect());
-        let sequential = |scopes: &Scopes, show: &Show, counts: bool, ft: &mut FilterTree| {
-            pool.with(|c| SECTIONS.iter().try_for_each(|section| section(c, scopes, show, counts, ft))).unwrap()
+    fn sections_are_about_the_models_in_their_scope() {
+        let (_dir, pool) = folders();
+        let mut rng = 11u64;
+        let mut next = |n: u64| {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            (rng % n) as i64
         };
-        for (show, counts) in [(&all, true), (&all, false), (&Show::default(), true)] {
-            let mut expected = FilterTree::default();
-            sequential(&Scopes::default(), show, counts, &mut expected);
-            assert_eq!(filter_tree_parallel(&pool, show, counts).unwrap(), expected, "counts: {counts}");
-        }
-        // The same under a filter.
-        for (facet, value) in [("creator", "Ann"), ("path", "F:/lib/A"), ("subtree", "F:/lib/A")] {
+        pool.with_tx(|tx| {
+            tx.execute_batch(
+                "INSERT INTO library_groups (id, uuid, name) VALUES (7, 'g7', 'Others');
+                 UPDATE libraries SET group_id = 7 WHERE id IN (3, 4);
+                 INSERT INTO sculptors (name) VALUES ('Zed'), ('Nobody''s');
+                 INSERT INTO collections (name) VALUES ('Gods'), ('Beasts'), ('Empty');
+                 INSERT INTO subcollections (collection_id, name) VALUES (1, 'Old'), (1, 'New'), (2, 'Old'), (3, 'None');
+                 INSERT INTO categories (name) VALUES ('Bust'), ('Diorama');
+                 INSERT INTO releases (name) VALUES ('May'), ('April');
+                 INSERT INTO tags (name) VALUES ('Dragon'), ('elf'), ('unused');
+                 INSERT INTO scales (name) VALUES ('75mm'), ('1:10'), ('unused');",
+            )?;
+            let mut pick = |values: &[&str]| Some(values[next(values.len() as u64) as usize].to_string()).filter(|v| v != "-");
+            for n in 0..700 {
+                let int = |v: Option<String>| v.map(|v| v.parse::<i64>().unwrap());
+                let collection = int(pick(&["-", "1", "2"]));
+                let sub = match collection { Some(1) => int(pick(&["-", "1", "2"])), Some(_) => int(pick(&["-", "3"])), None => None };
+                let year = int(pick(&["-", "2023", "2024"]));
+                let folder = pick(&["", "A", "A/sub", "C"]).unwrap();
+                let sep = if folder.is_empty() { "" } else { "/" };
+                let warning = pick(&["-", "-", "", "Nested archives", "Unreadable archive", "Archive without images\nNested archives"]);
+                tx.execute(
+                    "INSERT INTO models (title, archive_hash, library_id, rel_path, rel_folder, creator, source, sculptor_id, collection_id, subcollection_id, \
+                     category_id, release_id, presupports, rating, release_year, release_month, warning, needs_check, to_print, printed_count) \
+                     VALUES (?1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
+                    rusqlite::params![
+                        format!("x{n}"), int(pick(&["1", "2", "3", "4"])), format!("{folder}{sep}x{n}{}", pick(&[".zip", ".ZIP", ".7z", ".rar"]).unwrap()), folder,
+                        pick(&["-", "", "Ann", "ann", "Zoë"]), pick(&["-", "Patreon", "Shop"]), int(pick(&["-", "1", "2", "3"])), collection, sub,
+                        int(pick(&["-", "1"])), int(pick(&["-", "1", "2"])), pick(&["-", "Yes", "No"]), int(pick(&["-", "1", "5"])), year,
+                        year.and(int(pick(&["-", "3", "11"]))), warning, int(pick(&["0", "1"])), int(pick(&["0", "0", "1"])), int(pick(&["0", "0", "3"])),
+                    ],
+                )?;
+                let id = tx.last_insert_rowid();
+                for (table, column) in [("model_tags", "tag_id"), ("model_scales", "scale_id")] {
+                    for value in 1..4 {
+                        if pick(&["-", "-", "x"]).is_some() {
+                            tx.execute(&format!("INSERT INTO {table} (model_id, {column}) VALUES (?1, ?2)"), [id, value])?;
+                        }
+                    }
+                }
+            }
+            Ok::<_, rusqlite::Error>(())
+        })
+        .unwrap();
+
+        // Per facet, what each model has of it: from a query of (model, value).
+        let has = |facet: &str| -> Vec<(i64, Key)> {
+            let text = |sql: &str, facet: &'static str| -> Vec<(i64, Key)> {
+                pool.with(|c| c.prepare(sql)?.query_map([], |r| Ok((r.get(0)?, Key::Text(facet, r.get(1)?))))?.collect::<Result<_>>()).unwrap()
+            };
+            let int = |sql: &str, facet: &'static str| -> Vec<(i64, Key)> {
+                pool.with(|c| c.prepare(sql)?.query_map([], |r| Ok((r.get(0)?, Key::Int(facet, r.get(1)?))))?.collect::<Result<_>>()).unwrap()
+            };
+            match facet {
+                "library" => int("SELECT m.id, l.group_id FROM models m JOIN libraries l ON l.id = m.library_id WHERE l.group_id IS NOT NULL", "library"),
+                "creator" => text("SELECT id, creator FROM models WHERE creator IS NOT NULL", "creator"),
+                "source" => text("SELECT id, source FROM models WHERE source IS NOT NULL", "source"),
+                "presupports" => text("SELECT id, presupports FROM models WHERE presupports IS NOT NULL", "presupports"),
+                "sculptor" => int("SELECT id, sculptor_id FROM models WHERE sculptor_id IS NOT NULL", "sculptor"),
+                "collection" => int("SELECT id, collection_id FROM models WHERE collection_id IS NOT NULL", "collection"),
+                "subcollection" => int("SELECT id, subcollection_id FROM models WHERE subcollection_id IS NOT NULL", "subcollection"),
+                "category" => int("SELECT id, category_id FROM models WHERE category_id IS NOT NULL", "category"),
+                "release" => int("SELECT id, release_id FROM models WHERE release_id IS NOT NULL", "release"),
+                "rating" => int("SELECT id, rating FROM models WHERE rating IS NOT NULL", "rating"),
+                "scale" => int("SELECT model_id, scale_id FROM model_scales", "scale"),
+                "tag" => text("SELECT model_id, name FROM model_tags JOIN tags ON tags.id = tag_id", "tag"),
+                "warning" => text("SELECT model_id, code FROM model_warnings", "warning"),
+                "filetype" => text("SELECT id, lower(substr(rel_path, instr(rel_path, '.'))) FROM models WHERE rel_path NOT LIKE '%.x/%'", "filetype"),
+                "date" => pool
+                    .with(|c| {
+                        let months = c.prepare("SELECT id, release_year, release_month FROM models WHERE release_year IS NOT NULL")?.query_map([], |r| Ok((r.get(0)?, Key::Month(r.get(1)?, r.get(2)?))))?.collect::<Result<Vec<_>>>()?;
+                        let years = months.iter().map(|(id, k)| (*id, Key::Year(if let Key::Month(y, _) = k { *y } else { 0 }))).collect::<Vec<_>>();
+                        Ok::<_, rusqlite::Error>([months, years].concat())
+                    })
+                    .unwrap(),
+                _ => Vec::new(),
+            }
+        };
+        let has: Vec<(&'static str, Vec<(i64, Key)>)> = FACETS.iter().map(|&facet| (facet, has(facet))).collect();
+        let odd: HashSet<i64> = pool.with(|c| c.prepare("SELECT id FROM models WHERE rel_path LIKE '%.x/%'")?.query_map([], |r| r.get(0))?.collect::<Result<_>>()).unwrap();
+        let text = |v: &str| FilterValue::Text(v.into());
+        let spec = |include: &[(&str, FilterValue)], exclude: &[(&str, FilterValue)], with: &[&str], without: &[&str]| {
             let mut spec = FilterSpec::default();
-            spec.include.insert(facet.into(), vec![FilterValue::Text(value.into())]);
-            let scopes = pool.with(|c| scopes_of(c, &spec)).unwrap();
-            let mut expected = FilterTree { scoped: true, ..Default::default() };
-            sequential(&scopes, &all, false, &mut expected);
-            pool.with(|c| scoped_counts(c, &scopes, &mut expected)).unwrap();
-            let tree = scoped_tree(&pool, &spec, &all, true).unwrap();
-            assert_eq!(tree, expected, "{facet}");
-            assert!(tree.scoped && tree.counts.is_empty() && !tree.scoped_counts.is_empty(), "{facet}: {tree:?}");
+            for (facet, v) in include { spec.include.entry(facet.to_string()).or_default().push(v.clone()) }
+            for (facet, v) in exclude { spec.exclude.entry(facet.to_string()).or_default().push(v.clone()) }
+            spec.has_value = with.iter().map(|s| s.to_string()).collect();
+            spec.no_value = without.iter().map(|s| s.to_string()).collect();
+            spec
+        };
+        let mut selected = spec(&[], &[], &[], &[]);
+        selected.ids = Some((100..160).collect());
+        let specs = [
+            ("one creator", spec(&[("creator", text("Ann"))], &[], &[], &[])),
+            ("all but one", spec(&[], &[("creator", text("Ann"))], &[], &[])),
+            ("the whole library folder", spec(&[("subtree", text("F:/lib"))], &[], &[], &[])),
+            ("a folder", spec(&[("path", text("F:/lib/A_c"))], &[], &[], &[])),
+            ("tag and scale", spec(&[("tag", text("elf")), ("scale", FilterValue::Int(2))], &[], &[], &[])),
+            ("three", spec(&[("date", FilterValue::Date(2024, None)), ("rating", FilterValue::Int(5))], &[("warning", text("nested"))], &[], &[])),
+            ("to check", spec(&[], &[], &["check"], &["tag"])),
+            ("a selection", selected),
+            ("nothing", spec(&[("creator", text("Who"))], &[("library", FilterValue::Int(7))], &[], &[])),
+        ];
+        let show = Show(SHOW.iter().map(|s| s.to_string()).collect());
+        let (mut few, mut many) = (0, 0);
+        for (name, spec) in &specs {
+            let tree = scoped_tree(&pool, spec, &show, true).unwrap();
+            assert!(tree.scoped && tree.counts.is_empty(), "{name}");
+            let scopes = scopes_of(&pool, spec).unwrap();
+            let mut expected = Counts::new();
+            for (facet, has) in &has {
+                let mut others = spec.clone();
+                others.include.remove(*facet);
+                others.exclude.remove(*facet);
+                assert_eq!(scopes.contains_key(facet), !others.is_empty(), "{name}: {facet}");
+                let Some(scope) = scopes.get(facet) else { continue };
+                if scope.few() { few += 1 } else { many += 1 }
+                let ids: HashSet<i64> = pool.with(|c| table_ids(c, &others, &Search::default(), None)).unwrap().into_iter().collect();
+                assert_eq!(scope.models, ids.len() as i64, "{name}: {facet}");
+                let mut models = HashSet::new();
+                for (id, key) in has.iter().filter(|(id, _)| ids.contains(id)) {
+                    *expected.entry(key.clone()).or_default() += 1;
+                    if !matches!(key, Key::Text("creator" | "warning", v) if v.is_empty()) || *facet == "creator" { models.insert(*id); }
+                }
+                let mut any = models.len() as i64;
+                match *facet {
+                    "path" => any = ids.len() as i64,
+                    "warning" => super::super::warnings::CODES.iter().for_each(|(code, _)| _ = expected.entry(Key::Text("warning", code.to_string())).or_default()),
+                    "filetype" => {
+                        // The names in a folder with a dot, which the query of this test leaves out.
+                        let zips = ids.intersection(&odd).count() as i64;
+                        if zips > 0 { *expected.entry(Key::Text("filetype", ".zip".into())).or_default() += zips }
+                        any += zips;
+                    }
+                    _ => {}
+                }
+                expected.insert(Key::Group(facet), any);
+            }
+            assert_eq!(tree.scoped_counts, expected, "{name}");
+            // The lists hold the counted values, or without a scope every one there is.
+            let whole = filter_tree(&pool, &show, true).unwrap();
+            let texts = |facet: &'static str, all: &[String]| -> Vec<String> {
+                all.iter().filter(|v| !scopes.contains_key(facet) || expected.contains_key(&Key::Text(facet, v.to_string()))).cloned().collect()
+            };
+            let rows = |facet: &'static str, all: &[(String, i64)]| -> Vec<(String, i64)> {
+                all.iter().filter(|(_, id)| !scopes.contains_key(facet) || expected.contains_key(&Key::Int(facet, *id))).cloned().collect()
+            };
+            assert_eq!(tree.creators, texts("creator", &whole.creators), "{name}");
+            assert_eq!(tree.sources, texts("source", &whole.sources), "{name}");
+            assert_eq!(tree.presupports, texts("presupports", &whole.presupports), "{name}");
+            assert_eq!(tree.tags, texts("tag", &whole.tags), "{name}");
+            assert_eq!(tree.filetypes, texts("filetype", &whole.filetypes), "{name}");
+            assert_eq!(tree.libraries, rows("library", &whole.libraries), "{name}");
+            assert_eq!(tree.sculptors, rows("sculptor", &whole.sculptors), "{name}");
+            assert_eq!(tree.collections, rows("collection", &whole.collections), "{name}");
+            assert_eq!(tree.categories, rows("category", &whole.categories), "{name}");
+            assert_eq!(tree.releases, rows("release", &whole.releases), "{name}");
+            assert_eq!(tree.scales, rows("scale", &whole.scales), "{name}");
+            let subs: Vec<Collection> = whole.sub_by_col.iter().map(|(name, id, subs)| (name.clone(), *id, rows("subcollection", subs))).filter(|(.., subs)| !subs.is_empty()).collect();
+            assert_eq!(tree.sub_by_col, subs, "{name}");
+            let dates: Vec<_> = whole.dates.iter().filter(|(y, m)| !scopes.contains_key("date") || expected.contains_key(&Key::Month(*y, *m))).copied().collect();
+            assert_eq!(tree.dates, dates, "{name}");
         }
-        let tree = filter_tree_parallel(&pool, &all, true).unwrap();
-        assert_eq!(tree.counts[&Key::Text("warning".into(), super::super::warnings::NESTED.into())], 2);
-        assert_eq!(tree.counts[&Key::Text("warning".into(), super::super::warnings::LOW_COMPRESSION.into())], 1);
-        assert!(tree.creators.contains(&"Ann".to_string()) && tree.creators.contains(&"Ben".to_string()), "{:?}", tree.creators);
-        assert_eq!(tree.folders, [FolderList { id: 1, root: "F:/lib".into(), count: 4, names: ["A", "sub", "B"].map(String::from).into(), depths: vec![0, 1, 0], counts: vec![2, 1, 1] }]);
+        assert!(few > 20 && many > 20, "both ways: {few} and {many}");
+
+        // Without a filter: everything counted, with the values that no model has in the lists.
+        let tree = filter_tree(&pool, &show, true).unwrap();
+        for (facet, has) in &has {
+            let mut counted: BTreeMap<&Key, i64> = BTreeMap::new();
+            has.iter().for_each(|(_, key)| *counted.entry(key).or_default() += 1);
+            for (key, n) in counted {
+                let zips = if matches!(key, Key::Text("filetype", v) if v == ".zip") { odd.len() as i64 } else { 0 };
+                assert_eq!(tree.counts[key], n + zips, "{facet}");
+            }
+        }
+        let marks = |sql: &str| -> i64 { pool.with(|c| c.query_row(&format!("SELECT count(*) FROM models WHERE {sql}"), [], |r| r.get(0))).unwrap() };
+        for (group, sql) in [("check", "needs_check"), ("print", "to_print"), ("printed", "printed_count > 0"), ("path", "1"), ("warning", "coalesce(warning, '') <> ''")] {
+            assert_eq!(tree.counts[&Key::Group(group)], marks(sql), "{group}");
+        }
+        assert_eq!(tree.creators, ["Ann", "Ben", "Zoë", "ann"]);
+        assert_eq!(tree.dates, [(2024, None), (2024, Some(3)), (2024, Some(11)), (2023, None), (2023, Some(3)), (2023, Some(11))]);
+        assert_eq!(tree.scales.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["1:10", "32mm", "75mm", "unused"]);
+        assert!(tree.tags.contains(&"unused".to_string()) && !tree.counts.contains_key(&Key::Text("tag", "unused".into())));
+        assert_eq!(tree.sub_by_col.iter().map(|(name, _, subs)| (name.as_str(), subs.len())).collect::<Vec<_>>(), [("Beasts", 1), ("Empty", 1), ("Gods", 2)]);
+        // Only what is asked for.
+        let lists = filter_tree(&pool, &show, false).unwrap();
+        assert_eq!(FilterTree { counts: tree.counts.clone(), ..lists }, tree);
+        let counts = filter_tree(&pool, &Show::default(), true).unwrap();
+        assert_eq!(counts, FilterTree { counts: tree.counts.clone(), filetypes: tree.filetypes.clone(), ..Default::default() });
+        assert_eq!(filter_tree(&pool, &Show::default(), false).unwrap(), FilterTree { filetypes: tree.filetypes, ..Default::default() });
+    }
+
+    /// Tags and scales are read in parts, by the models' ids: each model once, however few there are.
+    #[test]
+    fn links_are_counted_once() {
+        let (_dir, pool) = sample();
+        for models in (0..=4).rev() {
+            pool.with(|c| c.execute("DELETE FROM models WHERE id > ?1", [models])).unwrap();
+            let counts = filter_tree(&pool, &Show::default(), true).unwrap().counts;
+            let tags = ["dragon", "knight"].map(|tag| counts.get(&Key::Text("tag", tag.into())).copied().unwrap_or(0));
+            assert_eq!((tags, counts[&Key::Group("tag")]), ([(models + 1) / 2, models / 2], models), "{models} models");
+            assert_eq!(counts[&Key::Group("scale")], models.min(2));
+        }
+    }
+
+    /// Ids that are far apart, or none that a bit could stand for, are looked up.
+    #[test]
+    fn a_scope_takes_no_more_memory_than_its_ids_are_worth() {
+        let bits = |ids: &[i64], last| match Scope::of(ids, last).ids {
+            Value::Blob(b) => Some(b.len()),
+            _ => None,
+        };
+        assert_eq!(bits(&[], 0), Some(1));
+        assert_eq!(bits(&(1..=1000).collect::<Vec<_>>(), 1000), Some(126));
+        assert_eq!(bits(&(1..=99).collect::<Vec<_>>(), 1000), None);
+        assert_eq!(bits(&[1, 2, 3, i64::MAX], i64::MAX), None);
+        assert_eq!(bits(&[-5, 1, 2], 3), None);
+        assert_eq!(bits(&[1, 2, 17], 3), Some(3), "a model added since the last id was read");
     }
 
     #[test]
-    fn prune_and_rstrip() {
+    fn ancestors_stand_for_their_folders() {
         assert_eq!(prune_ancestor_paths(&["D:/a/b", "D:\\a", "D:/ab/"]), vec!["D:/a", "D:/ab"]);
-        assert_eq!(rstrip_id("sculptor_id"), "sculptor");
-        assert_eq!(rstrip_id("creator"), "creator");
     }
 }

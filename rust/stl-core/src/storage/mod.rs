@@ -110,7 +110,8 @@ pub fn open(path: &Path) -> Result<Connection> {
 /// archive path comes from here, so a row from another server or a backup
 /// that climbs out of its library names no file at all. `path_join` names
 /// only archives ([`crate::rules::is_archive_name`]), whatever the root.
-/// Also `fuzzy_match(text, query)` ([`crate::fuzzy::Query`]; NULL text: 0).
+/// Also `fuzzy_match(text, query)` ([`crate::fuzzy::Query`]; NULL text: 0), and
+/// `in_bits(bits, id)`: whether bit `id % 8` of byte `id / 8` of a blob is set.
 pub fn add_path_functions(conn: &Connection) -> Result<()> {
     use crate::relpath::is_valid;
     use rusqlite::functions::FunctionFlags;
@@ -129,6 +130,11 @@ pub fn add_path_functions(conn: &Connection) -> Result<()> {
         // Prepared once in a statement, where the query is the same for all rows.
         let query = ctx.get_or_create_aux(1, |v| v.as_str().map(crate::fuzzy::Query::new))?;
         Ok(ctx.get_raw(0).as_str_or_null()?.is_some_and(|text| query.matches(text)))
+    })?;
+    conn.create_scalar_function("in_bits", 2, flags, |ctx| {
+        let id = ctx.get_raw(1).as_i64()?;
+        let byte = usize::try_from(id / 8).ok().and_then(|at| ctx.get_raw(0).as_blob().ok()?.get(at));
+        Ok(id >= 0 && byte.is_some_and(|b| b >> (id % 8) & 1 == 1))
     })?;
     Ok(())
 }
