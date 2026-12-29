@@ -118,7 +118,7 @@ pub struct CollectionNode {
 /// `sculptor`, …; lookup ids as decimal strings), `date_month` (`"2024-03"`,
 /// or `"2024"` for a year without months), `date_year` (`"2024"`) and `group`
 /// (models with a value, per group name).
-pub type Counts = BTreeMap<String, BTreeMap<String, i64>>;
+pub type Counts = BTreeMap<&'static str, BTreeMap<String, i64>>;
 
 /// The folders of a library folder that hold archives, itself aside, in the order of a walk
 /// through them: a folder, the folders in it, then the next. The lists go together, one entry
@@ -161,21 +161,16 @@ pub struct FilterTree {
     pub scoped: bool,
 }
 
-/// The facet name for a core count kind (`sculptor_id` → `sculptor`).
-fn facet(kind: &str) -> String {
-    kind.strip_suffix("_id").unwrap_or(kind).to_string()
-}
-
-fn counts(src: &HashMap<Key, i64>) -> Counts {
+fn counts(src: HashMap<Key, i64>) -> Counts {
     let mut out = Counts::new();
-    for (k, &n) in src {
+    for (k, n) in src {
         let (kind, value) = match k {
-            Key::Text(kind, s) => (facet(kind), s.clone()),
-            Key::Int(kind, i) => (facet(kind), i.to_string()),
-            Key::Month(y, Some(m)) => ("date_month".into(), format!("{y:04}-{m:02}")),
-            Key::Month(y, None) => ("date_month".into(), format!("{y:04}")),
-            Key::Year(y) => ("date_year".into(), format!("{y:04}")),
-            Key::Group(g) => ("group".into(), facet(g)),
+            Key::Text(facet, s) => (facet, s),
+            Key::Int(facet, i) => (facet, i.to_string()),
+            Key::Month(y, Some(m)) => ("date_month", format!("{y:04}-{m:02}")),
+            Key::Month(y, None) => ("date_month", format!("{y:04}")),
+            Key::Year(y) => ("date_year", format!("{y:04}")),
+            Key::Group(g) => ("group", g.to_string()),
         };
         out.entry(kind).or_default().insert(value, n);
     }
@@ -189,8 +184,8 @@ fn named(v: Vec<(String, i64)>) -> Vec<NamedId> {
 impl From<queries::FilterTree> for FilterTree {
     fn from(t: queries::FilterTree) -> Self {
         FilterTree {
-            counts: counts(&t.counts),
-            scoped_counts: counts(&t.scoped_counts),
+            counts: counts(t.counts),
+            scoped_counts: counts(t.scoped_counts),
             creators: t.creators,
             tags: t.tags,
             sources: t.sources,
@@ -235,9 +230,15 @@ pub async fn tree(State(lib): State<AppState>, _me: CurrentUser, Json(req): Json
     };
     let tree = lib
         .run(move |lib| {
-            let mut tree = FilterTree::from(queries::scoped_tree(&lib.db, &spec, &show, req.counts)?);
-            if req.counts {
-                tree.counts = unfiltered_tree(lib, show, true)?.counts.clone();
+            // After a change of the library both are to be made: side by side. In a thread of its own,
+            // as a worker of the sections must not wait for the one that holds the kept tree.
+            let (tree, whole) = std::thread::scope(|threads| {
+                let whole = req.counts.then(|| threads.spawn(|| unfiltered_tree(lib, show.clone(), true)));
+                (queries::scoped_tree(&lib.db, &spec, &show, req.counts), whole.map(|t| t.join().expect("no panic")))
+            });
+            let mut tree = FilterTree::from(tree?);
+            if let Some(whole) = whole {
+                tree.counts = whole?.counts.clone();
             }
             Ok(tree)
         })
@@ -267,7 +268,7 @@ pub fn unfiltered_tree(lib: &crate::Library, show: queries::Show, counts: bool) 
     if let Some(c) = slot.as_ref().filter(|c| c.generation == generation && c.show == key && c.counts == counts) {
         return Ok(Arc::clone(&c.tree));
     }
-    let tree: Arc<FilterTree> = Arc::new(queries::filter_tree_parallel(&lib.db, &show, counts)?.into());
+    let tree: Arc<FilterTree> = Arc::new(queries::filter_tree(&lib.db, &show, counts)?.into());
     // Computed from what the database held at `generation` (a change since makes it stale).
     *slot = Some(CachedTree { generation, show: key, counts, tree: Arc::clone(&tree) });
     Ok(tree)

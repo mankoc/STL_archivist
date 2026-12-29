@@ -8,8 +8,9 @@ use std::sync::Mutex;
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
-/// Idle connections kept for reuse; more may be open at once.
-const MAX_IDLE: usize = 8;
+/// Idle connections kept for reuse; more may be open at once. As many as the filter pane reads
+/// on: opening one takes longer than most of its sections.
+const MAX_IDLE: usize = 16;
 
 pub struct Pool {
     path: PathBuf,

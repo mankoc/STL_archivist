@@ -105,6 +105,10 @@
   - A browser on the server's own computer gets answers uncompressed, and other computers get them compressed at a
     lighter level: the filter pane of 60,000 models takes 4 ms on the server instead of 24 (about 8 ms for other computers,
     12% larger).
+- **The filter pane under a wide filter:** a filter that leaves most of a large library (a whole library folder, all but
+  one folder, *archives to check*) took up to 1.3 s to count in 60,000 models; now it takes about 0.04 s. Other filters and the
+  first look after an edit take between a quarter and half of the time they did. *Unreadable archive* now has its
+  count under a filter too; it showed 0.
 
 ## 2026.52.2 — 2026-12-27
 
