@@ -32,6 +32,9 @@
 - **Tighter Docker sample:** `compose.yml` runs the container without Linux capabilities and without a way to gain
   privileges (`cap_drop`, `no-new-privileges`); add both lines to your own `compose.yml` if you like. The image is
   built from base images pinned by digest, and every GitHub Action the builds use is pinned by commit.
+- **Sign-ins under load:** one address gets at most two of the server's four password checks at a time, whatever the
+  names, so that a stream of made-up names from it no longer delays everyone else's sign-in. A name that signed in
+  from that address in the last 30 days does not wait for them.
 
 ## 2026.52.2 — 2026-12-27
 

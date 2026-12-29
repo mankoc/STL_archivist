@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::net::IpAddr;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::extract::FromRequestParts;
@@ -12,6 +12,7 @@ use axum::extract::ws::WebSocketUpgrade;
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::accounts::{self, Role, User};
 use crate::{ApiError, AppState};
@@ -34,6 +35,10 @@ const KNOWN_MS: i64 = 30 * 24 * 3600 * 1000;
 /// The most names, or names with addresses, each table keeps: beyond it, the
 /// oldest go.
 const MAX_ENTRIES: usize = 100_000;
+/// The password checks one address may have running at once, of the server's four.
+const ADDRESS_CHECKS: usize = 2;
+/// The most checks of one address under way (running or waiting); further ones are refused.
+const ADDRESS_QUEUE: usize = 32;
 
 /// The token a request carries, if any: `Authorization: Bearer` first, then the cookie.
 pub fn request_token(headers: &HeaderMap) -> Option<String> {
@@ -276,7 +281,11 @@ pub fn now_ms() -> i64 {
 ///   so that guesses from many addresses come no faster than that; an attempt
 ///   whose turn is more than [`MAX_WAIT_MS`] away is refused. An address where
 ///   the name signed in during the last [`KNOWN_MS`] skips this, so that guesses
-///   from elsewhere cannot keep its owner out.
+///   from elsewhere cannot keep its owner out;
+/// - per address, whatever the names: at most [`ADDRESS_CHECKS`] at a time (the others
+///   queue, up to [`ADDRESS_QUEUE`]), so that made-up names from one address cannot take
+///   every check the server runs at once. No lockout: behind a proxy missing from
+///   `trusted_proxies` everyone has the same address. Names that signed in there skip this too.
 #[derive(Default)]
 pub struct LoginThrottle {
     state: Mutex<Throttled>,
@@ -288,6 +297,8 @@ struct Throttled {
     names: HashMap<String, Tally>,
     /// Where each name signed in, and when last.
     known: HashMap<(String, IpAddr), i64>,
+    /// Each address's share of the checks, and how many hold or wait for it.
+    shares: HashMap<IpAddr, (Arc<Semaphore>, usize)>,
     /// When entries that no longer count were last dropped.
     pruned_ms: i64,
 }
@@ -334,7 +345,8 @@ impl Throttled {
 pub enum Refusal {
     /// The name is locked out at this address, for so many more seconds.
     Locked(i64),
-    /// [`MAX_FAILURES`] checks of the name from this address are under way.
+    /// [`MAX_FAILURES`] checks of the name, or [`ADDRESS_QUEUE`] of any, from this address
+    /// are under way.
     Busy,
     /// The name's next turn is too far away: try again in so many seconds.
     Wait(i64),
@@ -345,6 +357,17 @@ pub struct Attempt<'a> {
     throttle: &'a LoginThrottle,
     name: String,
     client: IpAddr,
+    /// The address's share it must take part in.
+    share: Option<Arc<Semaphore>>,
+}
+
+impl Attempt<'_> {
+    /// Wait for a place in the address's share of the checks; hold it during the check.
+    /// None is needed where the name signed in before.
+    pub async fn place(&self) -> Option<OwnedSemaphorePermit> {
+        // Never closed.
+        Arc::clone(self.share.as_ref()?).acquire_owned().await.ok()
+    }
 }
 
 impl Drop for Attempt<'_> {
@@ -361,6 +384,14 @@ impl Drop for Attempt<'_> {
             t.running = t.running.saturating_sub(1);
             if t.idle() && t.failures == 0 {
                 st.names.remove(&self.name);
+            }
+        }
+        if self.share.is_some()
+            && let Some((_, count)) = st.shares.get_mut(&self.client)
+        {
+            *count -= 1;
+            if *count == 0 {
+                st.shares.remove(&self.client);
             }
         }
     }
@@ -415,6 +446,9 @@ impl LoginThrottle {
             }
         }
         let known = st.known.get(&key).is_some_and(|&at| now_ms - at < KNOWN_MS);
+        if !known && st.shares.get(&client).is_some_and(|(_, count)| *count >= ADDRESS_QUEUE) {
+            return Err(Refusal::Busy);
+        }
         let t = st.names.entry(name.clone()).or_default();
         let wait = if known {
             0
@@ -428,7 +462,12 @@ impl LoginThrottle {
         };
         t.running += 1;
         st.clients.entry(key).or_default().running += 1;
-        Ok((Duration::from_millis(wait as u64), Attempt { throttle: self, name, client }))
+        let share = (!known).then(|| {
+            let (share, count) = st.shares.entry(client).or_insert_with(|| (Arc::new(Semaphore::new(ADDRESS_CHECKS)), 0));
+            *count += 1;
+            Arc::clone(share)
+        });
+        Ok((Duration::from_millis(wait as u64), Attempt { throttle: self, name, client, share }))
     }
 
     /// Seconds until `name` may be tried again from `client`, when it is locked
@@ -625,7 +664,23 @@ mod tests {
         drop(held);
         assert!(t.begin("dan", a, 0).is_ok(), "they ended without failing");
         let st = t.lock();
-        assert!(st.clients.is_empty() && st.names.is_empty(), "attempts that did not fail leave nothing behind");
+        assert!(st.clients.is_empty() && st.names.is_empty() && st.shares.is_empty(), "attempts that did not fail leave nothing behind");
+    }
+
+    #[test]
+    fn made_up_names_from_one_address_queue_there() {
+        let t = LoginThrottle::default();
+        let a = ip("198.51.100.1");
+        drop(t.begin("ann", a, 0).unwrap());
+        t.succeeded("ann", a, 0);
+        let mut held: Vec<_> = (0..ADDRESS_QUEUE).map(|i| t.begin(&format!("guess{i}"), a, 0).expect("queued").1).collect();
+        assert_eq!(t.begin("another", a, 0).err(), Some(Refusal::Busy));
+        assert!(t.begin("another", ip("198.51.100.2"), 0).is_ok(), "other addresses have their own share");
+        assert!(t.begin("ann", a, 0).unwrap().1.share.is_none(), "a name that signed in there needs none");
+        held.pop();
+        assert!(t.begin("another", a, 0).is_ok(), "one ended");
+        drop(held);
+        assert!(t.lock().shares.is_empty());
     }
 
     #[test]
