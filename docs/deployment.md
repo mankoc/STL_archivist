@@ -310,6 +310,11 @@ the model viewer, `https://openrouter.ai` for the AI settings' model list, and t
 app's IPC) and forbids framing the app. A proxy should pass them on; one that adds its own
 `Content-Security-Policy` must allow at least as much, or pages stop working.
 
+**Caching and compression:** browsers keep the web client's scripts and styles (each build names
+them by their content) and ask for the page itself every time, so a new version shows at the next
+reload. The server compresses its answers for other computers; a browser on the server itself gets
+them as they are, which is faster. A proxy has nothing to add to either.
+
 **First-run setup is refused through a proxy** and from other machines: create the first
 administrator on the server itself (in a browser on that machine, at `http://localhost:8770` or
 `http://127.0.0.1:8770`, or with `stl-server create-admin`). Another name for the machine is

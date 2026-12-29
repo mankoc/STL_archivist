@@ -96,6 +96,15 @@
     million.
   - The server needs less memory for it: 1.1 GB → 410 MB at most in such a crawl with 16 workers.
   - The pictures look the same. Damaged coordinates in a file (not a number, infinite) leave out their triangle only.
+- **The page opens faster, and the desktop app remembers it:**
+  - The desktop app starts a local library on the same port each time. Until now every start looked like a new site to
+    the window: it loaded the whole page again and forgot the widths of the panes, the accent colour, the size of the
+    cards, the search options and everything else that is remembered in the browser. The list shows about 0.07 s sooner.
+  - Browsers keep the page's scripts and styles for good and ask only for the page itself, so a new version shows at
+    the next reload. They no longer keep the address of a thumbnail whose image was deleted.
+  - A browser on the server's own computer gets answers uncompressed, and other computers get them compressed at a
+    lighter level: the filter pane of 60,000 models takes 4 ms on the server instead of 24 (about 8 ms for other computers,
+    12% larger).
 
 ## 2026.52.2 — 2026-12-27
 

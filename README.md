@@ -248,8 +248,8 @@ Update with `docker compose pull && docker compose up -d`.
 Start `stl-desktop` (or *StlArchivist* from the Start menu). Its start page offers:
 
 - **This computer** — pick a data directory (by default `%LOCALAPPDATA%\stlLibrary` on
-  Windows) and **Open**. The app starts a server for that window on a free local port and
-  stops it when the window closes.
+  Windows) and **Open**. The app starts a server for that window on a local port (the same
+  each time, unless something else uses it) and stops it when the window closes.
 - **Servers** — add `http://host:8770` to connect to a server elsewhere; the list is
   remembered, one entry per server (adding one again, under any spelling of its address,
   replaces its entry and keeps its name unless you type another).
