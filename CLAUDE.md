@@ -117,7 +117,8 @@ stl_database/
   `ahead::Pending` inside a job. *Rescan* and *Generate Thumbnails* use `ahead::in_order`.
 - **Missing records:** a crawl never treats what it could not see as gone: records below an
   unreadable folder are not judged, a library that lists empty is flagged, not deleted
-  (`Summary.listing_incomplete`), and a flagged archive found again is unflagged.
+  (`Summary.listing_incomplete`), and a flagged archive found again is unflagged. On Windows a rename in letter
+  case only is no other archive: its record takes the new spelling (`storage::crawl::respelled`).
 - **Model viewer:** `stl_core::view` loads an archive member with `meshpeek-core` and
   encodes it with `meshpeek_core::wire`, which `stl-viewer` (wasm) decodes; change both ends
   together (and its version). `meshpeek-core` and `meshpeek-render` live in the MeshPeek repository
