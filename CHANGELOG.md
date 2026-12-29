@@ -138,6 +138,9 @@
   is kept until one of them changes. On GitHub the image takes about 4 minutes instead of 6, or 7½ when the dependencies
   changed or nothing was built for a week; it no longer spends up to 2 minutes storing files that no later build can use.
   Building the image on your own computer after an update gains the same way.
+- **Notifications no longer cover the buttons:** they appeared over *Save* and *Apply* of the editing panels and of the
+  library settings, for up to 10 s after a job, longer while the mouse pointer waited there, and until closed after a job
+  that failed. They now appear a little higher.
 
 ## 2026.52.2 — 2026-12-27
 

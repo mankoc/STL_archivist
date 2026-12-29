@@ -70,7 +70,8 @@ test("mass edit the filtered models", async () => {
   await page.getByTestId("summary-mass-edit").click();
   const tags = page.getByTestId("mass-editor").getByLabel("Tags");
   await tags.fill("e2e-tag");
-  await page.getByTestId("mass-save").click();
+  // The crawl's notification is still there: it must not lie over the button.
+  await page.getByTestId("mass-save").click({ timeout: 2_000 });
   await expect(page.getByTestId("mass-editor")).toBeHidden();
   // Back to every model; the new tag finds the two edited ones.
   await page.getByTestId("filter-chips").getByRole("button").last().click();

@@ -14,6 +14,7 @@ import { ApiError, whenSessionEnds } from "./api/client";
 import { theme } from "./theme";
 import { App } from "./App";
 import { ErrorBoundary } from "./ErrorBoundary";
+import notices from "./shell/Notifications.module.css";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2, refetchOnWindowFocus: false } },
@@ -36,7 +37,7 @@ function Root() {
   );
   return (
     <MantineProvider theme={themed} defaultColorScheme="auto">
-      <Notifications />
+      <Notifications classNames={{ root: notices.root }} />
       <AccentContext.Provider value={change}>
         <QueryClientProvider client={queryClient}>
           <ErrorBoundary>
