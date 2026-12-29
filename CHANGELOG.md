@@ -43,6 +43,10 @@
   which took longer than reading the pictures: a crawl gets previews out of compressed `.rar` archives up to about
   three times as fast. A `rar.ini` or `.rarrc` of yours no longer changes what the server reads. PDF and AVIF
   previews start their helper the same way, and are picked up as soon as they are ready.
+- **Faster thumbnails:** crawls, rescans and *Generate Thumbnails* decode JPEG pictures of the usual sizes (1280 to
+  4000 pixels) at a half or a quarter of their size, which takes little more than half the time. New thumbnails differ
+  invisibly from those made before; the existing ones stay, and so does the format of the hashes that Duplicates and
+  Find by Image use.
 
 ## 2026.52.2 — 2026-12-27
 

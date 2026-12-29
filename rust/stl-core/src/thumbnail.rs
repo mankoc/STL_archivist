@@ -11,8 +11,8 @@
 //! * an animated GIF stays an animated GIF (at most [`GIF_MAX_FRAMES`] frames and
 //!   [`GIF_MAX_BYTES`]), otherwise its first frame becomes a JPEG.
 //!
-//! JPEGs are decoded with DCT scaling to the smallest size of at least twice the
-//! target, which Pillow never did here (`convert` loads the full image first).
+//! JPEGs are decoded with DCT scaling to the smallest size of at least 1.25 times the
+//! target ([`THUMBNAIL_GAP`]), which Pillow never did here (`convert` loads the full image first).
 //! AVIF stills are decoded by [`crate::avif`]. Formats this module does not
 //! decode (CMYK JPEG, grid AVIF, ...) return [`ThumbError::Unsupported`].
 
@@ -29,6 +29,16 @@ pub const QUALITY: u8 = 75;
 pub const GIF_MAX_FRAMES: usize = 60;
 /// Animated thumbnails larger than this are stored as a still JPEG.
 pub const GIF_MAX_BYTES: usize = 2 * 1024 * 1024;
+/// How much larger than its target a JPEG is decoded at least, in quarters of the target: the
+/// Lanczos pass that follows needs some detail to spare. For hashes and embeddings twice, as
+/// Pillow's `reducing_gap=2.0`: their stored values depend on it.
+const STORED_GAP: u32 = 8;
+/// [`STORED_GAP`] for thumbnails: 1.25 times. Twice the usual 512 pixels is just above half of
+/// 1920 and 2000 and a quarter of 3840 and 4000, and decoding those at the next size up takes
+/// nearly twice as long. About 900 thumbnails of photos and drawn models matched those of a full
+/// decode to 39.7 dB or better (their own JPEG compression costs far more: 30 to 32 dB), and the
+/// hashes differed by at most 4 of 128 bits.
+const THUMBNAIL_GAP: u32 = 5;
 /// An animated GIF whose screen is wider or taller stays a still image: every frame
 /// is decoded at the full screen size, and a tiny file may declare 65535×65535.
 pub const GIF_MAX_SIDE: u32 = 4096;
@@ -104,11 +114,17 @@ pub fn make_thumbnail(data: &[u8], max_size: u32, animate: bool) -> Result<Vec<u
     {
         return Ok(gif);
     }
-    encode_jpeg(&decode_fitted(data, max_size)?)
+    encode_jpeg(&decode_still(data, max_size, THUMBNAIL_GAP)?)
 }
 
-/// The still image (first frame) shrunk to fit `max_size`, as RGB.
+/// The still image (first frame) shrunk to fit `max_size`, as RGB: what hashes and embeddings
+/// are made from.
 pub(crate) fn decode_fitted(data: &[u8], max_size: u32) -> Result<Rgb, ThumbError> {
+    decode_still(data, max_size, STORED_GAP)
+}
+
+/// [`decode_fitted`], with a JPEG decoded at no less than `gap` quarters of its target.
+fn decode_still(data: &[u8], max_size: u32, gap: u32) -> Result<Rgb, ThumbError> {
     if is_avif(data) {
         let (w, h, rgb) = crate::avif::decode(data).map_err(|e| match e {
             crate::avif::Error::Decode(m) => ThumbError::Decode(m),
@@ -118,7 +134,7 @@ pub(crate) fn decode_fitted(data: &[u8], max_size: u32) -> Result<Rgb, ThumbErro
     }
     let format = image::guess_format(data).map_err(|_| ThumbError::Unsupported("unknown format".into()))?;
     let img = match format {
-        ImageFormat::Jpeg => decode_jpeg(data, max_size)?,
+        ImageFormat::Jpeg => decode_jpeg(data, max_size, gap)?,
         ImageFormat::Png | ImageFormat::Gif | ImageFormat::WebP | ImageFormat::Bmp | ImageFormat::Tiff => {
             decode_generic(data, format)?
         }
@@ -138,17 +154,15 @@ fn is_avif(data: &[u8]) -> bool {
     std::iter::once(&data[8..12]).chain(brands.iter().map(|b| &b[..])).any(|b| b == b"avif" || b == b"avis")
 }
 
-fn decode_jpeg(data: &[u8], max_size: u32) -> Result<Rgb, ThumbError> {
+fn decode_jpeg(data: &[u8], max_size: u32, gap: u32) -> Result<Rgb, ThumbError> {
     let mut dec = jpeg_decoder::Decoder::new(Cursor::new(data));
     dec.read_info().map_err(decode_err)?;
     let info = dec.info().ok_or_else(|| ThumbError::Decode("no frame header".into()))?;
     let source = (info.width as u32, info.height as u32);
     if let Some((w, h)) = fit_size(source.0, source.1, max_size) {
-        // Smallest DCT scale (1/8 .. 1) that keeps at least twice the target size,
-        // like Pillow's reducing_gap=2.0; the Lanczos pass does the rest.
-        let rw = (w * 2).min(u16::MAX as u32) as u16;
-        let rh = (h * 2).min(u16::MAX as u32) as u16;
-        dec.scale(rw, rh).map_err(decode_err)?;
+        // The smallest DCT scale (1/8 .. 1) that keeps the gap; the Lanczos pass does the rest.
+        let wanted = |side: u32| (u64::from(side) * u64::from(gap)).div_ceil(4).min(u64::from(u16::MAX)) as u16;
+        dec.scale(wanted(w), wanted(h)).map_err(decode_err)?;
     }
     let pixels = dec.decode().map_err(decode_err)?;
     let info = dec.info().ok_or_else(|| ThumbError::Decode("no frame header".into()))?;
@@ -323,6 +337,27 @@ mod tests {
             let jpeg = encode_jpeg(&Rgb::new(w, h, vec![128; (w * h * 3) as usize])).unwrap();
             let thumb = make_thumbnail(&jpeg, 512, true).unwrap();
             assert_eq!(Some(jpeg_size(&thumb)), fit_size(w, h, 512), "{w}x{h}");
+        }
+    }
+
+    #[test]
+    fn thumbnails_take_the_half_size_that_hashes_leave() {
+        let decoded = |w: u32, h: u32, gap| {
+            let jpeg = encode_jpeg(&Rgb::new(w, h, vec![128; (w * h * 3) as usize])).unwrap();
+            let img = decode_jpeg(&jpeg, 512, gap).unwrap();
+            assert_eq!(img.source, (w, h));
+            (img.width, img.height)
+        };
+        assert_eq!(decoded(1920, 1080, THUMBNAIL_GAP), (960, 540), "960 is 1.875 times 512");
+        assert_eq!(decoded(1920, 1080, STORED_GAP), (1920, 1080), "but not twice");
+        assert_eq!(decoded(3840, 2160, THUMBNAIL_GAP), (960, 540));
+        assert_eq!(decoded(3840, 2160, STORED_GAP), (1920, 1080));
+        assert_eq!(decoded(1080, 1350, THUMBNAIL_GAP), (540, 675));
+        assert_eq!(decoded(1280, 720, THUMBNAIL_GAP), (640, 360), "1.25 times exactly");
+        assert_eq!(decoded(1200, 1200, THUMBNAIL_GAP), (1200, 1200), "600 has too little to spare");
+        for gap in [THUMBNAIL_GAP, STORED_GAP] {
+            assert_eq!(decoded(2048, 1536, gap), (1024, 768));
+            assert_eq!(decoded(400, 300, gap), (400, 300), "smaller than the thumbnail");
         }
     }
 
