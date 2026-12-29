@@ -677,13 +677,21 @@ fn unrar_time_limit(decoded: u64) -> Duration {
     Duration::from_secs(60 + decoded / (10 << 20))
 }
 
+/// The UnRAR run that prints `members`. `-cfg-`: without its configuration file, whose
+/// lookup takes longer than starting it (50 ms against 15 on Windows) and whose switches
+/// could change what it prints.
+fn unrar_command(path: &Path, unrar: &str, members: &[&str]) -> Command {
+    let names = members.iter().map(|m| m.replace('/', std::path::MAIN_SEPARATOR_STR));
+    let mut cmd = Command::new(unrar);
+    cmd.args(["p", "-cfg-", "-inul", "-p-", "-@", "--"]).arg(path).args(names);
+    stl_proc::no_console(&mut cmd);
+    cmd
+}
+
 /// What UnRAR prints for `members`, one after the other in archive order: at
 /// most `cap` bytes, and nothing when it takes longer than `limit` (an error).
 fn unrar_print(path: &Path, unrar: &str, members: &[&str], cap: u64, limit: Duration) -> Result<Vec<u8>, ArchiveError> {
-    let names = members.iter().map(|m| m.replace('/', std::path::MAIN_SEPARATOR_STR));
-    let mut cmd = Command::new(unrar);
-    cmd.args(["p", "-inul", "-p-", "-@", "--"]).arg(path).args(names);
-    run_capped(stl_proc::no_window(&mut cmd), cap, limit)?.ok_or_else(|| {
+    run_capped(&mut unrar_command(path, unrar, members), cap, limit)?.ok_or_else(|| {
         let e = std::io::Error::new(std::io::ErrorKind::TimedOut, format!("UnRAR did not finish within {} s", limit.as_secs()));
         ArchiveError::Io(e)
     })
@@ -810,6 +818,14 @@ mod tests {
         for bad in ["*.png", "img?.png", "dir/*", "@list.txt", "@\\\\host\\share\\x.png", "-ep", "-@"] {
             assert!(!unrar_may_name(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn unrar_gets_its_switches_before_the_names() {
+        let cmd = unrar_command(Path::new("a.rar"), "unrar", &["dir/front.png", "b.png"]);
+        let args: Vec<String> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        let front = ["dir", "front.png"].join(std::path::MAIN_SEPARATOR_STR);
+        assert_eq!(args, ["p", "-cfg-", "-inul", "-p-", "-@", "--", "a.rar", &front, "b.png"]);
     }
 
     #[test]

@@ -39,6 +39,10 @@
   built optimised in development builds too. Building and running all tests after a change in `stl-core` takes about
   80 s instead of 260 s. A new file in `stl-server/tests/` needs its `mod` line in `tests/all.rs`; a test checks that.
   The first build after this change, or after a dependency changes, takes longer.
+- **Faster RAR archives on Windows:** UnRAR starts without a console and without looking for a configuration file,
+  which took longer than reading the pictures: a crawl gets previews out of compressed `.rar` archives up to about
+  three times as fast. A `rar.ini` or `.rarrc` of yours no longer changes what the server reads. PDF and AVIF
+  previews start their helper the same way, and are picked up as soon as they are ready.
 
 ## 2026.52.2 — 2026-12-27
 
