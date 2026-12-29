@@ -142,9 +142,23 @@ pub fn openai_endpoint(conn: &rusqlite::Connection) -> rusqlite::Result<Endpoint
     Ok(Endpoint { url, key: secret(conn, OPENAI_KEY)? })
 }
 
+/// The scheme, host and port of an http(s) address: where a key sent to it ends up.
+/// `None` for what has none; such an address matches no other.
+fn origin(url: &str) -> Option<(String, String, u16)> {
+    let uri: axum::http::Uri = url.parse().ok()?;
+    let scheme = uri.scheme_str()?.to_lowercase();
+    let port = uri.port_u16().unwrap_or(if scheme == "https" { 443 } else { 80 });
+    Some((scheme, uri.host()?.to_lowercase(), port))
+}
+
 /// Set the endpoint's address (empty: the default) and, when given, its key
-/// (empty removes it).
+/// (empty removes it). A key belongs to the server it was entered for: without a new
+/// one, an address on another server (scheme, host or port) forgets it.
 pub fn set_openai_endpoint(conn: &rusqlite::Connection, url: &str, key: Option<&str>) -> rusqlite::Result<()> {
+    let before = openai_endpoint(conn)?;
+    let new = if url.is_empty() { OPENAI_URL_DEFAULT } else { url };
+    let same_server = before.url == new || origin(new).is_some_and(|o| origin(&before.url) == Some(o));
+    let key = key.or(if same_server { None } else { Some("") });
     set_secret(conn, OPENAI_URL_KEY, if url == OPENAI_URL_DEFAULT { "" } else { url })?;
     match key {
         Some(k) => set_secret(conn, OPENAI_KEY, k),

@@ -367,7 +367,8 @@ and cuDNN 9 must be installed). To install by hand:
   `<address>/chat/completions`; empty means Google's `https://generativelanguage.googleapis.com/v1beta/openai`, or
   use e.g. `https://api.openai.com/v1` or a local server's) and its API key (for Gemini from
   [Google AI Studio](https://aistudio.google.com/apikey)). The address and key are kept together in
-  `<data dir>/server.db` and only administrators set them, so a key only ever goes to the address saved with it.
+  `<data dir>/server.db` and only administrators set them, so a key only ever goes to the address saved with it:
+  moving the address to another server removes the key.
   The thumbnails and prompts are sent there; compute workers are not used then.
 - **AI image embeddings (CLIP)** — needs ONNX Runtime and the CLIP image encoder at
   `<data dir>/models/clip_image_encoder.onnx` (or `STLLIBRARY_CLIP_MODEL`): `onnx/vision_model.onnx`
