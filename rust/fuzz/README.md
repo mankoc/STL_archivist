@@ -1,9 +1,9 @@
 # Fuzz targets
 
 [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) targets for the readers of files that come
-from outside: archive catalogs and members (`archive`), thumbnails (`thumbnail`), sidecars
-(`sidecar`), model web pages (`webpage`), path patterns (`path_pattern`). They need a nightly
-toolchain and `cargo install cargo-fuzz`, so they run only by hand:
+from outside: archive catalogs and members (`archive`), thumbnails (`thumbnail`), drawn models
+(`drawing`), sidecars (`sidecar`), model web pages (`webpage`), path patterns (`path_pattern`).
+They need a nightly toolchain and `cargo install cargo-fuzz`, so they run only by hand:
 
 ```bash
 cd rust/fuzz

@@ -88,6 +88,14 @@
     2 ms a folder with pictures), one picture in memory at a time.
   - The text part is compressed quickly instead of strongly: a few KB more in a file, a tenth of the time.
   - *Clean sidecars* reads only the text part of the files it looks into, not their pictures.
+- **Pictures drawn of models take a fraction of the time.** A crawl of archives that hold only models is five times as
+  fast for ZIP (27 → 133 a second) and two and a half times for RAR (20 → 50):
+  - A binary STL is drawn straight from the file's bytes; loading it as a scene first took longer than drawing it.
+  - The drawing works row by row, in pieces that fit the processor's cache, and becomes a thumbnail without the detour
+    through a PNG: on one core 45 → 5 ms for a small model, 197 → 34 ms for 200,000 triangles, 656 → 98 ms for a
+    million.
+  - The server needs less memory for it: 1.1 GB → 410 MB at most in such a crawl with 16 workers.
+  - The pictures look the same. Damaged coordinates in a file (not a number, infinite) leave out their triangle only.
 
 ## 2026.52.2 — 2026-12-27
 
