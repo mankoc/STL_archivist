@@ -137,6 +137,32 @@ async fn attempts_sent_together_do_not_pass_the_lockout() {
     assert!((5..=8).contains(&checked), "{checked} of 16 passwords were checked");
 }
 
+/// Made-up names from one address take half of the server's password checks at most: other
+/// addresses, and names that signed in at that one, still get theirs.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_address_cannot_take_every_password_check() {
+    let lib = empty_library();
+    let s = &lib.state;
+    lib.user("ann", Role::Viewer);
+    lib.user("bob", Role::Viewer);
+    let login = |name: &str| request("POST", "/api/auth/login", None, Some(json!({"name": name, "password": "password123"})));
+    assert_eq!(send_from(s, LOCAL, login("ann")).await.status, StatusCode::OK);
+
+    let here = "127.0.0.1".parse().unwrap();
+    let mut held = vec![];
+    for name in ["guess1", "guess2"] {
+        let (_, attempt) = s.logins.begin(name, here, stl_server::auth::now_ms()).ok().unwrap();
+        let place = attempt.place().await.unwrap();
+        held.push((s.password_checks.acquire().await.unwrap(), place, attempt));
+    }
+    let soon = std::time::Duration::from_secs(1);
+    assert!(tokio::time::timeout(soon, send_from(s, LOCAL, login("bob"))).await.is_err(), "a third check there waits");
+    assert_eq!(send_from(s, REMOTE, login("bob")).await.status, StatusCode::OK, "another address");
+    assert_eq!(send_from(s, LOCAL, login("ann")).await.status, StatusCode::OK, "a name that signed in there");
+    held.pop();
+    assert_eq!(send_from(s, LOCAL, login("bob")).await.status, StatusCode::OK, "one ended");
+}
+
 /// A user keeps at most 200 settings (2 MB in all), also when the changes come
 /// together: the limit is checked by the write itself.
 #[tokio::test(flavor = "multi_thread")]
