@@ -22,6 +22,8 @@
 //! compacting (which closes the environment, swaps the file and reopens it).
 
 use std::collections::HashSet;
+use std::fs::File;
+use std::io::Read;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::{RwLock, RwLockReadGuard};
@@ -466,6 +468,44 @@ impl ThumbStore {
         })
     }
 
+    /// The store's file (`data.mdb`).
+    pub fn file(&self) -> PathBuf {
+        self.dir.join("data.mdb")
+    }
+
+    /// The share of the file that holds nothing (0 to 1): what was deleted or written over leaves free
+    /// pages, which LMDB fills again but never gives back (see [`Self::compact`]).
+    pub fn free_share(&self) -> Result<f64> {
+        let s = self.shared()?;
+        let txn = s.env.read_txn()?;
+        let used = s.db.stat(&txn)?;
+        let used = used.branch_pages + used.leaf_pages + used.overflow_pages;
+        Ok(1.0 - used as f64 / (s.env.info().last_page_number + 1) as f64)
+    }
+
+    /// Give `read` the store's file as it is now, from front to back, whatever is written meanwhile. A disk is much
+    /// faster at that than at [`Self::copy_compacted`], which takes the thumbnails in the order of their keys, so
+    /// from all over the file; but the free pages come along ([`Self::free_share`]).
+    ///
+    /// It is LMDB's own plain copy (`mdb_env_copyfd0`), which can only write to a file: with writers held up, it
+    /// reads the two pages that say where everything is, and opens a transaction. That one then keeps the
+    /// pages in use from being written over.
+    pub fn read_through<T>(&self, read: impl FnOnce(&mut dyn Read) -> T) -> Result<T> {
+        let s = self.shared()?;
+        let writer = s.env.write_txn()?;
+        let in_use = s.env.read_txn()?;
+        let page = s.env.stat().page_size as u64;
+        let pages = s.env.info().last_page_number as u64 + 1;
+        let mut file = File::open(self.file())?;
+        let mut first = vec![0; 2 * page as usize];
+        file.read_exact(&mut first)?;
+        drop(writer);
+        // The file may be longer than its pages.
+        let out = read(&mut first.as_slice().chain(file.take((pages - 2) * page)));
+        drop(in_use);
+        Ok(out)
+    }
+
     /// Write a compacted copy of the environment to the file `path` (`data.mdb`).
     pub fn copy_compacted(&self, path: &Path) -> Result<()> {
         let s = self.shared()?;
@@ -478,7 +518,7 @@ impl ThumbStore {
     /// environment is closed. Every other use of the store waits meanwhile.
     /// Returns the file's size before and after, in bytes.
     pub fn compact(&self) -> Result<(u64, u64)> {
-        let data = self.dir.join("data.mdb");
+        let data = self.file();
         let tmp = self.dir.join("data.mdb.compact");
         let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
         let before = size(&data);
@@ -502,7 +542,7 @@ impl ThumbStore {
         let mut exclusive = self.inner.write().unwrap_or_else(|e| e.into_inner());
         let inner = exclusive.take().ok_or_else(closed)?;
         inner.env.prepare_for_closing().wait();
-        let moved = std::fs::rename(data, self.dir.join("data.mdb"));
+        let moved = std::fs::rename(data, self.file());
         // The store reopens either way (on the old data when the move failed).
         *exclusive = Some(open_env(&self.dir)?);
         Ok(moved?)
@@ -674,6 +714,51 @@ mod tests {
         assert_eq!(get(&c, 1).as_deref(), Some(&b"keep"[..]));
         c.close();
         s.close();
+    }
+
+    #[test]
+    fn the_file_is_read_as_it_was_while_others_write() {
+        let (d, s) = store();
+        // All together below a small map's size: growing it would wait for the end of the reading.
+        let picture = |id: u64| vec![id as u8; 20_000 + id as usize];
+        let ids: Vec<u64> = (0..40).collect();
+        let put = |ids: &[u64], of: &dyn Fn(u64) -> Vec<u8>| {
+            let data: Vec<_> = ids.iter().map(|&id| (id, of(id))).collect();
+            s.put_many(&data.iter().map(|(id, d)| (*id, d.as_slice())).collect::<Vec<_>>()).unwrap();
+        };
+        put(&ids, &picture);
+        assert!(s.free_share().unwrap() < 0.1, "{}", s.free_share().unwrap());
+
+        let mut copy = vec![0; 300_000];
+        s.read_through(|file| {
+            file.read_exact(&mut copy).unwrap();
+            // Changed and deleted while the file is being read, in the part still to come and behind it.
+            for round in 1..5 {
+                put(&ids[..20], &|id| picture(id + 40 * round));
+                s.delete_many(&ids[30..]).unwrap();
+                s.delete_orphan_blobs().unwrap();
+                put(&ids[30..], &|id| picture(id + 40 * round));
+            }
+            file.read_to_end(&mut copy).unwrap();
+        })
+        .unwrap();
+
+        let out = d.path().join("copy");
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(out.join("data.mdb"), &copy).unwrap();
+        let c = ThumbStore::open(&out).unwrap();
+        assert_eq!(c.stats().unwrap().thumbnails, 40);
+        for &id in &ids {
+            assert_eq!(get(&c, id).unwrap(), picture(id), "{id}");
+        }
+        c.put_many(&[(500, b"new".as_slice())]).unwrap();
+        assert_eq!(get(&c, 500).as_deref(), Some(&b"new"[..]), "and it is a store to write to");
+        assert_eq!(get(&s, 3).unwrap(), picture(163), "the store itself went on");
+        c.close();
+
+        s.delete_many(&ids).unwrap();
+        s.delete_orphan_blobs().unwrap();
+        assert!(s.free_share().unwrap() > 0.9, "{}", s.free_share().unwrap());
     }
 
     #[test]

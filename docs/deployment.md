@@ -637,7 +637,8 @@ starting from scratch.
 `<data dir>/backups/stlLibrary_backup_<UTC time>.7z` with the database, the thumbnails and the
 library settings, taken consistently while the server runs. Download backups from the same
 card and keep copies elsewhere; delete old ones there too. User accounts (`server.db`) and
-`server.json` are not in the backup: copy them yourself if needed.
+`server.json` are not in the backup: copy them yourself if needed. While a backup is
+being written, the folder needs room for it and for a copy of the database beside it.
 
 **Restore.** Stop the server (and close the desktop app if it has the library open), then:
 
