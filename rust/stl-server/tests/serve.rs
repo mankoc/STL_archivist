@@ -3,17 +3,25 @@
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::extract::ConnectInfo;
 use axum::routing::get;
+use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 async fn start(timeout: Duration) -> (SocketAddr, CancellationToken, tokio::task::JoinHandle<()>) {
+    start_with(timeout, Arc::new(Notify::new())).await
+}
+
+/// `asked`: told when a request for `/slow` has arrived.
+async fn start_with(timeout: Duration, asked: Arc<Notify>) -> (SocketAddr, CancellationToken, tokio::task::JoinHandle<()>) {
     let app = Router::new()
         .route("/who", get(|ConnectInfo(addr): ConnectInfo<SocketAddr>| async move { addr.ip().to_string() }))
-        .route("/slow", get(|| async {
+        .route("/slow", get(async move || {
+            asked.notify_one();
             tokio::time::sleep(Duration::from_millis(300)).await;
             "done"
         }));
@@ -61,9 +69,10 @@ async fn slow_and_idle_clients_are_cut_off() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn stopping_lets_a_running_request_finish() {
-    let (addr, stop, served) = start(Duration::from_secs(5)).await;
+    let asked = Arc::new(Notify::new());
+    let (addr, stop, served) = start_with(Duration::from_secs(5), Arc::clone(&asked)).await;
     let request = tokio::task::spawn_blocking(move || exchange(addr, b"GET /slow HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"));
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    asked.notified().await;
     stop.cancel();
     let (reply, _) = request.await.unwrap();
     assert!(reply.ends_with("done"), "{reply}");

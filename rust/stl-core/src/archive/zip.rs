@@ -7,11 +7,11 @@
 //! would raise, this returns an error; so does anything it would accept silently
 //! but that looks damaged (short reads).
 
-use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::Read as _;
 use std::path::Path;
 
 use super::{format_err, ArchiveError, ArchiveMember};
+use crate::reads::Source;
 
 const SIZE_END_CENT_DIR: u64 = 22;
 const SIZE_END_CENT_DIR64_LOCATOR: u64 = 20;
@@ -44,28 +44,19 @@ struct EndRec {
     location: u64,
 }
 
-fn read_exact_at(f: &mut File, pos: u64, len: usize) -> Result<Vec<u8>, ArchiveError> {
-    f.seek(SeekFrom::Start(pos))?;
-    // `len` comes from the archive's headers: read what is there, and allocate no
-    // more than that, whatever they claim (a failed allocation ends the process).
-    let mut buf = Vec::new();
-    f.take(len as u64).read_to_end(&mut buf)?;
-    Ok(buf)
-}
-
 /// `_EndRecData`: locate the end record (no comment first, then search the last 64 KiB).
-fn end_rec(f: &mut File) -> Result<EndRec, ArchiveError> {
-    let filesize = f.seek(SeekFrom::End(0))?;
+fn end_rec(f: &mut Source) -> Result<EndRec, ArchiveError> {
+    let filesize = f.size();
     if filesize < SIZE_END_CENT_DIR {
         return Err(format_err("File is not a zip file"));
     }
-    let data = read_exact_at(f, filesize - SIZE_END_CENT_DIR, SIZE_END_CENT_DIR as usize)?;
+    let data = f.at(filesize - SIZE_END_CENT_DIR, SIZE_END_CENT_DIR)?;
     if data.len() == SIZE_END_CENT_DIR as usize && &data[0..4] == END_ARCHIVE && data[20..22] == [0, 0] {
-        let rec = parse_end_rec(&data, filesize - SIZE_END_CENT_DIR);
+        let rec = parse_end_rec(data, filesize - SIZE_END_CENT_DIR);
         return end_rec64(f, filesize - SIZE_END_CENT_DIR, rec);
     }
     let max_comment_start = filesize.saturating_sub(ZIP_MAX_COMMENT + SIZE_END_CENT_DIR);
-    let data = read_exact_at(f, max_comment_start, (ZIP_MAX_COMMENT + SIZE_END_CENT_DIR) as usize)?;
+    let data = f.at(max_comment_start, ZIP_MAX_COMMENT + SIZE_END_CENT_DIR)?;
     let start = data
         .windows(4)
         .rposition(|w| w == END_ARCHIVE)
@@ -85,20 +76,20 @@ fn parse_end_rec(d: &[u8], location: u64) -> EndRec {
 }
 
 /// `_EndRecData64`: apply the ZIP64 end record when a locator precedes the end record.
-fn end_rec64(f: &mut File, offset: u64, rec: EndRec) -> Result<EndRec, ArchiveError> {
+fn end_rec64(f: &mut Source, offset: u64, rec: EndRec) -> Result<EndRec, ArchiveError> {
     let Some(mut offset) = offset.checked_sub(SIZE_END_CENT_DIR64_LOCATOR) else {
         return Ok(rec);
     };
-    let data = read_exact_at(f, offset, SIZE_END_CENT_DIR64_LOCATOR as usize)?;
+    let data = f.at(offset, SIZE_END_CENT_DIR64_LOCATOR)?;
     if data.len() != SIZE_END_CENT_DIR64_LOCATOR as usize {
         return Err(format_err("Unknown I/O error"));
     }
     if &data[0..4] != END_ARCHIVE64_LOCATOR {
         return Ok(rec);
     }
-    let diskno = u32le(&data, 4);
-    let reloff = u64le(&data, 8);
-    let disks = u32le(&data, 16);
+    let diskno = u32le(data, 4);
+    let reloff = u64le(data, 8);
+    let disks = u32le(data, 16);
     if diskno != 0 || disks > 1 {
         return Err(ArchiveError::Unsupported("multi-disk zip".into()));
     }
@@ -109,13 +100,13 @@ fn end_rec64(f: &mut File, offset: u64, rec: EndRec) -> Result<EndRec, ArchiveEr
         return Err(format_err("Corrupt zip64 end of central directory locator"));
     }
     let mut extrasz = offset - reloff;
-    let mut data = read_exact_at(f, reloff, SIZE_END_CENT_DIR64 as usize)?;
+    let mut data = f.at(reloff, SIZE_END_CENT_DIR64)?;
     if data.len() != SIZE_END_CENT_DIR64 as usize {
         return Err(format_err("Unknown I/O error"));
     }
     if &data[0..4] != END_ARCHIVE64 && reloff != offset {
         extrasz = 0;
-        data = read_exact_at(f, offset, SIZE_END_CENT_DIR64 as usize)?;
+        data = f.at(offset, SIZE_END_CENT_DIR64)?;
         if data.len() != SIZE_END_CENT_DIR64 as usize {
             return Err(format_err("Unknown I/O error"));
         }
@@ -123,9 +114,9 @@ fn end_rec64(f: &mut File, offset: u64, rec: EndRec) -> Result<EndRec, ArchiveEr
     if &data[0..4] != END_ARCHIVE64 {
         return Err(format_err("Zip64 end of central directory record not found"));
     }
-    let sz = u64le(&data, 4);
-    let dirsize = u64le(&data, 40);
-    let diroffset = u64le(&data, 48);
+    let sz = u64le(data, 4);
+    let dirsize = u64le(data, 40);
+    let diroffset = u64le(data, 48);
     if diroffset.checked_add(dirsize) != Some(reloff)
         || sz.checked_add(12) != Some(SIZE_END_CENT_DIR64 + extrasz)
     {
@@ -164,8 +155,7 @@ struct Entry {
 }
 
 pub(super) fn list_members(path: &Path) -> Result<Vec<ArchiveMember>, ArchiveError> {
-    let mut f = File::open(path)?;
-    Ok(entries(&mut f)?.into_iter().map(|e| e.member).collect())
+    Ok(entries(&mut Source::open(path)?)?.into_iter().map(|e| e.member).collect())
 }
 
 /// Decompress the named members: `ZipFile.read(name)` semantics for each.
@@ -178,19 +168,21 @@ pub(super) fn list_members(path: &Path) -> Result<Vec<ArchiveMember>, ArchiveErr
 pub(super) fn read_members(
     path: &Path,
     wanted: &[String],
-    mut budget: super::ReadBudget,
+    budget: super::ReadBudget,
 ) -> Result<Vec<(String, Vec<u8>)>, ArchiveError> {
-    let mut f = File::open(path)?;
-    let entries = entries(&mut f)?;
+    read_from(&mut Source::open(path)?, wanted, budget)
+}
+
+fn read_from(f: &mut Source, wanted: &[String], mut budget: super::ReadBudget) -> Result<Vec<(String, Vec<u8>)>, ArchiveError> {
+    let entries = entries(f)?;
     let mut by_name = std::collections::HashMap::new();
     for e in &entries {
         by_name.insert(e.member.name.as_str(), e);
     }
-    let selected: Vec<(&String, &Entry)> =
-        wanted.iter().filter_map(|n| by_name.get(n.as_str()).map(|e| (n, *e))).collect();
-    let mut out = Vec::new();
+    let mut to_read: Vec<(&String, &Entry)> = Vec::new();
     let mut skipped = None;
-    for (name, e) in selected {
+    for name in wanted {
+        let Some(&e) = by_name.get(name.as_str()) else { continue };
         // Encrypted (bit 0), compressed patched data (5), strong encryption (6).
         if e.flags & 0b110_0001 != 0 {
             skipped = Some("encrypted or patched zip member".to_string());
@@ -199,15 +191,23 @@ pub(super) fn read_members(
         } else if !budget.take(e.member.size.unwrap_or(0)) {
             skipped = Some(super::OVER_READ_LIMIT.to_string());
         } else {
-            match read_entry(&mut f, e) {
-                Ok(Some(data)) if !data.is_empty() => out.push((name.clone(), data)),
-                Ok(_) => {}
-                // This member only: the archive's other members are still read.
-                Err(ArchiveError::Unsupported(why)) => skipped = Some(why),
-                Err(err) => return Err(err),
-            }
+            to_read.push((name, e));
         }
     }
+    // Read as they lie in the file, given back as they were asked for.
+    let mut order: Vec<usize> = (0..to_read.len()).collect();
+    order.sort_by_key(|&k| to_read[k].1.header_offset);
+    f.expect(to_read.iter().map(|(_, e)| (e.header_offset, e.end_offset)).collect());
+    let mut read = vec![Vec::new(); to_read.len()];
+    for k in order {
+        match read_entry(f, to_read[k].1) {
+            Ok(data) => read[k] = data.unwrap_or_default(),
+            // This member only: the archive's other members are still read.
+            Err(ArchiveError::Unsupported(why)) => skipped = Some(why),
+            Err(err) => return Err(err),
+        }
+    }
+    let out: Vec<_> = to_read.iter().zip(read).filter(|(_, d)| !d.is_empty()).map(|((name, _), d)| (name.to_string(), d)).collect();
     match skipped {
         Some(why) if out.is_empty() => Err(ArchiveError::Unsupported(why)),
         _ => Ok(out),
@@ -215,16 +215,16 @@ pub(super) fn read_members(
 }
 
 /// One member's bytes, or `None` where `ZipFile.open`/`read` would raise.
-fn read_entry(f: &mut File, e: &Entry) -> Result<Option<Vec<u8>>, ArchiveError> {
-    use std::io::Read as _;
-    let hdr = read_exact_at(f, e.header_offset, 30)?;
+fn read_entry(f: &mut Source, e: &Entry) -> Result<Option<Vec<u8>>, ArchiveError> {
+    let hdr = f.at(e.header_offset, 30)?;
     if hdr.len() != 30 || &hdr[0..4] != b"PK\x03\x04" {
         return Ok(None); // "Truncated file header" / "Bad magic number for file header"
     }
-    let name_len = u16le(&hdr, 26) as u64;
-    let extra_len = u16le(&hdr, 28) as u64;
-    let local_name = read_exact_at(f, e.header_offset + 30, name_len as usize)?;
-    if local_name != e.raw_name || (u16le(&hdr, 6) ^ e.flags) & MASK_UTF_FILENAME != 0 {
+    let flags = u16le(hdr, 6);
+    let name_len = u16le(hdr, 26) as u64;
+    let extra_len = u16le(hdr, 28) as u64;
+    let local_name = f.at(e.header_offset + 30, name_len)?;
+    if local_name != e.raw_name || (flags ^ e.flags) & MASK_UTF_FILENAME != 0 {
         // zipfile compares the *decoded* names: not read here (this member only).
         return Err(ArchiveError::Unsupported("local header name differs".into()));
     }
@@ -232,17 +232,19 @@ fn read_entry(f: &mut File, e: &Entry) -> Result<Option<Vec<u8>>, ArchiveError> 
     if data_start.saturating_add(e.compress_size) > e.end_offset && e.end_offset != e.header_offset {
         return Ok(None); // "Overlapped entries" (zip bomb guard; equal offsets only warn)
     }
-    let raw = read_exact_at(f, data_start, e.compress_size as usize)?;
-    if raw.len() as u64 != e.compress_size {
-        return Ok(None);
-    }
+    let short = |raw: &[u8]| raw.len() as u64 != e.compress_size;
     let data = if e.method == 0 {
+        let raw = f.own(data_start, e.compress_size)?;
+        if short(&raw) {
+            return Ok(None);
+        }
         raw
     } else {
+        let raw = f.at(data_start, e.compress_size)?;
         let mut out = Vec::with_capacity(e.member.size.unwrap_or(0).min(1 << 26) as usize);
         // At most a byte past the declared size: enough to see it differs.
         let limit = e.member.size.unwrap_or(0).saturating_add(1);
-        if flate2::read::DeflateDecoder::new(&raw[..]).take(limit).read_to_end(&mut out).is_err() {
+        if short(raw) || flate2::read::DeflateDecoder::new(raw).take(limit).read_to_end(&mut out).is_err() {
             return Ok(None);
         }
         out
@@ -257,7 +259,7 @@ fn read_entry(f: &mut File, e: &Entry) -> Result<Option<Vec<u8>>, ArchiveError> 
     Ok(Some(data))
 }
 
-fn entries(f: &mut File) -> Result<Vec<Entry>, ArchiveError> {
+fn entries(f: &mut Source) -> Result<Vec<Entry>, ArchiveError> {
     let rec = end_rec(f)?;
 
     // `_handle_prepended_data`: concat is non-zero when data precedes the zip.
@@ -267,7 +269,7 @@ fn entries(f: &mut File) -> Result<Vec<Entry>, ArchiveError> {
         return Err(format_err("Bad offset for central directory"));
     }
     let size_cd = usize::try_from(rec.size_cd).map_err(|_| format_err("central directory too large"))?;
-    let cd = read_exact_at(f, start_dir as u64, size_cd)?;
+    let cd = f.at(start_dir as u64, rec.size_cd)?;
     if cd.len() != size_cd {
         return Err(format_err("short central directory read")); // CPython reads short silently
     }
@@ -395,3 +397,85 @@ const CP437_HIGH: [char; 128] = [
     '\u{2261}', '\u{00b1}', '\u{2265}', '\u{2264}', '\u{2320}', '\u{2321}', '\u{00f7}', '\u{2248}',
     '\u{00b0}', '\u{2219}', '\u{00b7}', '\u{221a}', '\u{207f}', '\u{00b2}', '\u{25a0}', '\u{00a0}',
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::archive::ReadBudget;
+    use crate::reads::tests::{bytes, noise, requests, KB, MB};
+    use std::io::Write;
+
+    /// A ZIP archive of `members`, stored where the name begins with "s". Each local header takes `align`
+    /// bytes, padded with an extra field that the catalog does not have.
+    fn write_zip(path: &Path, members: &[(&str, Vec<u8>)], align: u16) {
+        let mut z = ::zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        for (name, data) in members {
+            let how = if name.starts_with('s') { ::zip::CompressionMethod::Stored } else { ::zip::CompressionMethod::Deflated };
+            z.start_file(*name, ::zip::write::SimpleFileOptions::default().compression_method(how).with_alignment(align)).unwrap();
+            z.write_all(data).unwrap();
+        }
+        z.finish().unwrap();
+    }
+
+    fn read(f: &mut Source, names: &[&str]) -> Vec<(String, Vec<u8>)> {
+        let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+        read_from(f, &names, ReadBudget(u64::MAX)).unwrap()
+    }
+
+    #[test]
+    fn members_are_read_in_few_requests_and_given_back_as_asked_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("m.zip");
+        let members = [
+            ("stored a.jpg", noise(1, 300_000)),
+            ("b.jpg", noise(2, 200_000)),
+            ("small.txt", b"Title: x".to_vec()),
+            ("model.stl", noise(3, 1_000_000)),
+            ("c.jpg", noise(4, 500_000)),
+            ("stored large.png", noise(5, 9 << 20)),
+            ("large.png", noise(6, 9 << 20)),
+            ("d.jpg", noise(7, 100_000)),
+            ("rest.stl", noise(8, 200_000)),
+        ];
+        for align in [1, 4096] {
+            write_zip(&path, &members, align);
+            let of = |name: &str| members.iter().find(|(n, _)| *n == name).map(|(n, d)| (n.to_string(), d.clone())).unwrap();
+            let mut f = Source::open(&path).unwrap();
+            let names = ["c.jpg", "stored a.jpg", "not there", "small.txt", "b.jpg", "d.jpg"];
+            let there = read(&mut f, &names);
+            assert!(there == names.iter().filter(|n| **n != "not there").map(|n| of(n)).collect::<Vec<_>>(), "in the order asked for");
+            assert_eq!(requests(&f), 4, "the catalog, the first three together, and two that lie apart");
+            assert!(bytes(&f) < 1300 * KB, "and not what lies between: {}", bytes(&f));
+
+            // Larger than one request's worth: with its header first, and then at once.
+            let mut f = Source::open(&path).unwrap();
+            assert!(read(&mut f, &["large.png", "stored large.png"]) == [of("large.png"), of("stored large.png")]);
+            assert_eq!(requests(&f), 5);
+            assert!(bytes(&f) < 19 * MB);
+        }
+
+        // An archive smaller than what is read of its end: one request.
+        write_zip(&path, &members[1..2].iter().map(|(n, d)| (*n, d[..90_000].to_vec())).collect::<Vec<_>>(), 1);
+        let mut f = Source::open(&path).unwrap();
+        assert_eq!(read(&mut f, &["b.jpg"])[0].1.len(), 90_000);
+        assert_eq!(requests(&f), 1);
+    }
+
+    #[test]
+    fn a_damaged_member_costs_nothing_but_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("m.zip");
+        let members = [("stored a.jpg", noise(1, 5000)), ("stored b.jpg", noise(2, 5000)), ("c.jpg", noise(3, 5000)), ("d.jpg", noise(4, 5000))];
+        write_zip(&path, &members, 1);
+        let mut data = std::fs::read(&path).unwrap();
+        let name_at = data.windows(12).position(|w| w == b"stored b.jpg").unwrap();
+        data[name_at + 1000] ^= 1; // its data
+        let name_at = data.windows(5).position(|w| w == b"c.jpg").unwrap();
+        data[name_at] = b'x'; // in its local header
+        std::fs::write(&path, &data).unwrap();
+        let mut f = Source::open(&path).unwrap();
+        assert!(read(&mut f, &["d.jpg", "c.jpg", "stored b.jpg", "stored a.jpg"]) == [("d.jpg".to_string(), noise(4, 5000)), ("stored a.jpg".to_string(), noise(1, 5000))]);
+        let c = ["c.jpg".to_string()];
+        assert!(matches!(read_members(&path, &c, ReadBudget(u64::MAX)), Err(ArchiveError::Unsupported(_))), "with nothing else to give, it says why");
+    }
+}

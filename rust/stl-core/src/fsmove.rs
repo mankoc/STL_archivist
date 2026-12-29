@@ -88,7 +88,8 @@ fn copy_then_remove(from: &Path, to: &Path) -> io::Result<()> {
     let mut src = File::open(from)?;
     let modified = src.metadata()?.modified();
     let mut dst = OpenOptions::new().write(true).create_new(true).open(to)?;
-    let copied = io::copy(&mut src, &mut dst)
+    // A megabyte at a time: `io::copy` alone takes 8 KB.
+    let copied = io::copy(&mut io::BufReader::with_capacity(1 << 20, &mut src), &mut dst)
         .and_then(|_| match modified {
             Ok(m) => dst.set_modified(m),
             Err(_) => Ok(()), // a file system without modification times

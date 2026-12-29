@@ -25,6 +25,7 @@ pub mod metadata;
 pub mod monitor;
 pub mod path_pattern;
 pub mod pyunicode;
+mod reads;
 pub mod relpath;
 pub mod render;
 pub mod pairs;

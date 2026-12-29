@@ -54,6 +54,10 @@
   UnRAR uses one thread for each archive they read, which takes a quarter less of the processors' time.
 - **Where a crawl's time went:** the last line of a crawl's log says how long the listing, the archives and the
   `METADATA.7z` files took, and what the workers spent it on: reading and unpacking, or making thumbnails.
+- **Archives in fewer, larger reads:** the catalog of a `.zip` or `.7z` comes in one or two reads, and pictures that lie
+  together in one more, instead of a few kilobytes at a time. A crawl from a hard disk gets through ZIP archives more
+  than twice as fast and through 7z archives up to 1.8 times; network drives have fewer requests to answer, and SSDs
+  gain a little. Moving archives to another drive copies a megabyte at a time instead of 8 KB.
 
 ## 2026.52.2 — 2026-12-27
 

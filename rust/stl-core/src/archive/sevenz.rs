@@ -9,26 +9,42 @@ use std::path::Path;
 use sevenz_rust2::{Archive, BlockDecoder, Password};
 
 use super::{ArchiveError, ArchiveMember};
+use crate::reads::{self, Source};
 
-/// Whether `path` is an archive without entries: a valid signature header
+/// The signature header, which an archive begins with.
+const HEAD: u64 = 32;
+
+/// Whether an archive that begins with `head` has no entries: a valid signature header
 /// announcing an empty next header, which is what 7-Zip writes for an archive
 /// of nothing (32 bytes). py7zr lists no entries; `sevenz-rust2` fails on it.
-fn is_empty_archive(path: &Path) -> std::io::Result<bool> {
-    let mut head = [0u8; 32];
-    if std::io::Read::read_exact(&mut std::fs::File::open(path)?, &mut head).is_err() {
-        return Ok(false);
+fn is_empty_archive(head: &[u8]) -> bool {
+    head.len() as u64 == HEAD
+        && head[..6] == [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]
+        && crc32fast::hash(&head[12..32]).to_le_bytes() == head[8..12]
+        && head[20..32].iter().all(|&b| b == 0) // next header size and CRC
+}
+
+/// The catalog; none for an archive of nothing.
+fn catalog(f: &mut Source) -> Result<Option<Archive>, ArchiveError> {
+    if is_empty_archive(f.at(0, HEAD)?) {
+        return Ok(None);
     }
-    let start_crc = u32::from_le_bytes(head[8..12].try_into().expect("4 bytes"));
-    Ok(head[..6] == [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]
-        && crc32fast::hash(&head[12..32]) == start_crc
-        && head[20..32].iter().all(|&b| b == 0)) // next header size and CRC
+    Archive::read(f, &Password::empty()).map(Some).map_err(map_err)
+}
+
+/// Where the first `len` bytes of a block's packed data lie. `None` for a block of several
+/// streams, which are read in turns.
+fn packed(archive: &Archive, block: usize, len: u64) -> Option<(u64, u64)> {
+    let (firsts, sizes) = (archive.stream_map.block_first_pack_stream_index(), archive.pack_sizes());
+    let first = *firsts.get(block)?;
+    let after = firsts.get(block + 1).copied().unwrap_or(sizes.len());
+    let offset = *archive.stream_map.pack_stream_offsets().get(first)?;
+    let start = HEAD.saturating_add(archive.pack_pos()).saturating_add(offset);
+    (after == first + 1).then_some((start, start.saturating_add(len.min(*sizes.get(first)?))))
 }
 
 pub(super) fn list_members(path: &Path) -> Result<Vec<ArchiveMember>, ArchiveError> {
-    if is_empty_archive(path)? {
-        return Ok(Vec::new());
-    }
-    let archive = Archive::open_with_password(path, &Password::empty()).map_err(map_err)?;
+    let Some(archive) = catalog(&mut Source::open(path)?)? else { return Ok(Vec::new()) };
     Ok(archive
         .files
         .iter()
@@ -48,22 +64,22 @@ pub(super) fn list_members(path: &Path) -> Result<Vec<ArchiveMember>, ArchiveErr
 pub(super) fn read_members(
     path: &Path,
     wanted: &[String],
-    mut budget: super::ReadBudget,
+    budget: super::ReadBudget,
 ) -> Result<Vec<(String, Vec<u8>)>, ArchiveError> {
+    read_from(&mut Source::open(path)?, wanted, budget)
+}
+
+fn read_from(f: &mut Source, wanted: &[String], mut budget: super::ReadBudget) -> Result<Vec<(String, Vec<u8>)>, ArchiveError> {
     use std::collections::{HashMap, HashSet};
 
-    if is_empty_archive(path)? {
-        return Ok(Vec::new());
-    }
-    let mut file = std::fs::File::open(path)?;
-    let archive = Archive::read(&mut file, &Password::empty()).map_err(map_err)?;
+    let Some(archive) = catalog(f)? else { return Ok(Vec::new()) };
     let asked: HashSet<&str> = wanted.iter().map(String::as_str).collect();
 
-    // Wanted files per block, in archive order while they fit the budget; files
-    // without a stream are empty and skipped.
+    // Wanted files per block and the last of them, in archive order while they fit the
+    // budget; files without a stream are empty and skipped.
     let mut wanted: HashSet<String> = HashSet::new();
     let mut over = false;
-    let mut per_block: HashMap<usize, usize> = HashMap::new();
+    let mut per_block: HashMap<usize, (usize, usize)> = HashMap::new();
     for (k, f) in archive.files.iter().enumerate() {
         let name = f.name.replace('\\', "/");
         if let Some(b) = archive.stream_map.file_block_index[k]
@@ -72,13 +88,14 @@ pub(super) fn read_members(
         {
             if budget.take(f.size) {
                 wanted.insert(name);
-                *per_block.entry(b).or_default() += 1;
+                let (files, last) = per_block.entry(b).or_default();
+                (*files, *last) = (*files + 1, k);
             } else {
                 over = true;
             }
         }
     }
-    let mut blocks: Vec<(usize, usize)> = per_block.into_iter().collect();
+    let mut blocks: Vec<(usize, (usize, usize))> = per_block.into_iter().collect();
     blocks.sort_unstable();
 
     // `BlockDecoder` visits files `first .. first + num_unpack_sub_streams`, so an
@@ -102,10 +119,25 @@ pub(super) fn read_members(
         readable
     });
 
+    // What the blocks' packed data takes up to the last file wanted, which is about what the
+    // files hold at most; in pieces, for it is decoded as it is read.
+    let mut places = Vec::new();
+    for &(block, (_, last)) in &blocks {
+        let files = archive.files.get(archive.stream_map.block_first_file_index[block]..=last).unwrap_or_default();
+        let size = files.iter().fold(0, |sum: u64, f| sum.saturating_add(f.size));
+        let (mut from, until) = packed(&archive, block, size.saturating_add(size / 50)).unwrap_or_default();
+        while from < until.min(f.size()) {
+            let next = until.min(from + reads::MOST);
+            places.push((from, next));
+            from = next;
+        }
+    }
+    f.expect(places);
+
     let mut out: HashMap<String, Vec<u8>> = HashMap::new();
     let password = Password::empty();
-    for (block, mut remaining) in blocks {
-        let decoded = BlockDecoder::new(1, block, &archive, &password, &mut file)
+    for (block, (mut remaining, _)) in blocks {
+        let decoded = BlockDecoder::new(1, block, &archive, &password, f)
             .for_each_entries(&mut |entry, reader| {
                 let name = entry.name.replace('\\', "/");
                 if entry.size > 0 && wanted.contains(name.as_str()) {
@@ -146,6 +178,42 @@ mod tests {
 
     fn all() -> super::super::ReadBudget {
         super::super::ReadBudget(u64::MAX)
+    }
+
+    #[test]
+    fn blocks_are_read_in_few_requests_and_no_further_than_needed() {
+        use crate::reads::tests::{bytes, noise, requests, MB};
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("m.7z");
+        let (copy, lzma) = (sevenz_rust2::EncoderMethod::COPY, sevenz_rust2::EncoderMethod::LZMA2);
+        for (solid, method, model) in [(false, copy, 12 * MB), (true, copy, 12 * MB), (true, lzma, MB)] {
+            let files = [("a.jpg", 200_000), ("b.jpg", 100_000), ("model.stl", model), ("c.jpg", 100_000), ("rest.stl", MB)];
+            let files: Vec<(&str, Vec<u8>)> = files.iter().zip(1..).map(|((name, size), seed)| (*name, noise(seed, *size as usize))).collect();
+            let mut w = sevenz_rust2::ArchiveWriter::create(&p).unwrap();
+            w.set_content_methods(vec![method.into()]);
+            let entries: Vec<_> = files.iter().map(|(name, _)| sevenz_rust2::ArchiveEntry::new_file(name)).collect();
+            if solid {
+                w.push_archive_entries(entries, files.iter().map(|(_, d)| std::io::Cursor::new(d.clone()).into()).collect()).unwrap();
+            } else {
+                for (entry, (_, d)) in entries.into_iter().zip(&files) {
+                    w.push_archive_entry(entry, Some(std::io::Cursor::new(d.clone()))).unwrap();
+                }
+            }
+            w.finish().unwrap();
+            let read = |names: &[&str]| {
+                let mut f = Source::open(&p).unwrap();
+                let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+                let read = read_from(&mut f, &names, all()).unwrap();
+                assert!(read.iter().all(|(n, d)| files.iter().any(|(name, data)| n == name && d == data)));
+                assert_eq!(read.len(), names.len());
+                (requests(&f) - 2, bytes(&f)) // without those for the catalog
+            };
+            let (n, size) = read(&["a.jpg", "b.jpg"]);
+            assert!(n == 1 && size < MB / 2, "{solid} {method:?}: {n} requests, {size} bytes");
+            let (n, size) = read(&["a.jpg", "c.jpg"]);
+            let most = if solid { model + MB } else { MB / 2 };
+            assert!(n == model.div_ceil(reads::MOST) as usize && size < most, "{solid} {method:?}: {n} requests, {size} bytes");
+        }
     }
 
     /// What 7-Zip writes for an archive of nothing: the signature header alone.

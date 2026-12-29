@@ -20,6 +20,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use super::{ArchiveError, ArchiveMember};
+use crate::reads::Source;
 
 const RAR3_ID: &[u8] = b"Rar!\x1a\x07\x00";
 const RAR5_ID: &[u8] = b"Rar!\x1a\x07\x01\x00";
@@ -634,14 +635,12 @@ fn rar5_extra_ok(xtype: u64, x: &[u8]) -> bool {
 
 // ── public ───────────────────────────────────────────────────────────────────
 
-fn catalog(path: &Path) -> Result<Catalog, ArchiveError> {
-    let mut f = std::fs::File::open(path)?;
-    let mut sig = [0u8; 8];
-    let n = read_up_to(&mut f, &mut sig)?;
-    if n >= 8 && sig == RAR5_ID {
-        parse_rar5(&mut f)
-    } else if n >= 7 && &sig[..7] == RAR3_ID {
-        parse_rar3(&mut f)
+fn catalog(f: &mut Source) -> Result<Catalog, ArchiveError> {
+    let head = f.at(0, 8)?;
+    if head == RAR5_ID {
+        parse_rar5(f)
+    } else if head.starts_with(RAR3_ID) {
+        parse_rar3(f)
     } else {
         unsupported("no RAR signature at the start (SFX or not RAR)")
     }
@@ -649,7 +648,7 @@ fn catalog(path: &Path) -> Result<Catalog, ArchiveError> {
 
 /// The catalog (`RarFile.infolist()` minus directories), in archive order.
 pub fn list_members(path: &Path) -> Result<Vec<ArchiveMember>, ArchiveError> {
-    Ok(catalog(path)?
+    Ok(catalog(&mut Source::open(path)?)?
         .entries
         .into_iter()
         .map(|e| ArchiveMember { name: e.name, crc: e.crc, size: Some(e.size) })
@@ -738,6 +737,26 @@ fn run_capped(cmd: &mut Command, cap: u64, limit: Duration) -> std::io::Result<O
     Ok(in_time.then_some(out))
 }
 
+/// Whether `data` is the member `e`.
+fn good(e: &Entry, data: &[u8]) -> bool {
+    data.len() as u64 == e.size && crc32fast::hash(data) == e.crc
+}
+
+/// Those of `members`, which are not compressed, that are in good order.
+fn read_stored<'a>(f: &mut Source, mut members: Vec<(&'a str, &Entry)>) -> Result<Vec<(&'a str, Vec<u8>)>, ArchiveError> {
+    let len = |e: &Entry| e.compress_size.min(e.size);
+    members.sort_by_key(|(_, e)| e.data_offset);
+    f.expect(members.iter().map(|(_, e)| (e.data_offset, e.data_offset.saturating_add(len(e)))).collect());
+    let mut read = Vec::new();
+    for (name, e) in members {
+        let data = f.own(e.data_offset, len(e))?;
+        if good(e, &data) {
+            read.push((name, data));
+        }
+    }
+    Ok(read)
+}
+
 /// `RarFile.read(name)` for each name, as `_RarReader.read_batch` collects it:
 /// missing names, empty data and members `rarfile` fails to read are left out. So
 /// are members this reader cannot read (encrypted, or compressed without UnRAR),
@@ -752,10 +771,11 @@ pub(super) fn read_members(
     unrar: &str,
     mut budget: super::ReadBudget,
 ) -> Result<Vec<(String, Vec<u8>)>, ArchiveError> {
-    let cat = catalog(path)?;
-    let good = |e: &Entry, data: &[u8]| data.len() as u64 == e.size && crc32fast::hash(data) == e.crc;
+    let mut f = Source::open(path)?;
+    let cat = catalog(&mut f)?;
     let mut read: std::collections::HashMap<&str, Vec<u8>> = std::collections::HashMap::new();
     let mut skipped = None;
+    let mut stored: Vec<(&str, &Entry)> = Vec::new();
     let mut queue: Vec<(usize, &str, &Entry)> = Vec::new();
     for name in names {
         // getinfo: the last entry with that name.
@@ -765,13 +785,7 @@ pub(super) fn read_members(
         } else if !budget.take(e.size) {
             skipped = Some(super::OVER_READ_LIMIT);
         } else if e.stored {
-            let mut f = std::fs::File::open(path)?;
-            f.seek(SeekFrom::Start(e.data_offset))?;
-            let mut buf = Vec::new();
-            f.take(e.compress_size.min(e.size)).read_to_end(&mut buf)?;
-            if good(e, &buf) {
-                read.insert(name, buf);
-            }
+            stored.push((name, e));
         } else if unrar.is_empty() || !Path::new(unrar).is_file() {
             skipped = Some("no UnRAR tool configured");
         } else if !unrar_may_name(name) {
@@ -780,6 +794,8 @@ pub(super) fn read_members(
             queue.push((at, name, e));
         }
     }
+    read.extend(read_stored(&mut f, stored)?);
+    drop(f);
     queue.sort_by_key(|(at, ..)| *at);
     queue.dedup_by_key(|(at, ..)| *at);
     // What a run decodes to reach the member at `at`: everything before it too.
@@ -829,6 +845,63 @@ mod tests {
         assert_eq!(cp1252_replace(b"\x80\x81\xe9"), "\u{20ac}\u{fffd}é");
         assert_eq!(utf16le_replace(b"a\x00\x00\xd8"), "a\u{fffd}");
         assert_eq!(vint(&[0x81, 0x01], 0), Some((129, 2)));
+    }
+
+    /// A RAR5 archive of files that are not compressed.
+    fn write_rar5(path: &Path, members: &[(&str, Vec<u8>)]) {
+        let vint = |mut v: u64| {
+            let mut out = Vec::new();
+            while v >= 0x80 {
+                out.push(v as u8 | 0x80);
+                v >>= 7;
+            }
+            out.push(v as u8);
+            out
+        };
+        let block = |body: Vec<u8>| {
+            let sized = [vint(body.len() as u64), body].concat();
+            [crc32fast::hash(&sized).to_le_bytes().to_vec(), sized].concat()
+        };
+        let mut out = [RAR5_ID.to_vec(), block(vec![1, 0, 0])].concat();
+        for (name, data) in members {
+            let (size, crc) = (vint(data.len() as u64), crc32fast::hash(data).to_le_bytes().to_vec());
+            // A file with a data area and a CRC, stored, from Windows.
+            out.extend(block([vec![2, 2], size.clone(), vec![4], size, vec![0x20], crc, vec![0, 0], vint(name.len() as u64), name.as_bytes().to_vec()].concat()));
+            out.extend(data);
+        }
+        out.extend(block(vec![5, 0, 0]));
+        std::fs::write(path, out).unwrap();
+    }
+
+    #[test]
+    fn stored_members_are_read_in_few_requests() {
+        use crate::reads::tests::{noise, requests};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("m.rar");
+        let sizes = [("a.jpg", 300_000), ("b.jpg", 200_000), ("model.stl", 9 << 20), ("c.jpg", 100_000), ("rest.stl", 500_000)];
+        let mut members: Vec<(&str, Vec<u8>)> = sizes.iter().zip(1..).map(|((name, size), seed)| (*name, noise(seed, *size))).collect();
+        write_rar5(&path, &members);
+        let of = |members: &[(&str, Vec<u8>)], names: &[&str]| -> Vec<(String, Vec<u8>)> {
+            names.iter().map(|n| (n.to_string(), members.iter().find(|(name, _)| name == n).unwrap().1.clone())).collect()
+        };
+        let mut f = Source::open(&path).unwrap();
+        let cat = catalog(&mut f).unwrap();
+        assert_eq!(cat.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), sizes.map(|(n, _)| n));
+        let before = requests(&f);
+        assert!(before <= 1 + sizes.len(), "one for each header at most: {before}");
+        let wanted = cat.entries.iter().filter(|e| e.name != "rest.stl").map(|e| (e.name.as_str(), e)).collect();
+        assert_eq!(read_stored(&mut f, wanted).unwrap().len(), 4);
+        assert_eq!(requests(&f) - before, 3, "two pictures together, the large model, the last picture");
+
+        let read = |names: &[&str]| read_members(&path, &names.iter().map(|n| n.to_string()).collect::<Vec<_>>(), "", super::super::ReadBudget(u64::MAX));
+        let names = ["c.jpg", "a.jpg", "model.stl", "b.jpg"];
+        assert!(read(&names).unwrap() == of(&members, &names), "in the order asked for");
+        // A damaged one costs nothing but itself.
+        let mut data = std::fs::read(&path).unwrap();
+        data[100_000] ^= 1;
+        std::fs::write(&path, data).unwrap();
+        members.remove(0);
+        assert!(read(&names).unwrap() == of(&members, &["c.jpg", "model.stl", "b.jpg"]));
     }
 
     #[test]
