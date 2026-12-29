@@ -254,7 +254,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 | `GET /api/sync/remotes` | The remote servers this server syncs with. |  | 200 [RemoteInfo](#remoteinfo)[] | 403 |
 | `POST /api/sync/remotes` | Add a remote server: this server signs in there as an administrator (the password is not kept). | body: [NewRemote](#newremote) | 201 [RemoteInfo](#remoteinfo) | 400, 409, 502 |
 | `PATCH /api/sync/remotes/{id}` | Rename a remote, set its folder rules, or whether the receiving side backs up first. | path `id`: integer<br>body: [RemoteChange](#remotechange) | 200 [RemoteInfo](#remoteinfo) | 404, 409 |
-| `DELETE /api/sync/remotes/{id}` | Forget a remote (its session there stays until it expires). | path `id`: integer | 204 | 404 |
+| `DELETE /api/sync/remotes/{id}` | Forget a remote, and end this server's session there (when it can be reached). | path `id`: integer | 204 | 404 |
 | `POST /api/sync/remotes/{id}/login` | Sign in to a remote again (its session expired or was revoked). | path `id`: integer<br>body: [SignIn](#signin) | 200 [RemoteInfo](#remoteinfo) | 404, 502 |
 | `GET /api/sync/remotes/{id}/preview` | What a sync with a remote would do: the versions, and where each of the sending side's folders would go on the receiving side. Nothing is sent. | path `id`: integer<br>query `direction`: [Direction](#direction) | 200 [SyncPreview](#syncpreview) | 404, 502 |
 | `GET /api/sync/thumbnails` | This server's thumbnail keys (each a length byte and the key): a pushing server leaves those images out. |  | 200 `application/octet-stream` | 403 |
