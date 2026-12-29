@@ -77,6 +77,8 @@
   a second. If saving fails, the old text comes back with the message. Changes made elsewhere (another window, a mass
   edit, a job) also show sooner: the first one after a quiet moment reloads the page's lists after 0.03 s instead of
   0.3 s; when many come one after another, the lists are still reloaded at most every 0.3 s.
+- **Desktop app starts sooner:** a local library opens as soon as its server answers, 0.05 s after its start instead of
+  0.5 s, and the server of the library opened last starts together with the app's window instead of after it.
 
 ## 2026.52.2 — 2026-12-27
 
