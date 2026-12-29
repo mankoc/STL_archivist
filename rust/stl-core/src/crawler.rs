@@ -1302,6 +1302,21 @@ impl Run<'_> {
         (archives, unreadable)
     }
 
+    /// Have the records of archives that were renamed in letter case only (or are in a folder that
+    /// was) follow them. They would get a second record otherwise.
+    fn respell(&mut self, library: i64, archives: &[String]) -> Result<(), CrawlError> {
+        let found = db::respelled(&self.conn, library, self.cfg.root(), archives)?;
+        if found.is_empty() {
+            return Ok(());
+        }
+        let t = tx(&mut self.conn)?;
+        db::respell(&t, library, &found)?;
+        t.commit()?;
+        self.log(format!("{} renamed in letter case only.", plural(found.len(), "archive", "archives")));
+        self.moved_new_paths.extend(found.into_iter().map(|r| r.path)); // their sidecars name them
+        Ok(())
+    }
+
     /// The records below the crawled folder whose archives are gone.
     fn scan_missing(&mut self, library: i64, archives: &[String], unreadable: &[String]) -> Result<Vec<db::Missing>, CrawlError> {
         let (cfg, host) = (self.cfg, self.host);
@@ -1561,6 +1576,7 @@ pub fn crawl(db_path: &Path, store: Option<&ThumbStore>, cfg: &CrawlConfig, host
     }
     let listing = Instant::now();
     let (archives, unreadable) = run.list();
+    run.respell(library, &archives)?;
     let missing = run.scan_missing(library, &archives, &unreadable)?;
     run.times.listing = listing.elapsed();
 
@@ -1898,6 +1914,53 @@ endsolid
         assert_eq!(after.len(), 2, "{after:?}");
         let k = after.iter().find(|r| r.0 == knight).expect("the knight's record kept its id");
         assert_eq!((k.1.as_str(), k.2.as_deref(), k.3), ("Heroes/knight.zip", Some("Edited"), false));
+    }
+
+    /// A folder or an archive renamed in letter case only is the same one where the file system
+    /// says so: the records follow, with their ids and edits, and get no second one.
+    #[cfg(windows)]
+    #[test]
+    fn a_rename_in_letter_case_only_keeps_the_record() {
+        let (_dir, folder, db, cfg) = crawl_setup();
+        for name in ["Studio/knight.zip", "Studio/Bases/round.zip", "Other/orc.zip"] {
+            zip_with(&folder.join(name), name);
+        }
+        assert_eq!(crawl(&db, None, &cfg, &Recorder::default()).unwrap().new, 3);
+        let conn = storage::open(&db).unwrap();
+        conn.execute("UPDATE models SET title = 'Edited'", []).unwrap();
+        conn.execute("INSERT INTO folder_patterns SELECT id, 'Studio', '{title}' FROM libraries", []).unwrap();
+        let before = records(&db);
+        let rename = |from: &str, to: &str| {
+            std::fs::rename(folder.join(from), folder.join("aside")).unwrap();
+            std::fs::rename(folder.join("aside"), folder.join(to)).unwrap();
+        };
+        let paths = |db: &Path| records(db).into_iter().map(|r| (r.0, r.1, r.2)).collect::<Vec<_>>();
+        let after = |to: fn(&str) -> String| before.iter().map(|r| (r.0, to(&r.1), r.2.clone())).collect::<Vec<_>>();
+
+        rename("Studio", "STUDIO");
+        let host = Recorder::default();
+        let s = crawl(&db, None, &cfg, &host).unwrap();
+        assert_eq!((s.new, s.updated, s.unchanged, s.moved, s.deleted, s.marked), (0, 0, 3, 0, 0, 0));
+        assert!(host.events.lock().unwrap().iter().any(|e| e.contains("2 archives renamed in letter case only.")));
+        assert_eq!(paths(&db), after(|p| p.replace("Studio", "STUDIO")));
+        let pattern = |r: &rusqlite::Row| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?));
+        assert_eq!(conn.query_row("SELECT rel_folder, pattern FROM folder_patterns", [], pattern).unwrap(), ("STUDIO".into(), "{title}".into()));
+
+        // Also in a crawl of a part of the library, and of the file itself.
+        rename("STUDIO/Bases", "STUDIO/BASES");
+        rename("STUDIO/BASES/round.zip", "STUDIO/BASES/Round.zip");
+        let part = CrawlConfig { source_dir: crate::winpath::native(&folder.join("STUDIO").to_string_lossy()), library_root: Some(cfg.source_dir.clone()), ..cfg.clone() };
+        let s = crawl(&db, None, &part, &Recorder::default()).unwrap();
+        assert_eq!((s.new, s.unchanged), (0, 2));
+        assert_eq!(paths(&db), after(|p| p.replace("Studio/Bases/round", "STUDIO/BASES/Round").replace("Studio", "STUDIO")));
+
+        // An archive that has its record keeps it, whatever others name it otherwise.
+        let double = "INSERT INTO models (title, library_id, rel_path, rel_folder, archive_hash, to_print) \
+                      SELECT 'Old', library_id, 'other/orc.zip', 'other', archive_hash, 0 FROM models WHERE rel_path = 'Other/orc.zip'";
+        assert_eq!(conn.execute(double, []).unwrap(), 1);
+        let four = paths(&db);
+        crawl(&db, None, &cfg, &Recorder::default()).unwrap();
+        assert_eq!(paths(&db), four);
     }
 
     /// A deleted archive's record goes; with deferred deletion it is flagged first, and

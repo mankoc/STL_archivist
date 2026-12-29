@@ -16,6 +16,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use super::writes::{lookup, py_strip, relocate, subcollection, tag, utc_now_text};
 use super::libraries::{self, Roots};
 use super::{schema_sql, vectors};
+use crate::relpath::{self, CASE_INSENSITIVE, RelPath, path_key};
 use crate::thumbstore::ThumbStore;
 use crate::winpath::WinPath;
 
@@ -786,6 +787,61 @@ pub fn collect_missing(
         }
     }
     Ok(scan)
+}
+
+/// A record of an archive that is on disk under another spelling, and that spelling.
+pub struct Respelled {
+    id: i64,
+    rel: RelPath,
+    /// The archive, as listed.
+    pub path: String,
+}
+
+/// The records of library folder `library` (at `root`) whose archives are `listed` with other
+/// capitals: their folder or the archive was renamed in that alone, which on a file system that
+/// ignores letter case is still the same one. Not those of archives that have a record by the
+/// listed spelling too.
+pub fn respelled(conn: &Connection, library: i64, root: &str, listed: &[String]) -> Result<Vec<Respelled>> {
+    if !CASE_INSENSITIVE {
+        return Ok(Vec::new());
+    }
+    // Nearly every archive has a record by its path: only what is left on both sides after that
+    // is looked at more closely.
+    let mut st = conn.prepare("SELECT rel_path, id FROM models WHERE library_id = ?1")?;
+    let record = |r: &rusqlite::Row| r.get::<_, String>(0).and_then(|rel| Ok((relpath::join(root, &rel), (rel, r.get(1)?))));
+    let mut records: HashMap<String, (String, i64)> = st.query_map([library], record)?.collect::<Result<_>>()?;
+    let unknown: Vec<&String> = listed.iter().filter(|p| records.remove(*p).is_none()).collect();
+    if unknown.is_empty() || records.is_empty() {
+        return Ok(Vec::new());
+    }
+    // (A name in another Unicode form is the same spelling.)
+    let mut records: HashMap<String, i64> = records.into_values().collect();
+    let unknown = unknown.into_iter().filter_map(|p| Some((RelPath::from_abs(root, p)?, p)));
+    let unknown: Vec<(RelPath, &String)> = unknown.filter(|(rel, _)| records.remove(rel.as_str()).is_none()).collect();
+    let mut others: HashMap<String, i64> = HashMap::new();
+    for (rel, id) in records {
+        // Of several records that differ only in that the oldest.
+        others.entry(path_key(&rel)).and_modify(|first| *first = id.min(*first)).or_insert(id);
+    }
+    let found = |(rel, path): (RelPath, &String)| Some(Respelled { id: others.remove(&path_key(rel.as_str()))?, rel, path: path.clone() });
+    Ok(unknown.into_iter().filter_map(found).collect())
+}
+
+/// Give the records of `found` in library folder `library` the listed spelling, and the patterns
+/// of their folders.
+pub fn respell(tx: &Transaction, library: i64, found: &[Respelled]) -> Result<()> {
+    let mut old_folder = tx.prepare("SELECT rel_folder FROM models WHERE id = ?1")?;
+    let mut st = tx.prepare("UPDATE models SET rel_path = ?2, rel_folder = ?3, updated_at = ?4 WHERE id = ?1")?;
+    let now = utc_now_text();
+    let mut folders: HashSet<(String, &str)> = HashSet::new();
+    for r in found {
+        folders.insert((old_folder.query_row([r.id], |row| row.get(0))?, r.rel.folder()));
+        st.execute(params![r.id, r.rel.as_str(), r.rel.folder(), now])?;
+    }
+    for (old, new) in folders.iter().filter(|(old, new)| old != new) {
+        libraries::respell_folder_pattern(tx, library, old, new)?;
+    }
+    Ok(())
 }
 
 /// `_reconcile_moved_files` matching and merging: returns `(matched (id, old
