@@ -3,11 +3,8 @@ import {
   countOf,
   cycleGroup,
   cycleValue,
-  folderTree,
   groupByLetter,
   letterOf,
-  libraryFolderTree,
-  shownFolders,
   groupMarkOf,
   isEmpty,
   markOf,
@@ -129,56 +126,5 @@ describe("counts", () => {
     const sole = { ...tree, scoped: true, scoped_counts: { creator: { Alice: 1 } } } as unknown as FilterTree;
     expect(countOf(sole, "tag", "dragon")).toBe(2);
     expect(countOf(sole, "creator", "Bob")).toBe(0);
-  });
-});
-
-describe("folder tree", () => {
-  it("nests folders under their drive", () => {
-    const t = folderTree(["F:/lib/Bob", "F:/lib/Alice", "E:/x", "F:/lib/Bob/sub"]);
-    expect(t.map((n) => n.name)).toEqual(["E:", "F:"]);
-    const lib = t[1].children[0];
-    expect(lib.path).toBe("F:/lib");
-    expect(lib.children.map((n) => n.name)).toEqual(["Alice", "Bob"]);
-    expect(lib.children[1].children[0].path).toBe("F:/lib/Bob/sub");
-  });
-
-  it("keeps POSIX roots", () => {
-    const t = folderTree(["/srv/stl/a"]);
-    expect(t[0].path).toBe("/");
-    expect(t[0].children[0].path).toBe("/srv");
-  });
-
-  it("groups folders as library, then folder, then sub-folders", () => {
-    const libs = [
-      { id: 1, name: "Minis", folders: [{ root: "D:\\STL" }, { root: "/srv/more/" }, { root: "E:\\empty" }] },
-      { id: 2, name: "Gambody", folders: [{ root: "D:\\STL\\Gambody" }] },
-      { id: 3, name: "Unused", folders: [{ root: "/nowhere" }] },
-    ];
-    const folders = ["D:/STL", "D:/STL/Studio/A", "D:/STL/Gambody/Dragon", "/srv/more/x", "F:/loose/y", "D:/STLX/z"];
-    const t = libraryFolderTree(folders, libs);
-    expect(t.libraries.map((l) => l.name)).toEqual(["Minis", "Gambody"]);
-    const [stl, more] = t.libraries[0].roots;
-    expect([stl.name, stl.path, more.name, more.path]).toEqual(["STL", "D:/STL", "more", "/srv/more"]);
-    expect(stl.children.map((n) => n.path)).toEqual(["D:/STL/Studio"]);
-    expect(stl.children[0].children[0].path).toBe("D:/STL/Studio/A");
-    expect(more.children[0].path).toBe("/srv/more/x");
-    // The deepest root wins.
-    expect(t.libraries[1].roots[0].children.map((n) => n.path)).toEqual(["D:/STL/Gambody/Dragon"]);
-    // Folders under no root, and look-alike prefixes, stay plain.
-    expect(t.other.map((n) => n.name)).toEqual(["D:", "F:"]);
-  });
-});
-
-describe("shownFolders", () => {
-  const tree = (folders: string[], scoped?: string[]) => ({ folders, scoped_folders: scoped }) as unknown as Parameters<typeof shownFolders>[0];
-
-  it("lists the folders other filters leave, which the server sends apart", () => {
-    expect(shownFolders(tree([], ["D:/a"]), EMPTY)).toEqual(["D:/a"]);
-    expect(shownFolders(tree(["D:/a", "D:/b"]), EMPTY)).toEqual(["D:/a", "D:/b"]);
-  });
-
-  it("keeps a selected folder, so that it can be cleared", () => {
-    expect(shownFolders(tree([], ["D:/a"]), { ...EMPTY, include: { path: ["D:/b"] } })).toEqual(["D:/a", "D:/b"]);
-    expect(shownFolders(tree([], ["D:/a"]), { ...EMPTY, exclude: { path: ["D:/a"] } })).toEqual(["D:/a"]);
   });
 });

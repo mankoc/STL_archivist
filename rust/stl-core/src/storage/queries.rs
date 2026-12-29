@@ -388,16 +388,6 @@ fn column_of(t: &str, col: &str) -> String {
     if col == LIBRARY { format!("(SELECT group_id FROM libraries WHERE libraries.id = {t}.library_id)") } else { format!("{t}.{col}") }
 }
 
-/// The folders (in `/` form, the folder tree's spelling) of the models of
-/// `scope` (a subquery of model ids, or all), with each folder's model count.
-const FOLDER_COUNTS: &str = "SELECT posix_join(l.root, g.rel_folder), g.c FROM \
-     (SELECT library_id, rel_folder, count(*) AS c FROM models WHERE {scope} GROUP BY library_id, rel_folder) g \
-     JOIN libraries l ON l.id = g.library_id";
-
-fn folder_counts_sql(scope: Option<&str>) -> String {
-    FOLDER_COUNTS.replace("{scope}", scope.unwrap_or("1"))
-}
-
 /// Text values matched literally in `LIKE … ESCAPE '!'`.
 fn escaped(values: Vec<Value>) -> Vec<Value> {
     values.into_iter().map(|v| if let Value::Text(s) = v { Value::Text(like_literal(&s)) } else { v }).collect()
@@ -736,9 +726,7 @@ pub type Collection = (String, i64, Vec<(String, i64)>);
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct FilterTree {
     pub counts: HashMap<Key, i64>,
-    pub path_counts: Option<HashMap<String, i64>>,
     pub scoped_counts: HashMap<Key, i64>,
-    pub sc_path_counts: Option<HashMap<String, i64>>,
     pub creators: Vec<String>,
     pub tags: Vec<String>,
     pub sources: Vec<String>,
@@ -752,9 +740,7 @@ pub struct FilterTree {
     pub scales: Vec<(String, i64)>,
     pub presupports: Vec<String>,
     pub filetypes: Vec<String>,
-    pub sorted_dirs: Vec<String>,
-    pub scoped_dirs: Option<Vec<String>>,
-    pub new_dirs: Option<Vec<String>>,
+    pub folders: Vec<FolderList>,
     pub scoped: bool,
 }
 
@@ -786,44 +772,86 @@ fn rstrip_id(kind: &str) -> &str {
     kind.trim_end_matches(['_', 'i', 'd'])
 }
 
-fn add_ancestors(out: &mut HashMap<String, i64>, direct: &HashMap<String, i64>) {
-    // As if each folder added its count to every one of its ancestors, but each ancestor is
-    // made once: a folder adds to its nearest ancestor, and the sums go up from the deepest.
-    // (Tens of thousands of folders below a deep root made millions of path strings.)
-    let mut sums: HashMap<String, i64> = HashMap::new();
-    let mut parent_of: HashMap<String, Option<String>> = HashMap::new();
-    for (folder, &c) in direct {
-        *out.entry(folder.clone()).or_default() += c;
-        let mut cur = WinPath::new(folder);
-        let mut first = true;
-        loop {
-            let p = cur.parent();
-            if p == cur {
-                break;
+/// The folders below the root of a library folder that hold archives, in the order of a walk
+/// through them: a folder, the folders in it, then the next. The lists go together.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct FolderList {
+    /// The library folder (`libraries.id`), and its root as `posix_join` spells it.
+    pub id: i64,
+    pub root: String,
+    /// The archives in it, at any depth.
+    pub count: i64,
+    pub names: Vec<String>,
+    /// How many of the folders above each are below the root.
+    pub depths: Vec<u32>,
+    /// The archives in each, at any depth.
+    pub counts: Vec<i64>,
+}
+
+impl FolderList {
+    /// Add `n` archives directly in `folder` (relative). Folders must come in the order of the
+    /// walk, `way` being the one to the folder before.
+    fn add(&mut self, way: &mut Vec<usize>, folder: &str, n: i64) {
+        self.count += n;
+        for (depth, part) in folder.split('/').filter(|p| !p.is_empty()).enumerate() {
+            if way.get(depth).is_none_or(|&at| self.names[at] != part) {
+                way.truncate(depth);
+                way.push(self.names.len());
+                self.names.push(part.to_string());
+                self.depths.push(depth as u32);
+                self.counts.push(0);
             }
-            let key = p.as_posix();
-            if first {
-                *sums.entry(key.clone()).or_default() += c;
-                first = false;
-            }
-            if parent_of.contains_key(&key) {
-                break;
-            }
-            let up = p.parent();
-            parent_of.insert(key, (up != p).then(|| up.as_posix()));
-            cur = p;
+            self.counts[way[depth]] += n;
         }
     }
-    // A parent's text is shorter than its child's: longest first is deepest first.
-    let mut nodes: Vec<&String> = parent_of.keys().collect();
-    nodes.sort_by_key(|k| std::cmp::Reverse(k.len()));
-    for node in nodes {
-        let sum = sums.get(node).copied().unwrap_or(0);
-        if let Some(Some(parent)) = parent_of.get(node) {
-            *sums.entry(parent.clone()).or_default() += sum;
+
+    /// Count `n` archives of a library folder at `folder` (relative) in the folders above it.
+    fn add_inner(&mut self, folder: &str, n: i64) {
+        self.count += n;
+        let mut from = 0;
+        for (depth, part) in folder.split('/').enumerate() {
+            // The folders in the one before are those of this depth until a shallower one.
+            let inside = self.depths[from..].iter().take_while(|&&d| d as usize >= depth).count();
+            let Some(at) = (from..from + inside).find(|&i| self.depths[i] as usize == depth && self.names[i] == part) else { return };
+            self.counts[at] += n;
+            from = at + 1;
         }
-        *out.entry(node.clone()).or_default() += sum;
     }
+}
+
+/// The library folders that hold archives (in scope), each with its folders. A library folder
+/// inside another counts in the folders above it there: choosing one of them shows its archives.
+fn folder_lists(conn: &Connection, sc: Option<&Sql>) -> Result<Vec<FolderList>> {
+    let mut found: BTreeMap<i64, Vec<(String, i64)>> = BTreeMap::new();
+    let (scope, params) = sc.map_or(("1".into(), Vec::new()), |sc| (format!("id IN ({})", sc.text), sc.params.clone()));
+    let mut st = conn.prepare(&format!("SELECT library_id, rel_folder, count(*) FROM models WHERE {scope} GROUP BY library_id, rel_folder"))?;
+    let mut rows = st.query(params_from_iter(params))?;
+    while let Some(row) = rows.next()? {
+        found.entry(row.get(0)?).or_default().push((row.get(1)?, row.get(2)?));
+    }
+    let roots = Roots::load(conn)?;
+    let mut lists: Vec<FolderList> = Vec::new();
+    for (id, mut folders) in found {
+        let root = roots.root(id).map(|root| crate::relpath::posix_join(root, "")).unwrap_or_default();
+        // Part by part, as a walk goes: `A/x` before `A b`, though a space sorts before a slash.
+        let parts = |folder: &str| folder.bytes().map(|b| if b == b'/' { 0 } else { b as u16 + 1 }).collect::<Vec<_>>();
+        folders.sort_by_cached_key(|(folder, _)| parts(folder));
+        let mut list = FolderList { id, root, ..Default::default() };
+        let mut way = Vec::new();
+        for (folder, n) in folders {
+            list.add(&mut way, &folder, n);
+        }
+        lists.push(list);
+    }
+    let own: Vec<(String, i64)> = lists.iter().map(|l| (l.root.clone(), l.count)).collect();
+    for list in &mut lists {
+        for (root, n) in &own {
+            if let Some(folder) = crate::relpath::below(&list.root, root).filter(|f| !f.is_empty()) {
+                list.add_inner(&folder, *n);
+            }
+        }
+    }
+    Ok(lists)
 }
 
 /// The sections of `show` at once, each on a connection of `pool`: on a hard disk
@@ -875,11 +903,6 @@ pub fn scoped_tree(pool: &super::pool::Pool, spec: &FilterSpec, show: &Show, sho
 impl FilterTree {
     /// Take what a section filled in.
     fn absorb(&mut self, part: FilterTree) {
-        fn take<T>(into: &mut Option<T>, v: Option<T>) {
-            if v.is_some() {
-                *into = v;
-            }
-        }
         fn take_vec<T>(into: &mut Vec<T>, v: Vec<T>) {
             if !v.is_empty() {
                 *into = v;
@@ -888,9 +911,7 @@ impl FilterTree {
         // Every field named: a new one cannot be forgotten here.
         let FilterTree {
             counts,
-            path_counts,
             scoped_counts,
-            sc_path_counts,
             creators,
             tags,
             sources,
@@ -904,17 +925,11 @@ impl FilterTree {
             scales,
             presupports,
             filetypes,
-            sorted_dirs,
-            scoped_dirs,
-            new_dirs,
+            folders,
             scoped,
         } = part;
         self.counts.extend(counts);
         self.scoped_counts.extend(scoped_counts);
-        take(&mut self.path_counts, path_counts);
-        take(&mut self.sc_path_counts, sc_path_counts);
-        take(&mut self.scoped_dirs, scoped_dirs);
-        take(&mut self.new_dirs, new_dirs);
         take_vec(&mut self.creators, creators);
         take_vec(&mut self.tags, tags);
         take_vec(&mut self.sources, sources);
@@ -928,7 +943,7 @@ impl FilterTree {
         take_vec(&mut self.scales, scales);
         take_vec(&mut self.presupports, presupports);
         take_vec(&mut self.filetypes, filetypes);
-        take_vec(&mut self.sorted_dirs, sorted_dirs);
+        take_vec(&mut self.folders, folders);
         self.scoped |= scoped;
     }
 }
@@ -1187,32 +1202,13 @@ fn filetype_section(conn: &Connection, scopes: &Scopes, _: &Show, counts: bool, 
     Ok(())
 }
 
-/// Folders: counts with their ancestors, and the folder list (one read without a scope).
+/// Folders, with their counts, and how many archives they hold in all.
 fn path_section(conn: &Connection, scopes: &Scopes, show: &Show, counts: bool, ft: &mut FilterTree) -> Result<()> {
-    let scope = scopes.get("path");
-    let direct = if counts || (show.get("path") && scope.is_none()) { Some(direct_folders(conn, None)?) } else { None };
-    if counts && let Some(direct) = &direct {
-        let mut path_counts = HashMap::new();
-        add_ancestors(&mut path_counts, direct);
-        ft.counts.insert(Key::Group("path".into()), direct.values().sum());
-        ft.path_counts = Some(path_counts);
+    if counts {
+        ft.counts.insert(Key::Group("path".into()), scalar(conn, "SELECT count(*) FROM models", &[])?);
     }
-    if !show.get("path") {
-        return Ok(());
-    }
-    match scope {
-        Some(sc) => {
-            let scope = format!("models.id IN ({})", sc.text);
-            let dirs: BTreeSet<String> =
-                rows_i64_text(conn, &folder_counts_sql(Some(&scope)), &sc.params)?.into_iter().filter_map(|(v, _)| text_of(v)).collect();
-            ft.scoped_dirs = Some(dirs.into_iter().collect());
-        }
-        None => {
-            let dirs: BTreeSet<String> = direct.unwrap_or_default().into_keys().collect();
-            let sorted: Vec<String> = dirs.into_iter().collect();
-            ft.new_dirs = Some(sorted.clone());
-            ft.sorted_dirs = sorted;
-        }
+    if show.get("path") {
+        ft.folders = folder_lists(conn, scopes.get("path"))?;
     }
     Ok(())
 }
@@ -1330,11 +1326,7 @@ fn scoped_counts(conn: &Connection, scopes: &Scopes, ft: &mut FilterTree) -> Res
         scoped_filetype_counts(conn, sc, ft)?;
     }
     if let Some(sc) = scopes.get("path") {
-        let direct = direct_folders(conn, Some(sc))?;
-        let mut counts = HashMap::new();
-        add_ancestors(&mut counts, &direct);
-        ft.scoped_counts.insert(Key::Group("path".into()), direct.values().sum());
-        ft.sc_path_counts = Some(counts);
+        ft.scoped_counts.insert(Key::Group("path".into()), scalar(conn, &format!("SELECT count(*) FROM ({})", sc.text), &sc.params)?);
     }
     Ok(())
 }
@@ -1471,28 +1463,6 @@ fn filetype_suffixes(conn: &Connection, sc: Option<&Sql>, _all: bool) -> Result<
         .collect())
 }
 
-/// Models per folder (absolute, in `/` form).
-fn direct_folders(conn: &Connection, sc: Option<&Sql>) -> Result<HashMap<String, i64>> {
-    let (scope, params) = match sc {
-        Some(sc) => (Some(format!("models.id IN ({})", sc.text)), sc.params.clone()),
-        None => (None, Vec::new()),
-    };
-    let mut direct: HashMap<String, i64> = HashMap::new();
-    for (v, c) in rows_i64_text(conn, &folder_counts_sql(scope.as_deref()), &params)? {
-        if let Some(f) = text_of(v) {
-            *direct.entry(f).or_default() += c;
-        }
-    }
-    Ok(direct)
-}
-
-fn text_of(v: Value) -> Option<String> {
-    match v {
-        Value::Text(t) => Some(t),
-        _ => None,
-    }
-}
-
 fn distinct_texts(conn: &Connection, col: &str, sc: Option<&Sql>) -> Result<Vec<String>> {
     let mut sql = format!("SELECT DISTINCT models.{col} FROM models");
     let mut params = Vec::new();
@@ -1551,40 +1521,6 @@ fn column_ints(conn: &Connection, sql: &str, params: &[Value]) -> Result<Vec<i64
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The folder counts give every ancestor the sum below it, as adding each folder's count
-    /// to each of its ancestors does — folders inside others, several roots, Windows paths.
-    #[test]
-    fn folder_counts_reach_every_ancestor() {
-        let mut rng = 7u64;
-        let mut next = |n: u64| {
-            rng ^= rng << 13;
-            rng ^= rng >> 7;
-            rng ^= rng << 17;
-            rng % n
-        };
-        let mut direct: HashMap<String, i64> = HashMap::new();
-        for _ in 0..400 {
-            let root = ["C:/lib", "D:\\Models\\Big", "//nas/share/3d", "/srv/lib"][next(4) as usize];
-            let depth = next(5);
-            let mut f = root.to_string();
-            for _ in 0..depth {
-                f.push_str(&format!("/d{}", next(4)));
-            }
-            *direct.entry(f).or_default() += 1 + next(9) as i64;
-        }
-        let mut slow: HashMap<String, i64> = HashMap::new();
-        for (folder, &c) in &direct {
-            *slow.entry(folder.clone()).or_default() += c;
-            for a in WinPath::new(folder).ancestors() {
-                *slow.entry(a).or_default() += c;
-            }
-        }
-        let mut fast = HashMap::new();
-        add_ancestors(&mut fast, &direct);
-        assert_eq!(fast, slow);
-        assert!(fast.len() > direct.len());
-    }
 
     #[test]
     fn unknown_groups_reach_no_sql() {
@@ -1774,6 +1710,73 @@ mod tests {
         }
     }
 
+    /// The tree lists each folder with archives of its library folder, and those above it, with
+    /// the archives in it at any depth, those of library folders inside it included.
+    #[test]
+    fn folder_lists_hold_every_folder_with_what_is_in_it() {
+        let (_dir, pool) = folders();
+        // More of them, at random: names that repeat, and some that sort before a slash.
+        let mut rng = 7u64;
+        let mut next = |n: u64| {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng % n
+        };
+        pool.with_tx(|tx| {
+            for n in 0..300 {
+                let library = 1 + next(4) as i64;
+                let folder = (0..next(5)).map(|_| ["d", "d ", "d-1", "D", "é"][next(5) as usize]).collect::<Vec<_>>().join("/");
+                let sep = if folder.is_empty() { "" } else { "/" };
+                tx.execute(
+                    "INSERT INTO models (title, library_id, rel_path, rel_folder, archive_hash) VALUES (?1, ?2, ?3, ?4, ?1)",
+                    rusqlite::params![format!("r{n}"), library, format!("{folder}{sep}r{n}.zip"), folder],
+                )?;
+            }
+            Ok::<_, rusqlite::Error>(())
+        })
+        .unwrap();
+        let all = Show(SHOW.iter().map(|s| s.to_string()).collect());
+        for (creator, wanted) in [(None, "1"), (Some("Ann"), "m.creator = 'Ann'"), (Some("Nobody"), "0")] {
+            // Every archive's library folder, that one's root, and its folder.
+            let archives: Vec<(i64, String, String)> = pool
+                .with(|c| {
+                    let sql = format!("SELECT l.id, posix_join(l.root, ''), posix_join(l.root, m.rel_folder) FROM models m JOIN libraries l ON l.id = m.library_id WHERE {wanted}");
+                    c.prepare(&sql)?.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_>>()
+                })
+                .unwrap();
+            let mut spec = FilterSpec::default();
+            if let Some(creator) = creator {
+                spec.include.insert("creator".into(), vec![FilterValue::Text(creator.into())]);
+            }
+            let tree = if spec.is_empty() { filter_tree_parallel(&pool, &all, true) } else { scoped_tree(&pool, &spec, &all, true) }.unwrap();
+            let below = |folder: &str| archives.iter().filter(|(.., f)| f == folder || f.starts_with(&format!("{folder}/"))).count() as i64;
+            let ids: BTreeSet<i64> = archives.iter().map(|(id, ..)| *id).collect();
+            assert_eq!(tree.folders.iter().map(|l| l.id).collect::<Vec<_>>(), ids.into_iter().collect::<Vec<_>>());
+            for list in &tree.folders {
+                assert_eq!(list.count, below(&list.root), "{}", list.root);
+                let mut expected: BTreeSet<String> = BTreeSet::new();
+                for (_, root, folder) in archives.iter().filter(|(id, ..)| *id == list.id) {
+                    let ends = folder.match_indices('/').map(|(i, _)| i).chain([folder.len()]);
+                    expected.extend(ends.filter(|&end| end > root.len()).map(|end| folder[..end].to_string()));
+                }
+                let mut way: Vec<&str> = Vec::new();
+                let mut found: BTreeSet<String> = BTreeSet::new();
+                for ((name, &depth), &count) in list.names.iter().zip(&list.depths).zip(&list.counts) {
+                    assert!(depth as usize <= way.len(), "a folder comes after the one it is in");
+                    way.truncate(depth as usize);
+                    way.push(name);
+                    let path = format!("{}/{}", list.root, way.join("/"));
+                    assert_eq!(count, below(&path), "{path}");
+                    assert!(found.insert(path), "each folder once");
+                }
+                assert_eq!(found, expected, "{}", list.root);
+            }
+            let group = if spec.is_empty() { &tree.counts } else { &tree.scoped_counts }.get(&Key::Group("path".into()));
+            assert_eq!(group, Some(&(archives.len() as i64)));
+        }
+    }
+
     /// On Windows a folder is found by a name of other letter case, unless one is spelled so.
     #[test]
     fn a_folders_letter_case_matters_only_where_folders_differ_by_it() {
@@ -1850,7 +1853,7 @@ mod tests {
         assert_eq!(tree.counts[&Key::Text("warning".into(), super::super::warnings::NESTED.into())], 2);
         assert_eq!(tree.counts[&Key::Text("warning".into(), super::super::warnings::LOW_COMPRESSION.into())], 1);
         assert!(tree.creators.contains(&"Ann".to_string()) && tree.creators.contains(&"Ben".to_string()), "{:?}", tree.creators);
-        assert_eq!(tree.path_counts.as_ref().unwrap()["F:/lib/A"], 2);
+        assert_eq!(tree.folders, [FolderList { id: 1, root: "F:/lib".into(), count: 4, names: ["A", "sub", "B"].map(String::from).into(), depths: vec![0, 1, 0], counts: vec![2, 1, 1] }]);
     }
 
     #[test]

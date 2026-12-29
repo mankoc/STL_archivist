@@ -665,17 +665,13 @@ Include/exclude values per facet (`creator`, `tag`, `path`, `date`, `sculptor`, 
 | `creators` | string[] |  |
 | `dates` | [DateDto](#datedto)[] |  |
 | `filetypes` | string[] |  |
-| `folders` | string[] |  |
+| `folders` | [FolderList](#folderlist)[] | The library folders with archives (that match the filter), and the folders in them. |
 | `libraries` | [NamedId](#namedid)[] |  |
-| `new_folders` (optional) | string[] \| null |  |
-| `path_counts` (optional) | map of integer \| null | Models per folder, ancestors included. |
 | `presupports` | string[] |  |
 | `releases` | [NamedId](#namedid)[] |  |
 | `scales` | [NamedId](#namedid)[] |  |
 | `scoped` | boolean | Whether the counts are scoped by a filter. |
 | `scoped_counts` | [BTreeMap](#btreemap) |  |
-| `scoped_folders` (optional) | string[] \| null |  |
-| `scoped_path_counts` (optional) | map of integer \| null |  |
 | `sculptors` | [NamedId](#namedid)[] |  |
 | `sources` | string[] |  |
 | `subcollections` | [CollectionNode](#collectionnode)[] |  |
@@ -721,6 +717,19 @@ One of:
 | `new_library` (optional) | string \| null | Move the folder (with its records) to a new library with this name. |
 | `pattern` (optional) | string \| null | A path pattern; `""` clears it. |
 | `subfolder` (optional) | null \| [SubfolderPattern](#subfolderpattern) |  |
+
+### FolderList
+
+The folders of a library folder that hold archives, itself aside, in the order of a walk through them: a folder, the folders in it, then the next. The lists go together, one entry for each folder.
+
+| Field | Type | Description |
+|---|---|---|
+| `count` | integer | The archives in it, at any depth. |
+| `counts` | integer[] | The archives in it, at any depth. |
+| `depths` | integer[] | How many of the folders above it are below the root. |
+| `id` | integer | The library folder, and its root in `/` form. |
+| `names` | string[] | Each folder's name. |
+| `root` | string |  |
 
 ### FolderPatternRow
 

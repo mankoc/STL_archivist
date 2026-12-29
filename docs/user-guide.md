@@ -317,7 +317,8 @@ pages are in one menu at the top (Alt+4 opens it).
 The **Folders** tab at the top of the Library's filter pane (beside **Filters**) shows the
 libraries and their folders as a tree. Click a folder to list the archives directly in it, in
 the table or the image grid, with the filters still applying; **Include subfolders** adds the
-archives below it. It is the place to put a folder whose names the crawler read wrongly
+archives below it. **Find a folder** above the tree leaves the folders whose name has the text
+typed, and those above them. It is the place to put a folder whose names the crawler read wrongly
 right: a bar above the list names the folder and how many models it shows, and offers
 
 - **Select all** — selects every model shown (Ctrl- and Shift-click pick some);
