@@ -6,6 +6,8 @@ The Release workflow's first job runs `python tools/audit.py`:
 
 - Any RustSec vulnerability in `rust/Cargo.lock` stops the release.
 - So does any high or critical npm advisory in the web client's shipped packages (`npm audit --omit=dev`).
+- So does a critical npm advisory in the build tools (Vite, ESLint, the test tools): they do not
+  ship, but run on the machine that builds the release.
 - Unmaintained or yanked crates and lower npm severities are only reported.
 
 `rust.yml`'s audit job runs the same check, among its reports.
