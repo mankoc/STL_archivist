@@ -1,0 +1,5 @@
+/* Above the bars of buttons at the bottom of the panels and of the settings (StickyActions). A
+   notification over Save keeps it covered for as long as the pointer waits there. */
+.root[data-position^="bottom"] {
+  bottom: 96px;
+}
