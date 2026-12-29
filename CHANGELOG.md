@@ -26,6 +26,9 @@
 - **Sync sign-ins:** adding a server over plain `http://` (or signing in to it again) warns that the password can be
   read on the network. Removing a server signs out there, and so does signing in again for the session before;
   those sessions used to stay valid until they expired.
+- **nginx example:** it now sends `X-Forwarded-Proto`, without which the server does not know it is reached over
+  HTTPS and leaves the session cookie usable over plain http. Add the line to an nginx set up from the old example
+  (Caddy sends it by itself).
 
 ## 2026.52.2 — 2026-12-27
 

@@ -296,6 +296,7 @@ server {
         proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;   # makes the session cookie HTTPS-only
         proxy_read_timeout 1h;
     }
 }
