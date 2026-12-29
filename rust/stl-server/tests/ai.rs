@@ -459,9 +459,22 @@ async fn openai_compatible_endpoint() {
     }
     let r = call(&lib.state, "PUT", "/api/ai/openai", Some(&admin), Some(json!({"url": format!("{endpoint}/"), "key": " sk-1 "}))).await;
     assert_eq!(r.json(), json!({"url": endpoint, "key_set": true}));
-    // Changing only the address keeps the key.
-    let r = call(&lib.state, "PUT", "/api/ai/openai", Some(&admin), Some(json!({"url": endpoint}))).await;
-    assert_eq!(r.json()["key_set"], true);
+    // Another path on the same server keeps the key; another server, port or scheme does not get it.
+    let put = |body| call(&lib.state, "PUT", "/api/ai/openai", Some(&admin), Some(body));
+    assert_eq!(put(json!({"url": format!("{endpoint}/v2")})).await.json()["key_set"], true);
+    let host = endpoint.strip_prefix("http://").unwrap();
+    let elsewhere = [
+        "http://127.0.0.1:9/compat".to_string(),
+        format!("https://{host}"),
+        format!("http://{}@evil.example/", host.split('/').next().unwrap()),
+        String::new(),
+    ];
+    for url in elsewhere {
+        assert_eq!(put(json!({"url": endpoint, "key": "sk-1"})).await.json()["key_set"], true);
+        assert_eq!(put(json!({"url": url})).await.json()["key_set"], false, "{url:?}");
+    }
+    assert_eq!(put(json!({"url": endpoint})).await.json()["key_set"], false, "nor does it come back");
+    assert_eq!(put(json!({"url": endpoint, "key": "sk-1"})).await.json()["key_set"], true);
     assert_eq!(call(&lib.state, "GET", "/api/ai/status", Some(&ed), None).await.json()["available"], true);
 
     let v = run(&lib, &ed, json!({"kind": "ai_suggest", "id": dragon})).await;

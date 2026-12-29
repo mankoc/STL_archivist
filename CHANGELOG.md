@@ -17,6 +17,9 @@
   (it holds API keys and other servers' sessions, which other users of the machine could read), also for existing
   installs. The service also gives up what it never needs: it cannot write below `/usr`, `/boot` and `/etc`, has
   its own `/tmp`, and cannot gain privileges. Use `sudo` to copy backups out.
+- **An API key stays with its server:** when the address of the AI tagger's *OpenAI-compatible endpoint* moves to
+  another server (another scheme, host or port), the stored key is removed and must be entered again, so nobody
+  can have it sent elsewhere by changing the address. Changing only the path keeps it.
 
 ## 2026.52.2 — 2026-12-27
 

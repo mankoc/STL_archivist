@@ -285,11 +285,16 @@ function OpenAiSettings({ model, editable, onModel }: { model: string; editable:
   const shownUrl = url ?? endpoint.data?.url ?? "";
   const saveEndpoint = async (body: Schemas["OpenAiEndpoint"], message: string) => {
     try {
-      queryClient.setQueryData(["openai-endpoint"], unwrap(await api.PUT("/api/ai/openai", { body })));
+      const saved = unwrap(await api.PUT("/api/ai/openai", { body }));
+      // The server forgets the key when the address moves to another server.
+      const forgotten = body.key === undefined && endpoint.data?.key_set && !saved.key_set;
+      queryClient.setQueryData(["openai-endpoint"], saved);
       queryClient.invalidateQueries({ queryKey: ["ai-status"] });
       setUrl(null);
       setKey("");
-      notifications.show({ message });
+      notifications.show(
+        forgotten ? { color: "orange", message: "Endpoint saved. It is another server, so enter its API key: the old key was removed." } : { message },
+      );
     } catch (err) {
       fail(err);
     }
