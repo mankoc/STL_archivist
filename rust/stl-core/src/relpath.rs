@@ -83,6 +83,19 @@ pub fn foreign_network<S: AsRef<str>>(path: &str, roots: &[S]) -> bool {
     cfg!(windows) && is_network_form(path) && !roots.iter().any(|r| covers(r.as_ref(), path))
 }
 
+/// What comes in `abs` after `root` (`""` when it is `root` itself); `None` when it is elsewhere.
+pub fn below(root: &str, abs: &str) -> Option<String> {
+    let (root, abs) = (slashed(root), slashed(abs));
+    // Part by part: the root's parts (an empty first one for `/`), then the rest.
+    let root_parts: Vec<&str> = if root == "/" { vec![""] } else { root.split('/').collect() };
+    let abs_parts: Vec<&str> = abs.split('/').collect();
+    let same = |a: &str, b: &str| if CASE_INSENSITIVE { a.to_lowercase() == b.to_lowercase() } else { a == b };
+    if abs_parts.len() < root_parts.len() || !root_parts.iter().zip(&abs_parts).all(|(r, a)| same(r, a)) {
+        return None;
+    }
+    Some(abs_parts[root_parts.len()..].join("/"))
+}
+
 impl RelPath {
     /// A stored relative path, checked.
     pub fn parse(s: &str) -> Result<RelPath, String> {
@@ -92,18 +105,7 @@ impl RelPath {
 
     /// `abs` relative to `root`, or `None` when it is not below `root`.
     pub fn from_abs(root: &str, abs: &str) -> Option<RelPath> {
-        let (root, abs) = (slashed(root), slashed(abs));
-        // Part by part: the root's parts (an empty first one for `/`), then the rest.
-        let root_parts: Vec<&str> = if root == "/" { vec![""] } else { root.split('/').collect() };
-        let abs_parts: Vec<&str> = abs.split('/').collect();
-        if abs_parts.len() <= root_parts.len() {
-            return None;
-        }
-        let same = |a: &str, b: &str| if CASE_INSENSITIVE { a.to_lowercase() == b.to_lowercase() } else { a == b };
-        if !root_parts.iter().zip(&abs_parts).all(|(r, a)| same(r, a)) {
-            return None;
-        }
-        RelPath::parse(&abs_parts[root_parts.len()..].join("/")).ok()
+        RelPath::parse(&below(root, abs)?).ok()
     }
 
     pub fn as_str(&self) -> &str {

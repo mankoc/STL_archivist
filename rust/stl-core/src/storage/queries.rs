@@ -8,15 +8,16 @@
 //! * an exclusion keeps the rows without a value (`(...) IS NOT TRUE`: excluding
 //!   a creator or a warning does not hide the models that have none);
 //! * creator and source compare the exact value, as the pane lists and counts them;
-//! * `LIKE` patterns are not escaped (`%` and `_` in a folder name are wildcards).
+//! * folders are found by library folder and relative folder ([`folder_conditions`]).
 //!
-//! Folder and file-type values use `pathlib.WindowsPath` semantics ([`WinPath`]).
+//! File-type values use `pathlib.WindowsPath` semantics ([`WinPath`]).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use rusqlite::types::Value;
 use rusqlite::{Connection, params_from_iter};
 
+use super::libraries::Roots;
 use super::{Result, like_literal};
 use crate::winpath::WinPath;
 
@@ -99,13 +100,6 @@ impl FilterSpec {
     fn texts(values: &[FilterValue]) -> impl Iterator<Item = &str> {
         values.iter().filter_map(|v| if let FilterValue::Text(s) = v { Some(s.as_str()) } else { None })
     }
-
-    fn pruned_paths(&self) -> (Vec<String>, Vec<String>) {
-        let get = |m: &BTreeMap<String, Vec<FilterValue>>| {
-            prune_ancestor_paths(&Self::texts(m.get("path").map(Vec::as_slice).unwrap_or(&[])).collect::<Vec<_>>())
-        };
-        (get(&self.include), get(&self.exclude))
-    }
 }
 
 /// `prune_ancestor_paths`: drop paths whose ancestor is already listed.
@@ -183,9 +177,10 @@ fn sides<'a>(spec: &'a FilterSpec, facet: &str) -> impl Iterator<Item = (&'a [Fi
     [(spec.include.get(facet), false), (spec.exclude.get(facet), true)].into_iter().filter_map(|(vs, exclude)| vs.map(|vs| (vs.as_slice(), exclude)))
 }
 
-/// `conditions(spec, cols, skip=..., path_ids=...)` over table `t` (`models` or `models_view`),
-/// in a fixed order: ids, then each facet, then the has-value and no-value groups.
-fn conditions(spec: &FilterSpec, t: &str, skip: Option<&str>, path_table: Option<&str>) -> Vec<Sql> {
+/// `conditions(spec, cols, skip=...)` over table `t` (`models` or `models_view`), in a fixed
+/// order: ids, then each facet, then the has-value and no-value groups. `folders`: those of
+/// [`folder_conditions`].
+fn conditions(spec: &FilterSpec, t: &str, skip: Option<&str>, folders: &[(&'static str, Sql)]) -> Vec<Sql> {
     let want = |facet: &str| Some(facet) != skip && spec.facet_active(facet);
     let texts = |vs: &[FilterValue]| text_values(FilterSpec::texts(vs));
     let mut out = Vec::new();
@@ -201,19 +196,7 @@ fn conditions(spec: &FilterSpec, t: &str, skip: Option<&str>, path_table: Option
     if want("tag") {
         out.extend(sides(spec, "tag").map(|(vs, exclude)| member_of(t, &format!("{TAGGED} WHERE tags.name"), texts(vs), exclude)));
     }
-    if want("path") {
-        path_conditions(spec, t, path_table, &mut out);
-    }
-    for (facet, matcher) in [("folder", direct_matches as fn(&str, &[&str]) -> Option<Sql>), ("subtree", subtree_matches)] {
-        if !want(facet) {
-            continue;
-        }
-        for (vs, exclude) in sides(spec, facet) {
-            if let Some(s) = matcher(t, &FilterSpec::texts(vs).collect::<Vec<_>>()) {
-                out.push(if exclude { Sql::with(format!("NOT ({})", s.text), s.params) } else { s });
-            }
-        }
-    }
+    out.extend(folders.iter().filter(|(facet, _)| want(facet)).map(|(_, s)| s.clone()));
     if want("date") {
         out.extend(sides(spec, "date").map(|(vs, exclude)| date_condition(t, vs, exclude)));
     }
@@ -255,20 +238,89 @@ fn member_of(t: &str, select: &str, values: Vec<Value>, exclude: bool) -> Sql {
     Sql::with(format!("{t}.id {neg}IN ({select} IN ({}))", placeholders(values.len())), values)
 }
 
-/// The Path section: the folders' models from `path_table` when given, else the
-/// included folders and the excluded ones matched on the archive path.
-fn path_conditions(spec: &FilterSpec, t: &str, path_table: Option<&str>, out: &mut Vec<Sql>) {
-    if let Some(pt) = path_table {
-        out.push(Sql::new(format!("{t}.id IN (SELECT {pt}.id FROM {pt})")));
-        return;
+/// The conditions of the facets on folders, over table `t`, each with its facet: `path` (the
+/// Path section's values) and `subtree` (on top of them) take the folders below the chosen ones
+/// too, `folder` only the archives directly in them. Made once for a request: it takes the
+/// library folders' roots to tell where a folder is.
+fn folder_conditions(conn: &Connection, spec: &FilterSpec, t: &str) -> Result<Vec<(&'static str, Sql)>> {
+    let mut out = Vec::new();
+    for (facet, below) in [("path", true), ("folder", false), ("subtree", true)] {
+        for (values, exclude) in sides(spec, facet) {
+            let folders: Vec<&str> = FilterSpec::texts(values).collect();
+            if !folders.is_empty() {
+                let s = in_folders(conn, t, &folders, below)?;
+                out.push((facet, if exclude { Sql::with(format!("NOT ({})", s.text), s.params) } else { s }));
+            }
+        }
     }
-    let (p_inc, p_exc) = spec.pruned_paths();
-    if let Some(s) = path_matches(t, &p_inc) {
-        out.push(s);
+    Ok(out)
+}
+
+/// The archives in `folders` (absolute, as the folder tree spells them), with `below` those in
+/// the folders below them too: by library folder and relative folder, which have an index.
+fn in_folders(conn: &Connection, t: &str, folders: &[&str], below: bool) -> Result<Sql> {
+    let roots = Roots::load(conn)?;
+    let mut parts: Vec<String> = Vec::new();
+    let mut params: Vec<Value> = Vec::new();
+    let mut whole: BTreeSet<i64> = BTreeSet::new();
+    let folders = if below { prune_ancestor_paths(folders) } else { folders.iter().map(|f| f.to_string()).collect() };
+    for folder in &folders {
+        for (library, rel) in roots.places(folder) {
+            match rel {
+                None if !below => {}
+                None => _ = whole.insert(library),
+                Some(rel) if below && rel.is_empty() => _ = whole.insert(library),
+                Some(rel) => {
+                    for rel in spellings(conn, library, rel)? {
+                        parts.push(format!("{t}.library_id = ? AND {t}.rel_folder = ?"));
+                        params.extend([Value::Integer(library), Value::Text(rel.clone())]);
+                        if below {
+                            // Everything that begins with `rel/`: `0` comes after `/`.
+                            parts.push(format!("{t}.library_id = ? AND {t}.rel_folder > ? AND {t}.rel_folder < ?"));
+                            params.extend([Value::Integer(library), Value::Text(format!("{rel}/")), Value::Text(format!("{rel}0"))]);
+                        }
+                    }
+                }
+            }
+        }
     }
-    if let Some(s) = path_matches(t, &p_exc) {
-        out.push(Sql::with(format!("NOT ({})", s.text), s.params));
+    let libraries: i64 = conn.query_row("SELECT count(*) FROM libraries", [], |r| r.get(0))?;
+    if whole.len() as i64 == libraries {
+        return Ok(Sql::new(if whole.is_empty() { "0" } else { "1" }));
     }
+    for library in whole {
+        parts.push(format!("{t}.library_id = ?"));
+        params.push(Value::Integer(library));
+    }
+    if parts.is_empty() {
+        return Ok(Sql::new("0"));
+    }
+    Ok(Sql::with(format!("({})", parts.join(" OR ")), params))
+}
+
+/// The folder `rel` of a library folder as its records spell it. A folder renamed on Windows in
+/// letter case only is still found by the name it had, in a saved view or a link.
+fn spellings(conn: &Connection, library: i64, rel: String) -> Result<Vec<String>> {
+    if !crate::relpath::CASE_INSENSITIVE {
+        return Ok(vec![rel]);
+    }
+    const KNOWN: &str = "SELECT EXISTS (SELECT 1 FROM models WHERE library_id = ?1 AND rel_folder = ?2) \
+         OR EXISTS (SELECT 1 FROM models WHERE library_id = ?1 AND rel_folder > ?2 || '/' AND rel_folder < ?2 || '0')";
+    if conn.query_row(KNOWN, rusqlite::params![library, rel], |r| r.get(0))? {
+        return Ok(vec![rel]);
+    }
+    let key = rel.to_lowercase();
+    let mut found = BTreeSet::new();
+    let mut st = conn.prepare("SELECT DISTINCT rel_folder FROM models WHERE library_id = ?1")?;
+    let mut rows = st.query([library])?;
+    while let Some(row) = rows.next()? {
+        let folder = row.get_ref(0)?.as_str()?;
+        let end = folder.match_indices('/').nth(rel.matches('/').count()).map_or(folder.len(), |(i, _)| i);
+        if folder[..end].to_lowercase() == key {
+            found.insert(folder[..end].to_string());
+        }
+    }
+    Ok(found.into_iter().collect())
 }
 
 /// Released in one of the years or months of `values` (with `exclude`, in none of them).
@@ -336,12 +388,6 @@ fn column_of(t: &str, col: &str) -> String {
     if col == LIBRARY { format!("(SELECT group_id FROM libraries WHERE libraries.id = {t}.library_id)") } else { format!("{t}.{col}") }
 }
 
-/// SQL for a model's absolute archive path in table `t` (`models_view` has it
-/// as a column).
-fn archive_path_of(t: &str) -> String {
-    if t == "models_view" { "models_view.archive_path".into() } else { super::schema_sql::archive_path_sql(t) }
-}
-
 /// The folders (in `/` form, the folder tree's spelling) of the models of
 /// `scope` (a subquery of model ids, or all), with each folder's model count.
 const FOLDER_COUNTS: &str = "SELECT posix_join(l.root, g.rel_folder), g.c FROM \
@@ -355,38 +401,6 @@ fn folder_counts_sql(scope: Option<&str>) -> String {
 /// Text values matched literally in `LIKE … ESCAPE '!'`.
 fn escaped(values: Vec<Value>) -> Vec<Value> {
     values.into_iter().map(|v| if let Value::Text(s) = v { Value::Text(like_literal(&s)) } else { v }).collect()
-}
-
-fn path_matches(t: &str, paths: &[String]) -> Option<Sql> {
-    if paths.is_empty() {
-        return None;
-    }
-    let params: Vec<Value> =
-        paths.iter().map(|p| Value::Text(format!("{}/%", like_literal(p.trim_end_matches('/'))))).collect();
-    let parts = vec![format!("replace({}, '\\', '/') LIKE ? ESCAPE '!'", archive_path_of(t)); params.len()];
-    Some(Sql::with(format!("({})", parts.join(" OR ")), params))
-}
-
-/// The archives in one of `folders` or below it.
-fn subtree_matches(t: &str, folders: &[&str]) -> Option<Sql> {
-    path_matches(t, &folders.iter().map(|f| f.to_string()).collect::<Vec<_>>())
-}
-
-/// The archives directly in one of `folders`, not in the folders below them.
-fn direct_matches(t: &str, folders: &[&str]) -> Option<Sql> {
-    if folders.is_empty() {
-        return None;
-    }
-    let path = format!("replace({}, '\\', '/')", archive_path_of(t));
-    let mut parts = Vec::new();
-    let mut params = Vec::new();
-    for folder in folders {
-        let prefix = format!("{}/", folder.replace('\\', "/").trim_end_matches('/'));
-        parts.push(format!("({path} LIKE ? ESCAPE '!' AND instr(substr({path}, ?), '/') = 0)"));
-        params.push(Value::Text(format!("{}%", like_literal(&prefix))));
-        params.push(Value::Integer(prefix.chars().count() as i64 + 1));
-    }
-    Some(Sql::with(format!("({})", parts.join(" OR ")), params))
 }
 
 fn group_has_value(key: &str, t: &str) -> String {
@@ -496,9 +510,9 @@ fn text_condition(text: &str, fields: &[&str], fuzzy: bool) -> Result<Sql> {
     Ok(Sql::with(format!("({})", parts.join(" OR ")), vec![Value::Text(pat); n]))
 }
 
-/// `table_ids`: the ids the browser table shows, in display order (`None`: unordered).
+/// `table_ids`: the ids the browser table shows, in display order (`None`: by id).
 pub fn table_ids(conn: &Connection, spec: &FilterSpec, search: &Search, sort: Option<(&str, bool)>) -> Result<Vec<i64>> {
-    let mut parts = conditions(spec, "models_view", None, None);
+    let mut parts = conditions(spec, "models_view", None, &folder_conditions(conn, spec, "models_view")?);
     if !search.text.trim().is_empty() {
         parts.push(search_condition(search)?);
     }
@@ -520,7 +534,13 @@ pub fn table_ids(conn: &Connection, spec: &FilterSpec, search: &Search, sort: Op
         sql.push_str(&format!(" ORDER BY {order}, models_view.id"));
     }
     let mut st = conn.prepare(&sql)?;
-    st.query_map(params_from_iter(params), |r| r.get(0))?.collect()
+    let mut ids: Vec<i64> = st.query_map(params_from_iter(params), |r| r.get(0))?.collect::<Result<_>>()?;
+    if sort.is_none() {
+        // They come in the order of the index the filter was read from. Sorted here, not by
+        // `ORDER BY`: that would make SQLite prefer reading every record.
+        ids.sort_unstable();
+    }
+    Ok(ids)
 }
 
 /// A display row; see `page_rows`.
@@ -748,8 +768,6 @@ impl Show {
     }
 }
 
-const PATH_TEMP: &str = "_native_filter_path_ids";
-
 fn rows_i64_text(conn: &Connection, sql: &str, params: &[Value]) -> Result<Vec<(Value, i64)>> {
     let mut st = conn.prepare(sql)?;
     st.query_map(params_from_iter(params.iter()), |r| Ok((r.get::<_, Value>(0)?, r.get::<_, i64>(1)?)))?.collect()
@@ -837,34 +855,19 @@ pub fn filter_tree_parallel(pool: &super::pool::Pool, show: &Show, show_counts: 
 /// scoped counts. The `counts` over the whole library do not depend on the
 /// filter, so they are left to the unfiltered tree, which is kept.
 pub fn scoped_tree(pool: &super::pool::Pool, spec: &FilterSpec, show: &Show, show_counts: bool) -> Result<FilterTree> {
-    let conn = pool.get()?;
-    let scopes = scopes_of(&conn, spec)?;
-    let mut ft = if spec.facet_active("path") {
-        // The folders' temporary table lives on this connection.
-        let mut ft = FilterTree::default();
-        for section in SECTIONS {
-            section(&conn, &scopes, show, false, &mut ft)?;
-        }
-        if show_counts {
-            scoped_counts(&conn, &scopes, &mut ft)?;
-        }
-        ft
-    } else {
-        drop(conn);
-        let (sections, counts) = rayon::join(
-            || sections_parallel(pool, &scopes, show, false),
-            || {
-                let mut ft = FilterTree::default();
-                if show_counts {
-                    scoped_counts(&*pool.get()?, &scopes, &mut ft)?;
-                }
-                Ok::<_, rusqlite::Error>(ft)
-            },
-        );
-        let mut ft = sections?;
-        ft.absorb(counts?);
-        ft
-    };
+    let scopes = scopes_of(&*pool.get()?, spec)?;
+    let (sections, counts) = rayon::join(
+        || sections_parallel(pool, &scopes, show, false),
+        || {
+            let mut ft = FilterTree::default();
+            if show_counts {
+                scoped_counts(&*pool.get()?, &scopes, &mut ft)?;
+            }
+            Ok::<_, rusqlite::Error>(ft)
+        },
+    );
+    let mut ft = sections?;
+    ft.absorb(counts?);
     ft.scoped = true;
     Ok(ft)
 }
@@ -955,30 +958,10 @@ const SECTIONS: &[Section] = &[
 
 /// Per section, the SELECT of ids matching every other filter (`facet_scopes`).
 fn scopes_of(conn: &Connection, spec: &FilterSpec) -> Result<Scopes> {
+    let folders = folder_conditions(conn, spec, "models")?;
     let mut scopes = Scopes::default();
-    let mut path_table = None;
-    if spec.facet_active("path") {
-        let (p_inc, p_exc) = spec.pruned_paths();
-        conn.execute_batch(&format!("CREATE TEMP TABLE IF NOT EXISTS {PATH_TEMP} (id INTEGER PRIMARY KEY)"))?;
-        conn.execute(&format!("DELETE FROM {PATH_TEMP}"), [])?;
-        let mut parts = Vec::new();
-        if let Some(s) = path_matches("models", &p_inc) {
-            parts.push(s);
-        }
-        if let Some(s) = path_matches("models", &p_exc) {
-            parts.push(Sql::with(format!("NOT ({})", s.text), s.params));
-        }
-        let mut sql = format!("INSERT INTO {PATH_TEMP} (id) SELECT models.id FROM models");
-        let mut params = Vec::new();
-        if let Some(w) = Sql::and(parts) {
-            sql.push_str(&format!(" WHERE {}", w.text));
-            params = w.params;
-        }
-        conn.execute(&sql, params_from_iter(params))?;
-        path_table = Some(PATH_TEMP);
-    }
     for &facet in FACETS {
-        let conds = conditions(spec, "models", Some(facet), path_table);
+        let conds = conditions(spec, "models", Some(facet), &folders);
         scopes
             .0
             .insert(facet, Sql::and(conds).map(|w| Sql::with(format!("SELECT models.id FROM models WHERE {}", w.text), w.params)));
@@ -1721,6 +1704,114 @@ mod tests {
         assert!(pool.with(|c| table_ids(c, &spec, &Search::default(), None)).unwrap().is_empty(), "both apply");
     }
 
+    /// A library in several folders, one inside another, on several drives.
+    fn folders() -> (tempfile::TempDir, super::super::pool::Pool) {
+        let (dir, pool) = sample();
+        let rels = [
+            (1, "A b"), (1, "A0"), (1, "A-1"), (1, "A.x/sub"), (1, "A%"), (1, "A_c/deep/er"), (1, "Zoë/Straße"), (1, "C/D/E"),
+            (2, ""), (2, "A"), (2, "A/sub"), (3, ""), (3, "lib/A"), (4, "own"), (4, "own/x y"),
+        ];
+        pool.with_tx(|tx| {
+            tx.execute_batch(
+                "INSERT INTO libraries (id, uuid, name, root) VALUES (2, 'u2', 'inner', 'F:/lib/B/inner'), (3, 'u3', 'drive', 'G:/'), (4, 'u4', 'net', '//nas/share');",
+            )?;
+            for (n, (library, folder)) in rels.iter().enumerate() {
+                let sep = if folder.is_empty() { "" } else { "/" };
+                tx.execute(
+                    "INSERT INTO models (title, library_id, rel_path, rel_folder, archive_hash) VALUES (?1, ?2, ?3, ?4, ?1)",
+                    rusqlite::params![format!("m{n}"), library, format!("{folder}{sep}{n}.zip"), folder],
+                )?;
+            }
+            Ok::<_, rusqlite::Error>(())
+        })
+        .unwrap();
+        (dir, pool)
+    }
+
+    /// Every folder of the tree, chosen in each way, gives the archives whose path begins with it.
+    #[test]
+    fn folders_choose_the_archives_whose_path_says_so() {
+        let (_dir, pool) = folders();
+        let paths: Vec<(i64, String)> = pool
+            .with(|c| {
+                let mut st = c.prepare("SELECT m.id, posix_join(l.root, m.rel_path) FROM models m JOIN libraries l ON l.id = m.library_id ORDER BY m.id")?;
+                st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_>>()
+            })
+            .unwrap();
+        assert_eq!(paths.len(), 19);
+        // Each archive's folder and all above it, and some that are none.
+        let mut choices: BTreeSet<String> = ["F:/li", "F:/lib/A/su", "F:/lib/a b/none", "H:", "F:/lib/B/inner/B", "/", "//nas"].map(String::from).into();
+        for (_, path) in &paths {
+            choices.extend(path.match_indices('/').map(|(i, _)| path[..i].to_string()).filter(|f| !f.trim_matches('/').is_empty()));
+        }
+        assert!(choices.len() > 25, "{choices:?}");
+        let found = |facet: &str, folders: &[&str], exclude: bool| {
+            let mut spec = FilterSpec::default();
+            let side = if exclude { &mut spec.exclude } else { &mut spec.include };
+            side.insert(facet.into(), folders.iter().map(|f| FilterValue::Text(f.to_string())).collect());
+            let ids = pool.with(|c| table_ids(c, &spec, &Search::default(), None)).unwrap();
+            let scoped = scoped_tree(&pool, &spec, &Show::default(), true).unwrap().scoped_counts;
+            // The creators' section is scoped by the folders too.
+            let counted: i64 = pool.with(|c| c.query_row("SELECT count(*) FROM models WHERE creator IS NOT NULL AND id IN (SELECT value FROM json_each(?1))", [crate::storage::id_json(&ids)], |r| r.get(0))).unwrap();
+            assert_eq!(scoped.get(&Key::Group("creator".into())).copied().unwrap_or(0), counted, "{facet} {folders:?}");
+            ids
+        };
+        let expected = |folders: &[&str], below: bool, exclude: bool| -> Vec<i64> {
+            let holds = |folder: &str, path: &str| {
+                let rest = path.strip_prefix(&format!("{}/", folder.trim_end_matches('/')));
+                rest.is_some_and(|rest| below || !rest.contains('/'))
+            };
+            paths.iter().filter(|(_, p)| folders.iter().any(|f| holds(f, p)) != exclude).map(|(id, _)| *id).collect()
+        };
+        let choices: Vec<&str> = choices.iter().map(String::as_str).collect();
+        let pairs = choices.windows(4).map(|w| vec![w[0], w[3]]);
+        for folders in choices.iter().map(|f| vec![*f]).chain(pairs) {
+            for exclude in [false, true] {
+                assert_eq!(found("subtree", &folders, exclude), expected(&folders, true, exclude), "below {folders:?}, exclude: {exclude}");
+                assert_eq!(found("path", &folders, exclude), expected(&folders, true, exclude), "path {folders:?}, exclude: {exclude}");
+                assert_eq!(found("folder", &folders, exclude), expected(&folders, false, exclude), "directly in {folders:?}, exclude: {exclude}");
+            }
+        }
+    }
+
+    /// On Windows a folder is found by a name of other letter case, unless one is spelled so.
+    #[test]
+    fn a_folders_letter_case_matters_only_where_folders_differ_by_it() {
+        let (_dir, pool) = folders();
+        let found = |facet: &str, folder: &str| {
+            let mut spec = FilterSpec::default();
+            spec.include.insert(facet.into(), vec![FilterValue::Text(folder.into())]);
+            pool.with(|c| table_ids(c, &spec, &Search::default(), None)).unwrap().len()
+        };
+        let other = |n: usize| if crate::relpath::CASE_INSENSITIVE { n } else { 0 };
+        assert_eq!(found("subtree", "f:/LIB/zOË"), other(1));
+        assert_eq!(found("subtree", "F:/lib/c/d"), other(1));
+        assert_eq!(found("folder", "F:/lib/a_C/DEEP/er"), other(1));
+        assert_eq!(found("folder", "F:/lib/a_C/DEEP"), 0);
+        // A second spelling of `C`, as a folder renamed in place leaves: each is its own.
+        pool.with_tx(|tx| tx.execute("INSERT INTO models (title, library_id, rel_path, rel_folder, archive_hash) VALUES ('c', 1, 'c/D/z.zip', 'c/D', 'c')", [])).unwrap();
+        assert_eq!([found("subtree", "F:/lib/C"), found("subtree", "F:/lib/c"), found("subtree", "F:/lib/c/d")], [1, 1, other(2)]);
+    }
+
+    /// Choosing a folder reads its part of the index, not every record.
+    #[test]
+    fn a_folder_is_read_from_the_index() {
+        let (_dir, pool) = folders();
+        for (facet, table) in [("folder", "models"), ("subtree", "models"), ("path", "models_view")] {
+            let mut spec = FilterSpec::default();
+            spec.include.insert(facet.into(), ["F:/lib/A", "G:/lib"].map(|f| FilterValue::Text(f.into())).into());
+            let plan: Vec<String> = pool
+                .with(|c| {
+                    let w = Sql::and(conditions(&spec, table, None, &folder_conditions(c, &spec, table)?)).unwrap();
+                    let mut st = c.prepare(&format!("EXPLAIN QUERY PLAN SELECT {table}.id FROM {table} WHERE {}", w.text))?;
+                    st.query_map(params_from_iter(w.params), |r| r.get(3))?.collect::<Result<_>>()
+                })
+                .unwrap();
+            assert!(plan.iter().any(|l| l.contains("ix_models_library_folder")), "{facet}: {plan:?}");
+            assert!(!plan.iter().any(|l| l.starts_with("SCAN models") || l.starts_with("SCAN m ")), "{facet}: {plan:?}");
+        }
+    }
+
     #[test]
     fn sorts_by_release_date() {
         let (_dir, pool) = sample();
@@ -1743,18 +1834,18 @@ mod tests {
             sequential(&Scopes::default(), show, counts, &mut expected);
             assert_eq!(filter_tree_parallel(&pool, show, counts).unwrap(), expected, "counts: {counts}");
         }
-        // The same under a filter, by way of the connection that holds the folders' table or not.
-        let mut by_creator = FilterSpec::default();
-        by_creator.include.insert("creator".into(), vec![FilterValue::Text("Ann".into())]);
-        let scopes = pool.with(|c| scopes_of(c, &by_creator)).unwrap();
-        let mut expected = FilterTree { scoped: true, ..Default::default() };
-        sequential(&scopes, &all, false, &mut expected);
-        pool.with(|c| scoped_counts(c, &scopes, &mut expected)).unwrap();
-        assert_eq!(scoped_tree(&pool, &by_creator, &all, true).unwrap(), expected);
-        let mut by_folder = FilterSpec::default();
-        by_folder.include.insert("path".into(), vec![FilterValue::Text("F:/lib/A".into())]);
-        let tree = scoped_tree(&pool, &by_folder, &all, true).unwrap();
-        assert!(tree.scoped && tree.counts.is_empty() && !tree.scoped_counts.is_empty(), "{tree:?}");
+        // The same under a filter.
+        for (facet, value) in [("creator", "Ann"), ("path", "F:/lib/A"), ("subtree", "F:/lib/A")] {
+            let mut spec = FilterSpec::default();
+            spec.include.insert(facet.into(), vec![FilterValue::Text(value.into())]);
+            let scopes = pool.with(|c| scopes_of(c, &spec)).unwrap();
+            let mut expected = FilterTree { scoped: true, ..Default::default() };
+            sequential(&scopes, &all, false, &mut expected);
+            pool.with(|c| scoped_counts(c, &scopes, &mut expected)).unwrap();
+            let tree = scoped_tree(&pool, &spec, &all, true).unwrap();
+            assert_eq!(tree, expected, "{facet}");
+            assert!(tree.scoped && tree.counts.is_empty() && !tree.scoped_counts.is_empty(), "{facet}: {tree:?}");
+        }
         let tree = filter_tree_parallel(&pool, &all, true).unwrap();
         assert_eq!(tree.counts[&Key::Text("warning".into(), super::super::warnings::NESTED.into())], 2);
         assert_eq!(tree.counts[&Key::Text("warning".into(), super::super::warnings::LOW_COMPRESSION.into())], 1);
