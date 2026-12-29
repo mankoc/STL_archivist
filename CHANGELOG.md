@@ -17,6 +17,9 @@
   (it holds API keys and other servers' sessions, which other users of the machine could read), also for existing
   installs. The service also gives up what it never needs: it cannot write below `/usr`, `/boot` and `/etc`, has
   its own `/tmp`, and cannot gain privileges. Use `sudo` to copy backups out.
+- **Release audit:** a critical advisory in the web client's build tools now stops a release too, not only one in
+  the packages it ships; the lower ones are listed. The build tools with known advisories (Vite, cross-spawn, ws,
+  jsdom and others) are updated; none of them were part of the app.
 
 ## 2026.52.2 — 2026-12-27
 
