@@ -81,6 +81,13 @@
   0.5 s, and the server of the library opened last starts together with the app's window instead of after it.
 - **Faster typo-tolerant search:** comparing the words takes a fifth of the time, with the same results. With 60,000
   models such a search takes 0.3 s instead of 0.55 s on the server, and 0.02 s instead of 0.08 s in the title alone.
+- **`METADATA.7z` files are written faster, and only when they change:**
+  - A sidecar whose content would be the same is left as it is: no upload for a backup or cloud program that watches
+    the folder. *Generate sidecars* counts those as *up to date*.
+  - Crawls and *Generate sidecars* write up to eight folders at once (3.4 s → 0.6 s for 400 small folders; 9 ms →
+    2 ms a folder with pictures), one picture in memory at a time.
+  - The text part is compressed quickly instead of strongly: a few KB more in a file, a tenth of the time.
+  - *Clean sidecars* reads only the text part of the files it looks into, not their pictures.
 
 ## 2026.52.2 — 2026-12-27
 

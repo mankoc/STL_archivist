@@ -1,6 +1,8 @@
 //! Jobs on sidecars, and backups.
 
 use super::*;
+use std::ops::ControlFlow;
+use storage::sidecar::Exported;
 
 // ── sidecars and backups ─────────────────────────────────────────────────────
 
@@ -23,30 +25,37 @@ pub(super) fn generate_sidecars(lib: &Library, job: &Job) -> Result<String, Stri
     let thumbs = settings.sidecar_thumbnails();
     let folders = sidecar_folders(lib, job)?;
     lib.job_log(job, format!("Processing {} folder(s); writing METADATA.7z (thumbnails: {})…", folders.len(), if thumbs { "yes" } else { "no" }));
-    let (mut written, mut failed) = (0usize, 0usize);
-    for (k, folder) in folders.iter().enumerate() {
-        if job.stopped() {
-            break;
-        }
-        let n = format!("[{}/{}]", k + 1, folders.len());
-        if !std::path::Path::new(folder).is_dir() {
-            lib.job_log(job, format!("{n} Skipped (folder not found): {folder}"));
-        } else {
-            match lib.db.with(|c| Ok::<_, rusqlite::Error>(storage::sidecar::export(c, Some(&lib.thumbs), folder, thumbs))).map_err(db_err)? {
-                Ok(true) => {
-                    written += 1;
-                    lib.job_log(job, format!("{n} Updated: {folder}"));
-                }
-                Ok(false) => lib.job_log(job, format!("{n} Skipped (no records): {folder}")),
-                Err(e) => {
-                    failed += 1;
-                    lib.job_log(job, format!("{n} ERROR in {folder}: {e:?}"));
-                }
+    let (mut written, mut unchanged, mut failed, mut k) = (0usize, 0usize, 0usize, 0usize);
+    storage::sidecar::export_all(&lib.db, Some(&lib.thumbs), &folders, thumbs, settings.max_workers(), |folder, done| {
+        k += 1;
+        let what = match done {
+            Ok(Exported::Written) => {
+                written += 1;
+                "Updated".to_string()
             }
-        }
+            Ok(Exported::Unchanged) => {
+                unchanged += 1;
+                "Up to date".to_string()
+            }
+            Ok(Exported::NoRecords) => "Skipped (no records)".to_string(),
+            Ok(Exported::NoFolder) => "Skipped (folder not found)".to_string(),
+            Err(e) => {
+                failed += 1;
+                format!("ERROR ({e})")
+            }
+        };
+        lib.job_log(job, format!("[{k}/{}] {what}: {folder}", folders.len()));
         job.ctl.advance(1);
+        if job.stopped() { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+    })
+    .map_err(|e| e.to_string())?;
+    let mut msg = format!("updated {written} of {} folder(s)", folders.len());
+    for (n, what) in [(unchanged, "were up to date"), (failed, "failed")] {
+        if n > 0 {
+            msg.push_str(&format!(", {n} {what}"));
+        }
     }
-    Ok(format!("updated {written} of {} folder(s){}", folders.len(), if failed > 0 { format!(", {failed} failed") } else { String::new() }))
+    Ok(msg)
 }
 
 pub(super) fn remove_sidecars(lib: &Library, job: &Job) -> Result<String, String> {

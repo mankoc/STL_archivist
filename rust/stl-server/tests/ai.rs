@@ -370,7 +370,8 @@ async fn rate_limit_stops_the_batch() {
         let hits = Arc::clone(&hits);
         let app = axum::Router::new().route(
             "/v1/chat/completions",
-            axum::routing::post(move || async move {
+            // It reads the request: a connection closed on unread data can lose the answer.
+            axum::routing::post(move |_body: String| async move {
                 *hits.lock().unwrap() += 1;
                 let body = json!({"error": {"message": "Provider returned error", "code": 429, "metadata": {"raw": "m is rate-limited upstream"}}});
                 (StatusCode::TOO_MANY_REQUESTS, Json(body))

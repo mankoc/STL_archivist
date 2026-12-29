@@ -4,16 +4,21 @@
 //! writing anything.
 
 use std::collections::{HashMap, HashSet};
-use std::io::Cursor;
+use std::hash::BuildHasher;
+use std::io::{BufWriter, Cursor};
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
 use super::writes::{lookup, py_strip, subcollection, tag, utc_now_text};
 use super::libraries::{self, Roots};
+use super::pool::Pool;
+use crate::ahead;
 use crate::thumbstore::ThumbStore;
 use crate::winpath::WinPath;
 
@@ -141,7 +146,7 @@ fn snapshot(conn: &Connection, folder: &str, include_thumbnails: bool) -> SResul
     // The folder's archives: in the deepest library holding it, at its relative folder.
     let roots = Roots::load(conn)?;
     let Some((library, rel_folder)) = roots.locate_folder(folder) else { return Ok(None) };
-    let mut st = conn.prepare(&format!(
+    let mut st = conn.prepare_cached(&format!(
         "SELECT m.id, {}, m.archive_hash, m.title, m.creator, m.source, m.release_year, m.release_month, \
          m.url, m.description, m.sequence, m.presupports, m.warning, m.compression_rate, \
          scu.name, col.name, sub.name, cat.name, rel.name, m.archive_size FROM models m \
@@ -260,54 +265,136 @@ fn folder_patterns(conn: &Connection, roots: &Roots, folder: &str) -> SResult<(O
     Ok((pattern, folder_pattern))
 }
 
-/// Exports run one at a time in a process. A crawl's and the after-edit exporter's can
-/// meet in the same folder: both wrote `METADATA.7z.tmp` at once, and the one renamed
-/// last could hold the older records. In turn, the export that reads the records last
-/// writes last.
-static EXPORTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// The turn of an export of `folder`, held until it is written. A crawl's and the after-edit
+/// exporter's can meet in the same folder: both wrote `METADATA.7z.tmp` at once, and the one
+/// renamed last could hold the older records. In turn, the export that reads the records last
+/// writes last. (Now and then two folders share a turn.)
+fn turn(folder: &str) -> MutexGuard<'static, ()> {
+    static TURNS: [Mutex<()>; 64] = [const { Mutex::new(()) }; 64];
+    static HASHER: std::sync::LazyLock<std::hash::RandomState> = std::sync::LazyLock::new(std::hash::RandomState::new);
+    let n = HASHER.hash_one(normcase(folder)) as usize % TURNS.len();
+    TURNS[n].lock().unwrap_or_else(|e| e.into_inner())
+}
 
-/// Write `folder/METADATA.7z` for the archives directly in `folder`.
-/// `Ok(false)`: no records. A write failure is [`SidecarError::Io`].
-pub fn export(conn: &Connection, store: Option<&ThumbStore>, folder: &str, include_thumbnails: bool) -> SResult<bool> {
+/// What an [`export`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exported {
+    /// Nothing: there is no such folder (any more).
+    NoFolder,
+    /// Nothing: the folder has no records.
+    NoRecords,
+    /// Nothing: the sidecar has this content already.
+    Unchanged,
+    Written,
+}
+
+/// Bring `folder/METADATA.7z` up to date with the records of the archives directly in `folder`.
+/// It is written only when its content changes. A write failure is [`SidecarError::Io`].
+pub fn export(conn: &Connection, store: Option<&ThumbStore>, folder: &str, include_thumbnails: bool) -> SResult<Exported> {
     if include_thumbnails && store.is_none() {
         return unsupported("thumbnails requested without a native thumbnail store");
     }
-    let _one_at_a_time = EXPORTS.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(snap) = snapshot(conn, folder, include_thumbnails)? else { return Ok(false) };
-    let json = serde_json::to_vec_pretty(&snap.data).expect("the sidecar serialises");
-    let blobs: HashMap<i64, Vec<u8>> = match store {
-        Some(s) if !snap.thumbs.is_empty() => {
-            let ids: Vec<u64> = snap.thumbs.iter().map(|(_, id)| *id as u64).collect();
-            s.get_many(&ids)
-                .map_err(|e| SidecarError::Store(e.to_string()))?
-                .into_iter()
-                .map(|(id, b)| (id as i64, b))
-                .collect()
-        }
-        _ => HashMap::new(),
+    if !Path::new(folder).is_dir() {
+        return Ok(Exported::NoFolder);
+    }
+    let _turn = turn(folder);
+    let Some(mut snap) = snapshot(conn, folder, include_thumbnails)? else { return Ok(Exported::NoRecords) };
+    let picture = |id: i64| -> SResult<Option<Vec<u8>>> {
+        let Some(store) = store else { return Ok(None) };
+        let found = store.get_many(&[id as u64]).map_err(|e| SidecarError::Store(e.to_string()))?;
+        Ok(found.into_iter().map(|(_, bytes)| bytes).find(|b| !b.is_empty()))
     };
     let dest = PathBuf::from(join(folder, METADATA_FILENAME));
-    let tmp = PathBuf::from(format!("{}.tmp", dest.display()));
-    let written = (|| -> Result<(), String> {
-        let mut w = sevenz_rust2::ArchiveWriter::create(&tmp).map_err(|e| e.to_string())?;
-        w.push_archive_entry(sevenz_rust2::ArchiveEntry::new_file(JSON_MEMBER), Some(Cursor::new(json)))
-            .map_err(|e| e.to_string())?;
-        // JPEG thumbnails do not compress: store them, as LZMA2 only costs time.
-        w.set_content_methods(vec![sevenz_rust2::EncoderMethod::COPY.into()]);
-        for (member, id) in &snap.thumbs {
-            if let Some(b) = blobs.get(id).filter(|b| !b.is_empty()) {
-                w.push_archive_entry(sevenz_rust2::ArchiveEntry::new_file(member), Some(Cursor::new(b.as_slice())))
-                    .map_err(|e| e.to_string())?;
-            }
+    let json = |data: &SidecarFile| serde_json::to_vec_pretty(data).expect("the sidecar serialises");
+    if let Some((date, old)) = with_pictures(&dest, &snap.thumbs, picture)? {
+        // The same but for its date?
+        let now = std::mem::replace(&mut snap.data.generated_at, date);
+        if json(&snap.data) == old {
+            return Ok(Exported::Unchanged);
         }
-        w.finish().map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &dest).map_err(|e| e.to_string())
-    })();
+        snap.data.generated_at = now;
+    }
+    let tmp = PathBuf::from(format!("{}.tmp", dest.display()));
+    let written = write_archive(&tmp, json(&snap.data), &snap.thumbs, picture)
+        .and_then(|()| std::fs::rename(&tmp, &dest).map_err(|e| SidecarError::Io(e.to_string())));
     if let Err(e) = written {
         let _ = std::fs::remove_file(&tmp);
         return Err(SidecarError::Io(format!("Failed to write {}: {e}", dest.display())));
     }
-    Ok(true)
+    Ok(Exported::Written)
+}
+
+/// The most exports at once: as many as a pool keeps connections.
+const MAX_EXPORTS: usize = 8;
+
+/// [`export`] of every one of `folders`, up to `workers` at once: most of an export is waiting,
+/// for the disk or the network, and for a virus scanner to look into the new archive. What came of
+/// each goes to `each`, in order, until that says to stop.
+pub fn export_all(
+    db: &Pool,
+    store: Option<&ThumbStore>,
+    folders: &[String],
+    include_thumbnails: bool,
+    workers: usize,
+    mut each: impl FnMut(&str, SResult<Exported>) -> ControlFlow<()>,
+) -> std::io::Result<()> {
+    let threads = ahead::workers(workers.min(folders.len()).min(MAX_EXPORTS))?;
+    ahead::in_order(
+        &threads,
+        folders,
+        |folder| (folder, db.get().map_err(SidecarError::from).and_then(|conn| export(&conn, store, folder, include_thumbnails))),
+        |(folder, done)| Ok(each(folder, done)),
+    )
+}
+
+/// The date and the `metadata.json` of the sidecar at `path`, when its other members are just
+/// these thumbnails: `(member, image id)`, for those with a `picture`.
+fn with_pictures(path: &Path, thumbs: &[(String, i64)], picture: impl Fn(i64) -> SResult<Option<Vec<u8>>>) -> SResult<Option<(String, Vec<u8>)>> {
+    #[derive(Deserialize)]
+    struct Dated {
+        generated_at: String,
+    }
+    let Ok(members) = crate::archive::list_members(path) else { return Ok(None) };
+    let mut listed: HashMap<&str, (Option<u64>, u32)> = members.iter().map(|m| (m.name.as_str(), (m.size, m.crc))).collect();
+    if !listed.remove(JSON_MEMBER).is_some_and(|(size, _)| size.is_some_and(|size| size <= MAX_JSON_BYTES)) {
+        return Ok(None);
+    }
+    for (member, id) in thumbs {
+        if let Some(bytes) = picture(*id)?
+            && listed.remove(member.as_str()) != Some((Some(bytes.len() as u64), crc32fast::hash(&bytes)))
+        {
+            return Ok(None);
+        }
+    }
+    if !listed.is_empty() {
+        return Ok(None);
+    }
+    let json = crate::archive::read_members(path, &[JSON_MEMBER.to_string()]).ok().and_then(|mut read| read.pop());
+    Ok(json.and_then(|(_, json)| Some((serde_json::from_slice::<Dated>(&json).ok()?.generated_at, json))))
+}
+
+/// Write a sidecar: `metadata.json` and the thumbnails (`(member, image id)`) with a `picture`,
+/// one at a time: they are not all in memory at once.
+fn write_archive(path: &Path, json: Vec<u8>, thumbs: &[(String, i64)], picture: impl Fn(i64) -> SResult<Option<Vec<u8>>>) -> SResult<()> {
+    use sevenz_rust2::{ArchiveEntry, ArchiveWriter, EncoderMethod, encoder_options::Lzma2Options};
+    let failed = |e: sevenz_rust2::Error| SidecarError::Io(e.to_string());
+    // Quickly, and with a dictionary for its size: the default (level 6, 8 MB) took most of an
+    // export's time, to save a few KB beside the pictures.
+    let mut quick = Lzma2Options::from_level(1);
+    quick.set_dictionary_size(json.len().clamp(1 << 16, 1 << 20).next_power_of_two() as u32);
+    let file = std::fs::File::create(path).map_err(|e| SidecarError::Io(e.to_string()))?;
+    let mut w = ArchiveWriter::new(BufWriter::with_capacity(1 << 20, file)).map_err(failed)?;
+    w.set_content_methods(vec![quick.into()]);
+    w.push_archive_entry(ArchiveEntry::new_file(JSON_MEMBER), Some(Cursor::new(json))).map_err(failed)?;
+    // JPEG thumbnails do not compress: store them, as LZMA2 only costs time.
+    w.set_content_methods(vec![EncoderMethod::COPY.into()]);
+    for (member, id) in thumbs {
+        if let Some(bytes) = picture(*id)? {
+            w.push_archive_entry(ArchiveEntry::new_file(member), Some(Cursor::new(bytes))).map_err(failed)?;
+        }
+    }
+    w.finish().map_err(|e| SidecarError::Io(e.to_string()))?;
+    Ok(())
 }
 
 // ── import ───────────────────────────────────────────────────────────────────
@@ -519,11 +606,11 @@ fn member_limit(name: &str) -> Option<u64> {
     }
 }
 
-/// The `metadata.json` and thumbnails of a sidecar, as `_read_metadata_7z` extracts
-/// them. Sidecars come with folders from anywhere: one with a member larger than
+/// The `metadata.json` of a sidecar, and `with_thumbnails` those, as `_read_metadata_7z`
+/// extracts them. Sidecars come with folders from anywhere: one with a member larger than
 /// its limit ([`member_limit`], by the catalog) is refused, and its other members
 /// are not read.
-fn read_sidecar(path: &Path) -> SResult<(Json, HashMap<String, Vec<u8>>)> {
+fn read_sidecar(path: &Path, with_thumbnails: bool) -> SResult<(Json, HashMap<String, Vec<u8>>)> {
     let members = crate::archive::list_members(path).map_err(|e| SidecarError::Unsupported(format!("reading {}: {e}", path.display())))?;
     let mut names = Vec::new();
     for m in members.iter().filter(|m| !m.name.ends_with('/')) {
@@ -538,7 +625,9 @@ fn read_sidecar(path: &Path) -> SResult<(Json, HashMap<String, Vec<u8>>)> {
         if m.size.unwrap_or(0) > limit {
             return unsupported(format!("{n} is larger than {} MB", limit >> 20));
         }
-        names.push(n.clone());
+        if with_thumbnails || n == JSON_MEMBER {
+            names.push(n.clone());
+        }
     }
     let data = crate::archive::read_members(path, &names).map_err(|e| SidecarError::Unsupported(format!("reading {}: {e}", path.display())))?;
     let mut json = None;
@@ -563,7 +652,7 @@ fn read_sidecar(path: &Path) -> SResult<(Json, HashMap<String, Vec<u8>>)> {
 /// The archive names a sidecar lists (its models' `archive_name`), for cleaning
 /// up sidecars whose archives are gone.
 pub fn listed_archives(path: &Path) -> SResult<Vec<String>> {
-    let (data, _) = read_sidecar(path)?;
+    let (data, _) = read_sidecar(path, false)?;
     let models = match &data {
         Json::Object(d) => list(d.get("models"), "models")?,
         _ => return unsupported("metadata.json is not an object"),
@@ -585,7 +674,7 @@ pub struct Sidecar {
 /// Read `folder`'s sidecar. This decompresses all its thumbnails, so it comes
 /// before the transaction of [`import`]: edits wait for that one.
 pub fn read(folder: &str) -> SResult<Sidecar> {
-    let (data, thumbs) = read_sidecar(&PathBuf::from(join(folder, METADATA_FILENAME)))?;
+    let (data, thumbs) = read_sidecar(&PathBuf::from(join(folder, METADATA_FILENAME)), true)?;
     Ok(Sidecar { data, thumbs })
 }
 
@@ -780,15 +869,16 @@ mod tests {
         let mut big = br#"{"models": []}"#.to_vec();
         big.resize(MAX_JSON_BYTES as usize + 1, b' ');
         write_sidecar(&path, &[(JSON_MEMBER, &big)]);
-        match read_sidecar(&path) {
+        match read_sidecar(&path, true) {
             Err(SidecarError::Unsupported(why)) => assert_eq!(why, "metadata.json is larger than 16 MB"),
             other => panic!("{:?}", other.map(|(j, _)| j)),
         }
 
         write_sidecar(&path, &[(JSON_MEMBER, br#"{"models": []}"#), ("thumbnails/m.jpg", b"jpeg"), ("extra/big.bin", &[0; 4096])]);
-        let (data, thumbs) = read_sidecar(&path).unwrap();
+        let (data, thumbs) = read_sidecar(&path, true).unwrap();
         assert_eq!(data, serde_json::json!({"models": []}));
         assert_eq!(thumbs.keys().collect::<Vec<_>>(), [&format!("{THUMBS_DIR}/m.jpg")], "the other member is left alone");
+        assert!(read_sidecar(&path, false).unwrap().1.is_empty());
     }
 
     /// A sub-folder's pattern comes back with its sidecar, unless it has one by then.
@@ -815,7 +905,7 @@ mod tests {
         )
         .unwrap();
         src.execute("INSERT INTO folder_patterns (library_id, rel_folder, pattern) VALUES (1, 'models', '{title}')", []).unwrap();
-        assert!(export(&src, Some(&store), &folder_s, false).unwrap());
+        assert_eq!(export(&src, Some(&store), &folder_s, false).unwrap(), Exported::Written);
 
         let pattern = |c: &Connection| -> String { c.query_row("SELECT pattern FROM folder_patterns", [], |r| r.get(0)).unwrap() };
         let mut empty = library("empty.db");
@@ -855,7 +945,7 @@ mod tests {
         .unwrap();
         conn.execute("INSERT INTO images (model_id, filename, thumbnail_path) VALUES (1, 'i.jpg', '1')", []).unwrap();
         store.put_many(&[(1, b"jpeg".as_slice())]).unwrap();
-        assert!(export(&conn, Some(&store), &folder_s, true).unwrap());
+        assert_eq!(export(&conn, Some(&store), &folder_s, true).unwrap(), Exported::Written);
 
         let dst = dir.path().join("dst.db");
         migrate(&dst, &Vectors::default()).unwrap();
@@ -899,7 +989,7 @@ mod tests {
              INSERT INTO stl_files (model_id, filename, file_size, archive_hash) VALUES (1, 'body.stl', 100, 'h'), (1, 'base.stl', NULL, 'h');",
         )
         .unwrap();
-        assert!(export(&conn, Some(&store), &folder_s, false).unwrap());
+        assert_eq!(export(&conn, Some(&store), &folder_s, false).unwrap(), Exported::Written);
 
         let dst = dir.path().join("dst.db");
         migrate(&dst, &Vectors::default()).unwrap();
@@ -954,9 +1044,98 @@ mod tests {
                 });
             }
         });
-        let (data, thumbs) = read_sidecar(&folder.join(METADATA_FILENAME)).unwrap();
+        let (data, thumbs) = read_sidecar(&folder.join(METADATA_FILENAME), true).unwrap();
         assert_eq!(data["models"].as_array().unwrap().len(), 40);
         assert_eq!(thumbs.len(), 40);
         assert!(!folder.join(format!("{METADATA_FILENAME}.tmp")).exists());
+    }
+
+    /// A sidecar is written when a record or a picture of its folder changed, and only then.
+    #[test]
+    fn a_sidecar_with_the_same_content_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("models");
+        std::fs::create_dir(&folder).unwrap();
+        let folder_s = crate::winpath::native(&folder.to_string_lossy());
+        let store = ThumbStore::open(&dir.path().join("thumbs")).unwrap();
+        let db = dir.path().join("lib.db");
+        migrate(&db, &Vectors::default()).unwrap();
+        let conn = open(&db).unwrap();
+        conn.execute("INSERT INTO libraries (uuid, name, root) VALUES ('u1', 'lib', ?1)", [crate::winpath::native(&dir.path().to_string_lossy())])
+            .unwrap();
+        conn.execute_batch(
+            "INSERT INTO models (id, title, library_id, rel_path, rel_folder, archive_hash, compression_rate, is_missing, to_print) \
+             VALUES (1, 'A', 1, 'models/a.zip', 'models', 'h', 0.1234567890123, 0, 0);
+             INSERT INTO images (id, model_id, filename, thumbnail_path) VALUES (1, 1, 'i.jpg', '1'), (2, 1, 'none.jpg', '2');",
+        )
+        .unwrap();
+        store.put_many(&[(1, b"jpeg".as_slice())]).unwrap(); // the second has no picture in the store
+        let path = folder.join(METADATA_FILENAME);
+        let export = |pictures: bool| export(&conn, Some(&store), &folder_s, pictures).unwrap();
+        let changes = |what: &str, pictures: bool| {
+            assert_eq!(export(pictures), Exported::Written, "{what}");
+            let written = std::fs::read(&path).unwrap();
+            assert_eq!(export(pictures), Exported::Unchanged, "{what}, again");
+            assert_eq!(std::fs::read(&path).unwrap(), written, "{what}: the file stays");
+        };
+        changes("new", true);
+        conn.execute("UPDATE models SET title = 'B'", []).unwrap();
+        changes("another title", true);
+        conn.execute("UPDATE models SET rating = 5", []).unwrap();
+        assert_eq!(export(true), Exported::Unchanged, "a rating is not in the sidecar");
+        store.put_many(&[(1, b"JPEG".as_slice())]).unwrap();
+        changes("another picture", true);
+        store.put_many(&[(2, b"second".as_slice())]).unwrap();
+        changes("one more picture", true);
+        changes("without pictures", false);
+        std::fs::write(&path, b"damaged").unwrap();
+        changes("a damaged file", true);
+        assert_eq!(super::export(&conn, Some(&store), &join(&folder_s, "none"), true).unwrap(), Exported::NoFolder);
+        std::fs::create_dir(folder.join("empty")).unwrap();
+        assert_eq!(super::export(&conn, Some(&store), &join(&folder_s, "empty"), true).unwrap(), Exported::NoRecords);
+    }
+
+    /// Several folders at once: each gets its own records, and the outcomes come in order.
+    #[test]
+    fn many_folders_are_exported_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ThumbStore::open(&dir.path().join("thumbs")).unwrap();
+        let db = dir.path().join("lib.db");
+        migrate(&db, &Vectors::default()).unwrap();
+        let root = crate::winpath::native(&dir.path().to_string_lossy());
+        let conn = open(&db).unwrap();
+        conn.execute("INSERT INTO libraries (uuid, name, root) VALUES ('u1', 'lib', ?1)", [&root]).unwrap();
+        let folders: Vec<String> = (0..30).map(|i| join(&root, &format!("f{i}"))).collect();
+        for (i, folder) in folders.iter().enumerate().filter(|(i, _)| *i != 7) {
+            std::fs::create_dir(folder).unwrap();
+            conn.execute(
+                "INSERT INTO models (title, library_id, rel_path, rel_folder, archive_hash, is_missing, to_print) VALUES (?1, 1, ?2, ?3, 'h', 0, 0)",
+                params![format!("model {i}"), format!("f{i}/a{i}.zip"), format!("f{i}")],
+            )
+            .unwrap();
+        }
+        let pool = Pool::new(&db);
+        let run = |stop_after: usize| {
+            let mut seen = Vec::new();
+            export_all(&pool, Some(&store), &folders, true, 16, |folder, done| {
+                seen.push((folder.to_string(), done.unwrap()));
+                if seen.len() == stop_after { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+            })
+            .unwrap();
+            seen
+        };
+        let first = run(usize::MAX);
+        assert_eq!(first.iter().map(|(f, _)| f).collect::<Vec<_>>(), folders.iter().collect::<Vec<_>>());
+        for (i, (folder, done)) in first.iter().enumerate() {
+            if i == 7 {
+                assert_eq!(*done, Exported::NoFolder);
+                continue;
+            }
+            assert_eq!(*done, Exported::Written);
+            assert_eq!(listed_archives(&Path::new(folder).join(METADATA_FILENAME)).unwrap(), [format!("a{i}.zip")]);
+        }
+        assert!(run(usize::MAX).iter().enumerate().all(|(i, (_, done))| i == 7 || *done == Exported::Unchanged));
+        assert_eq!(run(3).len(), 3, "until told to stop");
+        assert!(export_all(&pool, Some(&store), &[], true, 16, |_, _| unreachable!()).is_ok());
     }
 }
