@@ -114,6 +114,15 @@
     thousands of models each and nearly the same name no longer make the server list every pair of their models in
     memory, only the ones it shows.
   - *Similar images*: 1.4 s instead of 2.4 s for 360,000 pictures, with half the work for the processor.
+- **Backups in seconds instead of minutes**, as ordinary `.7z` files that older versions and 7-Zip open too:
+  - The database is compressed at a fast level on half of the processors: 0.5 s instead of 47 s for a library of 60,000
+    models. Its part of the file is about a quarter larger.
+  - The thumbnails go straight from the store into the backup, in the order they lie on the disk; they used to be copied
+    twice, picture by picture. On an SSD a backup with 1.5 GB of thumbnails takes 2.5 s instead of 54 s, on a hard disk
+    45 s instead of almost 7 minutes, with half as much written and without the space for a second copy.
+  - Restoring takes 1 s instead of 3.5 s on an SSD. Importing a library and syncing no longer read through the thumbnails
+    to get at the database.
+  - Stopping a backup takes effect at once.
 
 ## 2026.52.2 — 2026-12-27
 

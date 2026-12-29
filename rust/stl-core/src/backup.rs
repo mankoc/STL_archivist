@@ -3,17 +3,18 @@
 //! `settings.json` at its root, so either side restores the other's backups.
 //!
 //! Writing takes consistent snapshots of the open library (`VACUUM INTO` for the
-//! database, a compacting LMDB copy for the thumbnails), so it works while the
+//! database, a read transaction for the thumbnails), so it works while the
 //! library is in use. Restoring replaces those files and must run with the
 //! library closed (the caller holds the library lock).
 
 use std::collections::HashSet;
 use std::fs::{self, File};
-use std::io::{self, BufReader};
+use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
-use sevenz_rust2::{ArchiveEntry, ArchiveWriter, EncoderMethod};
+use sevenz_rust2::encoder_options::{EncoderOptions, Lzma2Options};
+use sevenz_rust2::{Archive, ArchiveEntry, ArchiveWriter, BlockDecoder, EncoderConfiguration, EncoderMethod, Password};
 
 use crate::control::Control;
 use crate::thumbstore::ThumbStore;
@@ -26,6 +27,8 @@ pub const DELTA_FILE: &str = "delta.db";
 pub const THUMB_DIR: &str = "thumbnails.lmdb";
 pub const SETTINGS_FILE: &str = "settings.json";
 const LMDB_DATA: &str = "data.mdb";
+/// The thumbnail store's entry in a backup.
+const THUMBS: &str = "thumbnails.lmdb/data.mdb";
 
 #[derive(Debug)]
 pub enum BackupError {
@@ -82,17 +85,80 @@ impl Drop for Scratch {
     }
 }
 
-fn push_file(w: &mut ArchiveWriter<File>, name: &str, path: &Path) -> Result<()> {
-    let entry = ArchiveEntry::from_path(path, name.to_string());
-    w.push_archive_entry(entry, Some(BufReader::new(File::open(path)?)))?;
-    Ok(())
+/// What is read and written in one go. Below it an SSD spends its time on the calls; a megabyte is too much for
+/// the system to read ahead meanwhile, which makes a copy on a hard disk a quarter slower.
+const CHUNK: usize = 256 << 10;
+
+fn processors() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get())
+}
+
+/// A backup's archive being written, until `ctl` stops it.
+struct Pack<'a> {
+    archive: ArchiveWriter<BufWriter<File>>,
+    ctl: &'a Control,
+}
+
+impl<'a> Pack<'a> {
+    /// Its files are compressed at LZMA2's fastest level, in parts of 4 MB, on half of the processors. A database
+    /// of 100 MB takes 1 s that way instead of 42 at the usual level, for 33 MB instead of 27, which is little
+    /// beside the thumbnails; and the parts are unpacked side by side too.
+    fn create(path: &Path, ctl: &'a Control) -> Result<Pack<'a>> {
+        let quick = EncoderOptions::Lzma2(Lzma2Options::from_level_mt(0, processors().div_ceil(2) as u32, 4 << 20));
+        let mut archive = ArchiveWriter::new(BufWriter::with_capacity(CHUNK, File::create(path)?))?;
+        archive.set_content_methods(vec![EncoderConfiguration::new(EncoderMethod::LZMA2).with_options(quick)]);
+        Ok(Pack { archive, ctl })
+    }
+
+    /// The files from here on as they are: thumbnails are JPEGs, and compressing them again only costs time.
+    fn stop_compressing(&mut self) {
+        self.archive.set_content_methods(vec![EncoderMethod::COPY.into()]);
+    }
+
+    /// Add the file `path`, or, when that differs, what `from` reads, with the dates of `path`.
+    fn push(&mut self, name: &str, path: &Path, from: impl Read) -> Result<()> {
+        let from = BufReader::with_capacity(CHUNK, Until { from, ctl: self.ctl });
+        match self.archive.push_archive_entry(ArchiveEntry::from_path(path, name.to_string()), Some(from)) {
+            Ok(_) => Ok(()),
+            Err(_) if self.ctl.stop_requested() => Err(BackupError::Stopped),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    fn file(&mut self, name: &str, path: &Path) -> Result<()> {
+        self.push(name, path, File::open(path)?)
+    }
+}
+
+/// A reader that fails once `ctl` is stopped (it does not wait while paused: snapshots are held open meanwhile).
+struct Until<'a, R> {
+    from: R,
+    ctl: &'a Control,
+}
+
+impl<R: Read> Read for Until<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.ctl.stop_requested() {
+            return Err(io::Error::other("stopped"));
+        }
+        self.from.read(buf)
+    }
 }
 
 /// Write a backup of the open library to `dest` (`.7z`). `settings` is the
 /// library's `settings.json`, when there is one. Progress counts the three
-/// steps (database, thumbnails, archive). Returns the backup's size in bytes.
+/// steps (the database's copy, the database, the thumbnails). Returns the
+/// backup's size in bytes.
 pub fn write(conn: &Connection, store: &ThumbStore, settings: Option<&Path>, dest: &Path, ctl: &Control) -> Result<u64> {
-    write_with(dest, settings, ctl, |path| snapshot(conn, path), |path| store.copy_compacted(path).map_err(|e| BackupError::Store(e.to_string())))
+    let failed = |e: heed::Error| BackupError::Store(e.to_string());
+    write_with(dest, settings, ctl, |path| snapshot(conn, path), |pack, path| {
+        // Straight from the store, unless that carries much that was deleted.
+        if store.free_share().map_err(failed)? <= 0.1 {
+            return store.read_through(|file| pack.push(THUMBS, &store.file(), file)).map_err(failed)?;
+        }
+        store.copy_compacted(path).map_err(failed)?;
+        pack.file(THUMBS, path)
+    })
 }
 
 /// A consistent copy of the open database at `path` (`VACUUM INTO`).
@@ -146,7 +212,7 @@ pub fn write_sync(
         }
         snapshot(conn, path)
     };
-    let size = write_with(dest, settings, ctl, database, |path| {
+    let size = write_with(dest, settings, ctl, database, |pack, path| {
         let dir = Scratch(path.with_extension("store"));
         let _ = fs::remove_dir_all(&dir.0);
         let partial = ThumbStore::open(&dir.0).map_err(|e| BackupError::Store(e.to_string()))?;
@@ -154,19 +220,20 @@ pub fn write_sync(
         partial.close();
         counts = copied.map_err(|e| if ctl.is_stopped() { BackupError::Stopped } else { BackupError::Store(e.to_string()) })?;
         fs::rename(dir.0.join(LMDB_DATA), path)?;
-        Ok(())
+        pack.file(THUMBS, path)
     })?;
     Ok(SyncPackage { size, sent: counts.0, skipped: counts.1, delta })
 }
 
-/// [`write`] with the database file written by `database` (which names its
-/// entry) and the thumbnail store's by `thumbnails`, each to the path given.
+/// [`write`] with the database file written by `database` to the path given
+/// (it names the entry), and the thumbnail store added by `thumbnails`, which
+/// gets a path for a file of its own.
 fn write_with(
     dest: &Path,
     settings: Option<&Path>,
     ctl: &Control,
     database: impl FnOnce(&Path) -> Result<&'static str>,
-    thumbnails: impl FnOnce(&Path) -> Result<()>,
+    thumbnails: impl FnOnce(&mut Pack, &Path) -> Result<()>,
 ) -> Result<u64> {
     let dir = dest.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     fs::create_dir_all(dir)?;
@@ -181,26 +248,23 @@ fn write_with(
         return Err(BackupError::Stopped);
     }
 
-    let lmdb = Scratch(dir.join(format!(".{stem}.lmdb.tmp")));
-    let _ = fs::remove_file(&lmdb.0);
-    thumbnails(&lmdb.0)?;
+    let tmp = Scratch(dir.join(format!(".{stem}.tmp")));
+    let mut pack = Pack::create(&tmp.0, ctl)?;
+    pack.file(db_entry, &db.0)?;
+    drop(db);
+    if let Some(s) = settings.filter(|s| s.is_file()) {
+        pack.file(SETTINGS_FILE, s)?;
+    }
     ctl.advance(1);
     if ctl.is_stopped() {
         return Err(BackupError::Stopped);
     }
 
-    let tmp = Scratch(dir.join(format!(".{stem}.tmp")));
-    {
-        let mut w = ArchiveWriter::create(&tmp.0)?;
-        push_file(&mut w, db_entry, &db.0)?;
-        if let Some(s) = settings.filter(|s| s.is_file()) {
-            push_file(&mut w, SETTINGS_FILE, s)?;
-        }
-        // Thumbnails are JPEGs: compressing them again only costs time.
-        w.set_content_methods(vec![EncoderMethod::COPY.into()]);
-        push_file(&mut w, &format!("{THUMB_DIR}/{LMDB_DATA}"), &lmdb.0)?;
-        w.finish()?;
-    }
+    let lmdb = Scratch(dir.join(format!(".{stem}.lmdb.tmp")));
+    let _ = fs::remove_file(&lmdb.0);
+    pack.stop_compressing();
+    thumbnails(&mut pack, &lmdb.0)?;
+    pack.archive.finish()?;
     fs::rename(&tmp.0, dest)?;
     std::mem::forget(tmp);
     ctl.advance(1);
@@ -219,7 +283,7 @@ fn wanted(name: &str) -> bool {
 /// Whether `src` is a library backup: a `.7z` with a database inside (its
 /// header is read, nothing is unpacked).
 pub fn check_package(src: &Path) -> Result<()> {
-    let archive = sevenz_rust2::Archive::open(src)?;
+    let archive = Archive::open(src)?;
     if archive.files.iter().any(|f| f.name() == DB_FILE || f.name() == DELTA_FILE) {
         Ok(())
     } else {
@@ -254,14 +318,29 @@ impl Parts {
 /// needed. A database taken out must open and hold a `models` table.
 pub fn extract(src: &Path, dir: &Path, parts: Parts) -> Result<()> {
     fs::create_dir_all(dir)?;
-    sevenz_rust2::decompress_file_with_extract_fn(src, dir, |entry, reader, dest| {
-        if parts.takes(entry.name()) {
-            sevenz_rust2::default_entry_extract_fn(entry, reader, dest)
-        } else {
-            io::copy(reader, &mut io::sink()).map_err(sevenz_rust2::Error::from)?;
-            Ok(true)
+    let mut from = BufReader::with_capacity(CHUNK, File::open(src)?);
+    let open = Password::empty();
+    let archive = Archive::read(&mut from, &open)?;
+    for block in 0..archive.blocks.len() {
+        let block = BlockDecoder::new(processors() as u32, block, &archive, &open, &mut from);
+        // Left unread when nothing of it is wanted: in our backups each file has its own.
+        if !block.entries().iter().any(|e| parts.takes(e.name())) {
+            continue;
         }
-    })?;
+        block.for_each_entries(&mut |entry, reader| {
+            if parts.takes(entry.name()) {
+                // `takes` lets no name out of the folder.
+                let to = dir.join(entry.name().replace('\\', "/"));
+                fs::create_dir_all(to.parent().unwrap_or(dir))?;
+                let mut to = BufWriter::with_capacity(CHUNK, File::create(to)?);
+                io::copy(reader, &mut to)?;
+                to.flush()?;
+            } else {
+                io::copy(reader, &mut io::sink())?;
+            }
+            Ok(true)
+        })?;
+    }
     if parts != Parts::Thumbnails {
         let db = dir.join(DB_FILE);
         if db.is_file() {
@@ -433,6 +512,59 @@ mod tests {
         assert!(!data.join(".restore-1").exists());
     }
 
+    /// A store in use is read in place; what was deleted from another does not come along.
+    #[test]
+    fn thumbnails_travel_without_what_was_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = Connection::open(dir.path().join("live.db")).unwrap();
+        conn.execute_batch("CREATE TABLE models (id INTEGER PRIMARY KEY)").unwrap();
+        let store = ThumbStore::open(&dir.path().join("thumbs")).unwrap();
+        let picture = |id: u64| vec![id as u8; 20_000 + id as usize];
+        let pictures: Vec<_> = (0..150).map(|id| (id, picture(id))).collect();
+        store.put_many(&pictures.iter().map(|(id, d)| (*id, d.as_slice())).collect::<Vec<_>>()).unwrap();
+        let mut sizes = Vec::new();
+        for kept in [150, 20] {
+            store.delete_many(&(kept..150).collect::<Vec<_>>()).unwrap();
+            store.delete_orphan_blobs().unwrap();
+            assert_eq!(store.free_share().unwrap() <= 0.1, kept == 150);
+            let src = dir.path().join(format!("{kept}.7z"));
+            sizes.push(write(&conn, &store, None, &src, &Control::new()).unwrap());
+            let staged = dir.path().join(format!("staged{kept}"));
+            extract(&src, &staged, Parts::All).unwrap();
+            let copy = ThumbStore::open(&staged.join(THUMB_DIR)).unwrap();
+            assert_eq!(copy.get_many(&(0..150).collect::<Vec<_>>()).unwrap(), pictures[..kept as usize]);
+        }
+        assert!(sizes[0] > 3_000_000 && sizes[1] < 600_000, "{sizes:?}");
+        let left: Vec<_> = fs::read_dir(dir.path()).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        assert!(!left.iter().any(|n| n.ends_with(".tmp")), "{left:?}");
+    }
+
+    #[test]
+    fn a_stop_ends_the_packing() {
+        struct StopsAfter<'a>(usize, &'a Control);
+        impl Read for StopsAfter<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                assert!(!self.1.stop_requested(), "read after the stop");
+                self.0 -= 1;
+                if self.0 == 0 {
+                    self.1.request_stop();
+                }
+                buf.fill(7);
+                Ok(buf.len())
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("b.7z");
+        for compressed in [true, false] {
+            let ctl = Control::new();
+            let mut pack = Pack::create(&dest, &ctl).unwrap();
+            if !compressed {
+                pack.stop_compressing();
+            }
+            assert!(matches!(pack.push(DB_FILE, &dest, StopsAfter(12, &ctl)), Err(BackupError::Stopped)));
+        }
+    }
+
     #[test]
     fn parts_extract_separately() {
         let dir = tempfile::tempdir().unwrap();
@@ -449,6 +581,37 @@ mod tests {
         assert!(staged.join(DB_FILE).is_file() && !staged.join(THUMB_DIR).exists());
         extract(&src, &staged, Parts::Thumbnails).unwrap();
         assert!(staged.join(THUMB_DIR).join(LMDB_DATA).is_file());
+    }
+
+    /// As the desktop app of old packed them: everything in one block, with what is not ours between.
+    #[test]
+    fn parts_extract_from_a_solid_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("made.db");
+        Connection::open(&db).unwrap().execute_batch("CREATE TABLE models (id INTEGER PRIMARY KEY)").unwrap();
+        let files: [(&str, Vec<u8>); 5] = [
+            ("notes.txt", b"not ours".to_vec()),
+            (DB_FILE, fs::read(&db).unwrap()),
+            ("thumbnails.lmdb/data.mdb", b"pictures".to_vec()),
+            ("thumbnails.lmdb/lock.mdb", b"lock".to_vec()),
+            (SETTINGS_FILE, b"{}".to_vec()),
+        ];
+        let src = dir.path().join("solid.7z");
+        let mut w = ArchiveWriter::create(&src).unwrap();
+        let entries = files.iter().map(|(name, _)| ArchiveEntry::new_file(name)).collect();
+        let readers = files.iter().map(|(_, data)| sevenz_rust2::SourceReader::new(io::Cursor::new(data.clone()))).collect();
+        w.push_archive_entries(entries, readers).unwrap();
+        w.finish().unwrap();
+
+        let found = |parts: Parts, name: &str| {
+            let to = dir.path().join(name);
+            extract(&src, &to, parts).unwrap();
+            let there = |n: &str| fs::read(to.join(n)).ok();
+            files.iter().map(|(n, data)| there(n).inspect(|d| assert_eq!(d, data, "{n}")).is_some()).collect::<Vec<_>>()
+        };
+        assert_eq!(found(Parts::All, "all"), [false, true, true, true, true]);
+        assert_eq!(found(Parts::Database, "db"), [false, true, false, false, true]);
+        assert_eq!(found(Parts::Thumbnails, "thumbs"), [false, false, true, true, false]);
     }
 
     #[test]
@@ -537,9 +700,10 @@ mod tests {
         let src = dir.path().join("x.7z");
         let other = dir.path().join("readme.txt");
         fs::write(&other, "hello").unwrap();
-        let mut w = ArchiveWriter::create(&src).unwrap();
-        push_file(&mut w, "readme.txt", &other).unwrap();
-        w.finish().unwrap();
+        let ctl = Control::new();
+        let mut pack = Pack::create(&src, &ctl).unwrap();
+        pack.file("readme.txt", &other).unwrap();
+        pack.archive.finish().unwrap();
         let data = dir.path().join("data");
         fs::create_dir_all(&data).unwrap();
         assert!(matches!(restore(&src, &data, "2"), Err(BackupError::Invalid(_))));
