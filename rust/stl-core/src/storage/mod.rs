@@ -78,6 +78,12 @@ pub fn id_json(ids: &[i64]) -> String {
     format!("[{}]", ids.iter().map(i64::to_string).collect::<Vec<_>>().join(","))
 }
 
+/// Where the archive of record `id` is; `None` without the record or a path.
+pub(crate) fn archive_path(conn: &Connection, id: i64) -> Result<Option<String>> {
+    let path = schema_sql::archive_path_sql("models");
+    Ok(conn.query_row(&format!("SELECT {path} FROM models WHERE id = ?1"), [id], |r| r.get(0)).optional()?.flatten())
+}
+
 /// Whether the model `id` exists.
 pub(crate) fn model_exists(conn: &Connection, id: i64) -> Result<bool> {
     Ok(conn.query_row("SELECT 1 FROM models WHERE id = ?1", [id], |_| Ok(())).optional()?.is_some())
@@ -97,7 +103,7 @@ pub fn open(path: &Path) -> Result<Connection> {
          PRAGMA cache_size=-65536;
          PRAGMA temp_store=MEMORY;
          PRAGMA mmap_size=2147483648;
-         PRAGMA busy_timeout=5000;
+         PRAGMA busy_timeout=30000;
          PRAGMA wal_autocheckpoint=1000;",
     )?;
     add_path_functions(&conn)?;

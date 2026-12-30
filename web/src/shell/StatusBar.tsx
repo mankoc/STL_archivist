@@ -39,6 +39,11 @@ export function StatusBar() {
           ) : (
             <Text size="xs" c="dimmed">No job running</Text>
           )}
+          {s.others > 0 && (
+            <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
+              {s.others} more running
+            </Text>
+          )}
           {s.queued > 0 && (
             <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
               {s.queued} queued

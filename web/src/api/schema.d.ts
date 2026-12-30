@@ -523,7 +523,8 @@ export interface paths {
         get: operations["get_jobs"];
         put?: never;
         /**
-         * Queue a job. Jobs run one at a time, in order. Needs the editor role
+         * Queue a job. Jobs run in order, up to three at once when they touch different parts of the
+         *     library. Needs the editor role
          *     (compacting the database, backups, imports and syncs: admin).
          */
         post: operations["post_jobs"];

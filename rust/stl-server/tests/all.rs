@@ -22,6 +22,7 @@ mod jobs;
 mod libraries;
 mod maintenance;
 mod monitor;
+mod parallel;
 mod patterns;
 mod robustness;
 mod search;

@@ -156,7 +156,9 @@ stl_database/
   the `announce_changes` middleware (POSTs that only read are listed there). Library settings
   come from `library_settings::LibrarySettings` (`settings.json`, read per use).
 - **Jobs:** `jobs/` (the queue in `mod.rs`, `request.rs`, the bodies by subject). A new kind is a `JobRequest` variant, a `kind()` name, a `run` arm,
-  checks in `JobRequest::validate` and (for read-only jobs) `read_only`. Report through
+  checks in `JobRequest::validate` and (for read-only jobs) `read_only`, and what it touches in `Needs::of`
+  (`beside.rs`): jobs that touch different things run at once, so a job must not take for granted that a record
+  or file outside its scope stays as it was read (a crawl moves records from anywhere). Threads: `lib.job_workers`. Report through
   `job.ctl` and `lib.job_log`, check `job.stopped()` between batches, queue sidecars with
   `job.touch_sidecars`. Results go in `JobResult` (`jobs/result.rs`), returned in
   `JobDetail.result`. Crawls run `stl_core::crawler::crawl` with `ServerHost`. Monitored

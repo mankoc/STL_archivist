@@ -296,7 +296,7 @@ are cancelled, and the `METADATA.7z` sidecars of the latest edits are written fi
 ### First steps
 
 1. **Libraries → Add library**: browse to your archive folder, set a path pattern if your folders
-   follow one, and **Crawl**. Jobs run in the server, one at a time; the page can be closed. *Jobs* pauses,
+   follow one, and **Crawl**. Jobs run in the server, up to three at once on different archives; the page can be closed. *Jobs* pauses,
    continues and stops them.
 2. **Library**: filter, search, edit; the columns icon (right end of the table header) chooses
    the table's columns, the images icon shows a grid. Select models (click, Ctrl+click,

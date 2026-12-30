@@ -170,7 +170,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 |---|---|---|---|---|
 | `GET /api/events` | The event stream: `ServerEvent` JSON text frames (job progress and logs, library changes). Authenticates like any route (the session cookie works for browsers, which cannot set headers on a WebSocket); a handshake whose `Origin` is not this server's is refused. |  | 101 [ServerEvent](#serverevent) | 403 |
 | `GET /api/jobs` | Queued, running and recently finished jobs, oldest first. |  | 200 [JobInfo](#jobinfo)[] |  |
-| `POST /api/jobs` | Queue a job. Jobs run one at a time, in order. Needs the editor role (compacting the database, backups, imports and syncs: admin). | body: [JobRequest](#jobrequest) | 202 [JobInfo](#jobinfo) | 403 |
+| `POST /api/jobs` | Queue a job. Jobs run in order, up to three at once when they touch different parts of the library. Needs the editor role (compacting the database, backups, imports and syncs: admin). | body: [JobRequest](#jobrequest) | 202 [JobInfo](#jobinfo) | 403 |
 | `DELETE /api/jobs` | Remove the finished jobs from the list, except those holding a result (duplicate searches, record lists, AI suggestions): pages read theirs from the job. Needs the editor role. |  | 200 [Count](#count) | 403 |
 | `GET /api/jobs/{id}` | One job with its log. | path `id`: integer | 200 [JobDetail](#jobdetail) | 404 |
 | `DELETE /api/jobs/{id}` | Cancel a job: a queued one at once, a running one at its next checkpoint (what it finished so far stays). 409 when it has already finished. | path `id`: integer | 202 | 404, 409 |

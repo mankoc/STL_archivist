@@ -1,11 +1,13 @@
-// The status bar's content: the running job and the size of the libraries.
+// The status bar's content: a running job, how many others there are, and the size of the libraries.
 import { describe, type Job, percent, progressText, sortJobs } from "../jobs/jobs";
 
 /** What the status bar says. */
 export interface Status {
-  /** The running job, if any. */
+  /** A running job, if any: the first that is not paused. */
   job: { label: string; detail: string | null; percent: number | null } | null;
-  /** Jobs waiting behind it. */
+  /** Other jobs running beside it. */
+  others: number;
+  /** Jobs that wait their turn. */
   queued: number;
   /** Archives catalogued in all libraries (null until known). */
   archives: number | null;
@@ -15,7 +17,8 @@ export interface Status {
 /** What the status bar shows, from the job list and the libraries' record counts. */
 export function status(jobs: Job[] | undefined, libraries: { models: number }[] | undefined, now: number): Status {
   const list = sortJobs(jobs ?? []);
-  const running = list.find((j) => j.state === "running");
+  const allRunning = list.filter((j) => j.state === "running");
+  const running = allRunning.find((j) => !j.paused) ?? allRunning[0];
   return {
     job: running
       ? {
@@ -24,6 +27,7 @@ export function status(jobs: Job[] | undefined, libraries: { models: number }[] 
           percent: percent(running),
         }
       : null,
+    others: Math.max(0, allRunning.length - 1),
     queued: list.filter((j) => j.state === "queued").length,
     archives: libraries ? libraries.reduce((n, l) => n + l.models, 0) : null,
     libraries: libraries?.length ?? 0,

@@ -64,6 +64,26 @@ pub fn delete_models(tx: &Transaction, ids: &[i64]) -> Result<Vec<String>> {
     Ok(refs)
 }
 
+/// [`delete_models`] of the records whose archive is still the one at the path given, as
+/// [`deletion_rows`] has it: one that a crawl matched to a copy elsewhere meanwhile stays.
+pub fn delete_models_at(tx: &Transaction, models: &[(i64, String)]) -> Result<Vec<String>> {
+    let mut ids = Vec::with_capacity(models.len());
+    for (id, path) in models {
+        let now = super::archive_path(tx, *id)?.map(|p| crate::relpath::on_disk(&p)).unwrap_or_default();
+        if now == *path {
+            ids.push(*id);
+        }
+    }
+    delete_models(tx, &ids)
+}
+
+/// Where the archives of the given models are, of those that have one.
+pub fn archive_paths(conn: &Connection, ids: &[i64]) -> Result<Vec<String>> {
+    let path = super::schema_sql::archive_path_sql("models");
+    let mut st = conn.prepare(&format!("SELECT {path} FROM models WHERE id IN (SELECT value FROM json_each(?1))"))?;
+    st.query_map([super::id_json(ids)], |r| r.get::<_, Option<String>>(0))?.filter_map(Result::transpose).collect()
+}
+
 /// The fields the sort dialog's path pattern uses.
 pub struct SortSource {
     pub id: i64,
@@ -175,6 +195,10 @@ mod tests {
         )
         .unwrap();
         let tx = conn.transaction().unwrap();
+        let at = |id: i64, path: &str| (id, crate::relpath::on_disk(path));
+        assert_eq!(archive_paths(&tx, &[1, 3, 9]).unwrap(), ["F:/a.7z", "F:/c.7z"].map(crate::winpath::native));
+        assert!(delete_models_at(&tx, &[at(3, "F:/elsewhere/c.7z")]).unwrap().is_empty());
+        assert_eq!(archive_paths(&tx, &[3]).unwrap().len(), 1, "its archive is another one now");
         let ids = add_images(&tx, 1, &["a.png".into(), "b.png".into()]).unwrap();
         set_image_thumbnails(&tx, &[(ids[0], ids[0].to_string())]).unwrap();
         set_archive_paths(&tx, &[(2, "G:/s/b.7z".into())], None).unwrap();

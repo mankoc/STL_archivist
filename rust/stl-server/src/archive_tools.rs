@@ -65,7 +65,7 @@ fn each_archive<R: Send>(
     read: impl Fn(&str, Option<i64>, Option<i64>, &str, &Marks) -> R + Sync,
     mut store: impl FnMut(usize, i64, String, R) -> Result<(), String>,
 ) -> Result<(), String> {
-    let pool = ahead::workers(settings.max_workers()).map_err(|e| e.to_string())?;
+    let pool = ahead::workers(lib.job_workers(settings)).map_err(|e| e.to_string())?;
     ctl.set_total(ids.len() as u64);
     let record = |id| lib.db.with(|c| Ok((jobs_db::rescan_state(c, id)?, supports::marks(c, id)?))).map_err(db_err);
     let records = ids.iter().enumerate().map(|(k, &id)| (k + 1, id, record(id)));
@@ -199,7 +199,7 @@ pub struct SupportCheck {
 pub fn check_supports(lib: &Library, ctl: &Control, log: &dyn Fn(String), ids: &[i64]) -> Result<SupportCheck, String> {
     let settings = LibrarySettings::load(&lib.config.data_dir);
     let opts = options(lib, &settings)?;
-    let pool = ahead::workers(settings.max_workers()).map_err(|e| e.to_string())?;
+    let pool = ahead::workers(lib.job_workers(&settings)).map_err(|e| e.to_string())?;
     let mut out = SupportCheck::default();
     ctl.set_total(ids.len() as u64);
     for &id in ids {
@@ -418,7 +418,7 @@ pub fn delete_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), ids: &[i
         match step {
             Ok(()) => {
                 log(format!("{} {}", if trash.is_some() { "Moved to trash:" } else { "Deleted:" }, path));
-                done.push(id);
+                done.push((id, path.clone()));
                 paths.push(path);
             }
             Err(e) => {
@@ -427,7 +427,7 @@ pub fn delete_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), ids: &[i
             }
         }
     }
-    let refs = lib.db.with_tx(|tx| model_files::delete_models(tx, &done)).map_err(db_err)?;
+    let refs = lib.db.with_tx(|tx| model_files::delete_models_at(tx, &done)).map_err(db_err)?;
     let thumb_ids: Vec<u64> = stl_core::storage::crawl::ref_ids(&refs);
     lib.drop_thumbs(&thumb_ids).map_err(db_err)?;
     Ok((done.len(), failed, paths))

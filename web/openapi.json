@@ -1197,7 +1197,7 @@
         "tags": [
           "jobs"
         ],
-        "summary": "Queue a job. Jobs run one at a time, in order. Needs the editor role\n(compacting the database, backups, imports and syncs: admin).",
+        "summary": "Queue a job. Jobs run in order, up to three at once when they touch different parts of the\nlibrary. Needs the editor role\n(compacting the database, backups, imports and syncs: admin).",
         "operationId": "post_jobs",
         "requestBody": {
           "content": {

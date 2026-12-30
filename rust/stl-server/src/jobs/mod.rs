@@ -1,9 +1,10 @@
-//! Server jobs: crawls and maintenance, one at a time in submission order
-//! (SQLite has one writer, as in the desktop app). Progress, phases and log
+//! Server jobs: crawls and maintenance, in submission order, those that touch different
+//! parts of the library beside each other ([`beside`]). Progress, phases and log
 //! lines go to the job's record and to every WebSocket client
 //! ([`ServerEvent`]); a job stops at its next checkpoint when cancelled.
 
 mod archives;
+mod beside;
 mod crawling;
 mod finders;
 mod request;
@@ -29,6 +30,7 @@ use crate::accounts;
 use crate::library_settings::LibrarySettings;
 
 use archives::*;
+use beside::{MOST_AT_ONCE, Needs};
 use crawling::*;
 use finders::*;
 use sidecars::*;
@@ -136,6 +138,8 @@ pub struct Job {
     /// Archive paths whose folders' sidecars need a refresh once the job ends.
     sidecars: Mutex<Vec<String>>,
     changes: Mutex<JobChanges>,
+    /// What it touches, once it was asked for.
+    needs: Mutex<Option<Arc<Needs>>>,
 }
 
 impl Job {
@@ -203,6 +207,11 @@ impl Job {
     }
 
     /// A checkpoint: whether to stop; while paused, it waits until resumed or cancelled.
+    fn needs(&self, lib: &Library) -> Arc<Needs> {
+        let mut needs = self.needs.lock().unwrap_or_else(|e| e.into_inner());
+        Arc::clone(needs.get_or_insert_with(|| Arc::new(Needs::of(lib, &self.info().request))))
+    }
+
     fn stopped(&self) -> bool {
         self.ctl.is_stopped() || self.stop.load(Ordering::Relaxed)
     }
@@ -212,7 +221,7 @@ impl Job {
     }
 }
 
-/// The queue: one job runs at a time.
+/// The queue.
 pub struct Jobs {
     list: Mutex<Vec<Arc<Job>>>,
     next_id: AtomicU64,
@@ -256,19 +265,42 @@ impl Jobs {
         self.send(ServerEvent::Job { job: Box::new(info) });
     }
 
-    fn next_queued(&self) -> Option<Arc<Job>> {
+    /// The queued jobs to start now: those that touch nothing a job running or queued before
+    /// them does. Paused ones are passed over.
+    fn next_queued(&self, lib: &Library) -> Vec<Arc<Job>> {
         if self.is_closed() {
-            return None;
+            return Vec::new();
         }
-        self.list
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .iter()
-            .find(|j| {
-                let i = j.info();
-                i.state == JobState::Queued && !i.paused
-            })
-            .cloned()
+        let list: Vec<(Arc<Job>, JobState, bool)> = {
+            let list = self.list.lock().unwrap_or_else(|e| e.into_inner());
+            list.iter().map(|j| (Arc::clone(j), j.info())).map(|(j, i)| (j, i.state, i.paused)).collect()
+        };
+        let running = list.iter().filter(|(_, state, _)| *state == JobState::Running);
+        let mut before: Vec<Arc<Needs>> = running.map(|(j, ..)| j.needs(lib)).collect();
+        let mut room = MOST_AT_ONCE.saturating_sub(before.len());
+        let mut next = Vec::new();
+        for (job, ..) in list.iter().filter(|(_, state, paused)| *state == JobState::Queued && !paused) {
+            if room == 0 {
+                break;
+            }
+            let needs = job.needs(lib);
+            if !before.iter().any(|b| b.conflicts(&needs)) {
+                next.push(Arc::clone(job));
+                room -= 1;
+            }
+            before.push(needs);
+        }
+        next
+    }
+
+    /// A job may have moved archives or changed libraries: what the queued ones touch is looked
+    /// up again.
+    fn forget_needs(&self) {
+        for job in self.list.lock().unwrap_or_else(|e| e.into_inner()).iter() {
+            if job.info().state == JobState::Queued {
+                *job.needs.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            }
+        }
     }
 
     fn trim(&self) {
@@ -318,7 +350,7 @@ impl Jobs {
     }
 
     /// The server is stopping: no job starts any more, the queued ones are cancelled
-    /// and the running one is asked to stop at its next checkpoint.
+    /// and the running ones are asked to stop at their next checkpoint.
     pub fn close(&self) {
         self.closed.store(true, Ordering::SeqCst);
         let jobs: Vec<Arc<Job>> = self.list.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -376,7 +408,7 @@ fn finish(job: &Job, state: JobState, message: Option<String>) {
 }
 
 impl Library {
-    /// Queue a job; it runs after the jobs before it.
+    /// Queue a job; it runs after the jobs before it that touch the same.
     pub fn submit_job(self: &Arc<Self>, request: JobRequest, user: &str) -> JobInfo {
         let jobs = &self.jobs;
         let id = jobs.next_id.fetch_add(1, Ordering::Relaxed);
@@ -405,6 +437,7 @@ impl Library {
             result: Mutex::new(None),
             sidecars: Mutex::new(Vec::new()),
             changes: Mutex::new(JobChanges::default()),
+            needs: Mutex::new(None),
         });
         jobs.list.lock().unwrap_or_else(|e| e.into_inner()).push(Arc::clone(&job));
         jobs.trim();
@@ -425,7 +458,7 @@ impl Library {
     }
 
     /// When the server stops: no job starts any more, queued ones are cancelled and the
-    /// running one is asked to stop. Waits until it has, at most `grace`; `false` when it
+    /// running ones are asked to stop. Waits until they have, at most `grace`; `false` when one
     /// is still running (it then ends with the process).
     pub async fn stop_jobs(&self, grace: Duration) -> bool {
         self.jobs.close();
@@ -437,6 +470,13 @@ impl Library {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         true
+    }
+
+    /// The threads a job that starts now takes: its share of the *Parallel workers* among the
+    /// jobs running.
+    pub(crate) fn job_workers(&self, settings: &LibrarySettings) -> usize {
+        let running = self.jobs.list.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|j| j.info().state == JobState::Running).count();
+        settings.max_workers().div_ceil(running.max(1))
     }
 
     fn job_log(&self, job: &Job, line: String) {
@@ -457,27 +497,37 @@ impl Library {
 
 async fn worker(lib: Weak<Library>, wake: Arc<Notify>) {
     loop {
-        let next = match lib.upgrade() {
-            Some(l) => l.jobs.next_queued(),
-            None => return,
-        };
-        let Some(job) = next else {
-            wake.notified().await;
-            continue;
-        };
         let Some(l) = lib.upgrade() else { return };
-        // Only a job still queued starts: one cancelled since it was picked stays cancelled.
-        let mut starts = false;
-        update(&job, |i| {
-            if i.state == JobState::Queued {
-                i.state = JobState::Running;
-                i.started_at = Some(accounts::now());
-                starts = true;
-            }
+        let next = tokio::task::spawn_blocking(move || l.jobs.next_queued(&l)).await.unwrap_or_else(|e| {
+            tracing::error!("choosing the next job failed: {e}");
+            Vec::new()
         });
-        if !starts {
-            continue;
+        for job in next {
+            let Some(l) = lib.upgrade() else { return };
+            // Only a job still queued starts: one cancelled since it was picked stays cancelled.
+            let mut starts = false;
+            update(&job, |i| {
+                if i.state == JobState::Queued {
+                    i.state = JobState::Running;
+                    i.started_at = Some(accounts::now());
+                    starts = true;
+                }
+            });
+            if starts {
+                let wake = Arc::clone(&wake);
+                tokio::spawn(async move {
+                    run_to_end(l, job).await;
+                    wake.notify_one();
+                });
+            }
         }
+        wake.notified().await;
+    }
+}
+
+/// Run a job that was just started, and tell its progress and how it ended.
+async fn run_to_end(l: Arc<Library>, job: Arc<Job>) {
+    {
         l.jobs.publish(&job);
         // Publish progress while the job runs.
         let ticker = {
@@ -533,6 +583,7 @@ async fn worker(lib: Weak<Library>, wake: Arc<Notify>) {
             l.schedule_sidecars(touched);
         }
         if !job.info().request.read_only() {
+            l.jobs.forget_needs();
             l.changed(job.info().kind);
         }
     }

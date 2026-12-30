@@ -151,6 +151,8 @@ pub fn diff(
             if new_hash_counts.get(h.as_str()) == Some(&1)
                 && !used.contains(h.as_str())
                 && let Some(&id) = candidates.get(h)
+                // Another job may have matched the record to a copy of the archive meanwhile.
+                && super::archive_path(tx, id)?.is_none_or(|now| !Path::new(&relpath::on_disk(&now)).exists())
             {
                 used.insert(h);
                 out.consumed.push(h.clone());
@@ -909,9 +911,8 @@ pub fn reconcile(
             }
         }
         let Some(new_path) = target else { continue };
-        let exists = super::model_exists(tx, *id)?;
         let Some(&new_id) = new_ids.get(&new_path) else { continue };
-        if !exists {
+        if !still_at(tx, *id, old_path)? {
             continue;
         }
         refs.extend(super::writes::merge_into_missing(tx, *id, new_id)?);
@@ -919,6 +920,12 @@ pub fn reconcile(
         matched.push((*id, old_path.clone(), new_path));
     }
     Ok((matched, skipped, refs))
+}
+
+/// Whether record `id` is there and still that of the archive at `path`: since a crawl found that
+/// gone, another job may have matched the record to the place the archive was moved to.
+fn still_at(tx: &Transaction, id: i64, path: &str) -> Result<bool> {
+    Ok(super::archive_path(tx, id)?.is_some_and(|now| path_key(&now) == path_key(path)))
 }
 
 /// `_mark_records_missing`: in-scope records are deleted (or, with `defer`,
@@ -955,6 +962,9 @@ pub fn mark_missing(
             .optional()?
             .map(|f| f.unwrap_or(false));
         let Some(already) = flag else { continue };
+        if !still_at(tx, *id, path)? {
+            continue;
+        }
         if in_scope(path) {
             if defer {
                 if !already {
