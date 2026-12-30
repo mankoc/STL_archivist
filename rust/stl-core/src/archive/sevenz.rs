@@ -4,14 +4,17 @@
 //! names as strict UTF-16LE and then replaces `\` with `/`
 //! (`archiveinfo.py`); entries without a stored CRC report 0.
 
-use std::collections::HashSet;
-use std::io::{Seek, Write};
+use std::collections::{HashSet, VecDeque};
+use std::io::{Cursor, Read, Seek, Write};
 use std::path::Path;
+use std::sync::Arc;
 
 use sevenz_rust2::encoder_options::Lzma2Options;
-use sevenz_rust2::{Archive, ArchiveWriter, BlockDecoder, Password};
+use sevenz_rust2::{Archive, ArchiveWriter, BlockDecoder, EncoderConfiguration, Password, PreparedBlock, prepare_block};
 
 use super::{ArchiveError, ArchiveMember, edit};
+use crate::ahead::{self, Pending, Queue};
+use crate::control::Control;
 use crate::reads::{self, Source};
 
 /// The signature header, which an archive begins with.
@@ -179,23 +182,80 @@ fn decodable(archive: &Archive, block: usize, streams: usize) -> bool {
     archive.files[first..first + streams].iter().all(|f| f.has_stream)
 }
 
-/// What each thread packs on its own: larger packs better and takes more memory.
-const CHUNK: u64 = 32 << 20;
+/// What each thread packs on its own of a larger file: more packs better and takes more memory.
+const CHUNK: u64 = 16 << 20;
+/// The most threads that pack: each takes up to 200 MB with what it works on.
+const MOST_THREADS: usize = 16;
+/// The most bytes of unpacked files held while `threads` threads pack them. A larger file goes
+/// from the old archive to the new one as it is read. It also bounds the pieces packed at once.
+fn most_held(threads: usize) -> u64 {
+    2 * CHUNK * threads as u64
+}
+
+/// How a file of `size` bytes is packed, by at most `threads` threads.
+fn method(size: u64, threads: usize) -> EncoderConfiguration {
+    Lzma2Options::from_level_mt(6, size.div_ceil(CHUNK).clamp(1, threads as u64) as u32, CHUNK).into()
+}
+
+/// A file to pack; reading it fails once a stop is requested.
+struct Unpacked<'a>(Cursor<Vec<u8>>, &'a Control);
+
+impl Read for Unpacked<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.1.is_stopped() { Err(std::io::Error::other("stopped")) } else { self.0.read(buf) }
+    }
+}
+
+/// Files being packed by the threads of a queue, each a block of its own, to be written in the
+/// order they came.
+#[derive(Default)]
+struct Packing {
+    /// The sizes of the files, and what they are packed to.
+    coming: VecDeque<(u64, Pending<Result<PreparedBlock, sevenz_rust2::Error>>)>,
+    held: u64,
+}
+
+impl Packing {
+    /// Write the first files until at most `most` bytes are held.
+    fn write_down_to<W: Write + Seek>(&mut self, most: u64, w: &mut ArchiveWriter<W>) -> Result<(), sevenz_rust2::Error> {
+        while self.held > most || most == 0 {
+            let Some((size, block)) = self.coming.pop_front() else { break };
+            w.push_prepared_block(block.wait()?)?;
+            self.held -= size;
+        }
+        Ok(())
+    }
+}
 
 /// Write the archive to `out` without the members in `gone`. A block that keeps all its files
-/// is copied as it is packed; what stays of any other is packed again (LZMA2).
-pub(super) fn write_without<W: Write + Seek>(old: &mut edit::Old, gone: &HashSet<String>, out: W) -> Result<W, ArchiveError> {
+/// is copied as it is packed; what stays of any other is packed again (LZMA2), several files at
+/// a time.
+pub(super) fn write_without<W: Write + Seek>(old: &mut edit::Old, gone: &HashSet<String>, out: W, ctl: &Control) -> Result<W, ArchiveError> {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(MOST_THREADS));
+    let pool = ahead::workers(threads)?;
+    ahead::with_queue(&pool, |queue| write_kept(old, gone, out, ctl, queue, threads))
+}
+
+fn write_kept<'env, W: Write + Seek>(
+    old: &mut edit::Old,
+    gone: &HashSet<String>,
+    out: W,
+    ctl: &'env Control,
+    queue: &Queue<'env>,
+    threads: usize,
+) -> Result<W, ArchiveError> {
     let password = Password::empty();
     let archive = Archive::read(old, &password).map_err(map_err)?;
     let goes = |name: &str| gone.contains(&name.replace('\\', "/"));
     let mut w = ArchiveWriter::new(out).map_err(map_err)?;
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8)) as u32;
-    w.set_content_methods(vec![Lzma2Options::from_level_mt(6, threads, CHUNK).into()]);
+    let mut packing = Packing::default();
+    let most = most_held(threads);
     let streams = streams(&archive);
     for (block, &streams) in streams.iter().enumerate() {
         let files = archive.files.iter().zip(&archive.stream_map.file_block_index).filter(|(f, b)| f.has_stream && **b == Some(block));
         let going = files.filter(|(f, _)| goes(&f.name)).count();
         if going == 0 {
+            packing.write_down_to(0, &mut w).map_err(map_err)?;
             w.push_raw_block(&archive, block, old, |e| e.name.clone()).map_err(map_err)?;
         } else if going < streams {
             if !decodable(&archive, block, streams) {
@@ -205,14 +265,28 @@ pub(super) fn write_without<W: Write + Seek>(old: &mut edit::Old, gone: &HashSet
                 .for_each_entries(&mut |entry, reader| {
                     if goes(&entry.name) {
                         std::io::copy(reader, &mut std::io::sink())?;
-                    } else {
+                    } else if entry.size > most {
+                        packing.write_down_to(0, &mut w)?;
+                        w.set_content_methods(vec![method(entry.size, threads)]);
                         w.push_archive_entry(entry.clone(), Some(reader))?;
+                    } else {
+                        packing.write_down_to(most - entry.size, &mut w)?;
+                        let mut data = Vec::new();
+                        reader.read_to_end(&mut data)?;
+                        let (entry, size) = (entry.clone(), entry.size);
+                        let block = queue.last(move |_| {
+                            let methods = Arc::new(vec![method(size, threads)]);
+                            prepare_block(methods, vec![entry], vec![Unpacked(Cursor::new(data), ctl).into()])
+                        });
+                        packing.coming.push_back((size, block));
+                        packing.held += size;
                     }
                     Ok(true)
                 })
                 .map_err(map_err)?;
         }
     }
+    packing.write_down_to(0, &mut w).map_err(map_err)?;
     for f in archive.files.iter().filter(|f| !f.has_stream && !goes(&f.name)) {
         w.push_archive_entry(f.clone(), None::<&[u8]>).map_err(map_err)?;
     }

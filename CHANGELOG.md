@@ -16,7 +16,7 @@ Notes up to 2026.53.2 were shortened on 2026-12-30. Their full text, with every 
 - **Remove files from inside an archive** (administrators; off until allowed in *Settings → Archive files*): tick files or
   folders in the details pane's *Files* tab, or right-click a thumbnail → *Mark its file for removal*. A dialog lists
   them; the `.zip`, `.7z` or `.rar` is then written anew, checked and swapped in. The whole old archive always goes to
-  the trash folder, which must be set. Solid `.7z` archives are compressed again; solid, locked, signed, encrypted and
+  the trash folder, which must be set. Solid `.7z` archives are compressed again, several files at once; solid, locked, signed, encrypted and
   multi-part `.rar` archives are refused.
 - **Settings → Archive files** is a new tab: sorting and renaming, deleting, removing files from archives, and the trash
   folder, now chosen in the folder dialog.

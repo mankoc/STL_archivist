@@ -3,7 +3,7 @@
 //! The archive is never changed in place: what stays is written to a new file, which must then
 //! list exactly the files kept, with their checksums, before the caller puts it in the
 //! archive's place. Kept data is copied as it is packed. Only a 7z block that loses one of
-//! several files is packed again, since its files are compressed as one.
+//! several files is packed again, since its files are compressed as one: several files at a time.
 
 use std::collections::HashSet;
 use std::fs::File;
@@ -112,7 +112,7 @@ fn write(path: &Path, kind: &str, gone: &HashSet<String>, dest: &Path, ctl: &Con
     let out = BufWriter::with_capacity(MB as usize, File::create(dest)?);
     let out = match kind {
         "zip" => zip::write_without(path, &mut old, gone, out)?,
-        "7z" => sevenz::write_without(&mut old, gone, out)?,
+        "7z" => sevenz::write_without(&mut old, gone, out, ctl)?,
         "rar" => rar::write_without(path, &mut old, gone, out)?,
         other => return Err(ArchiveError::Unsupported(format!("archive type .{other}"))),
     };
@@ -231,6 +231,20 @@ mod tests {
             assert_eq!(left, ["arm.stl", "body.stl", "other"], "solid: {solid}");
             holds(&p, &files[1..3]);
         }
+    }
+
+    /// Packed again by several threads, the files of a solid block keep their order.
+    #[test]
+    fn files_packed_at_once_keep_their_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("a.7z");
+        let data: Vec<(String, Vec<u8>)> = (0..60u32).map(|k| (format!("{:02}.stl", (k * 37) % 60), (0..k * 900).flat_map(|n| (n * k).to_le_bytes()).collect())).collect();
+        let files: Vec<(&str, &[u8])> = data.iter().filter(|(_, d)| !d.is_empty()).map(|(n, d)| (n.as_str(), d.as_slice())).collect();
+        sevenz_of(&p, &files, true);
+        let left = remove(&p, &[files[3].0, files[40].0]).unwrap();
+        let kept: Vec<(&str, &[u8])> = files.iter().enumerate().filter(|(k, _)| ![3, 40].contains(k)).map(|(_, f)| *f).collect();
+        assert_eq!(left, kept.iter().map(|(n, _)| *n).collect::<Vec<_>>());
+        holds(&p, &kept);
     }
 
     #[test]
