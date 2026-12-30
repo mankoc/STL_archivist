@@ -1,3 +1,70 @@
+/* The model above, the tabs below; each scrolls on its own (DetailSplit.tsx). */
+.pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* As high as its content, up to this share until its edge is dragged; the tabs always keep some room. */
+.top {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 55%;
+  overflow-y: auto;
+}
+
+.split {
+  position: relative;
+  flex: none;
+  height: 9px;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+/* A line with a grip in its middle. */
+.split::before {
+  content: "";
+  position: absolute;
+  inset: 4px 0 auto;
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.split::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: calc(50% - 16px);
+  width: 32px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--mantine-color-dimmed);
+}
+
+.split:hover,
+.split[data-dragging],
+.split:focus-visible {
+  background: var(--mantine-primary-color-light);
+}
+
+.split:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+
+.tabs {
+  display: flex;
+  flex: 1 1 160px;
+  flex-direction: column;
+  min-height: 160px;
+}
+
+.panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .thumb {
   position: relative;
 }

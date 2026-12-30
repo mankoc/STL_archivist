@@ -133,6 +133,30 @@ test("details: images, tabs and printing", async () => {
   await expect(pane.getByTestId("detail-print-queue")).toHaveText("Add to print queue");
 });
 
+test("the edge above the details tabs moves", async () => {
+  // Orc is still to check: the box that says so is above the tabs, whole, however little room there is.
+  await rows().filter({ hasText: "Orc" }).first().click();
+  const pane = page.getByTestId("detail-pane");
+  const box = pane.getByTestId("detail-to-check");
+  await expect(box).toBeVisible();
+  expect(await box.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(0);
+  const top = pane.getByTestId("detail-top");
+  const edge = pane.getByTestId("detail-split");
+  const height = async () => (await top.boundingBox())!.height;
+  const before = await height();
+  const grip = (await edge.boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 - 60, { steps: 4 });
+  await page.mouse.up();
+  expect(Math.abs((await height()) - (before - 60))).toBeLessThanOrEqual(2);
+  expect((await pane.getByRole("tablist").boundingBox())!.y).toBeGreaterThanOrEqual((await edge.boundingBox())!.y);
+  await edge.press("ArrowDown");
+  expect(Math.abs((await height()) - (before - 44))).toBeLessThanOrEqual(2);
+  await edge.dblclick();
+  expect(Math.abs((await height()) - before)).toBeLessThanOrEqual(2);
+});
+
 test("keys, menus and dialogs of the Library page", async () => {
   const knight = rows().filter({ hasText: "Knight" }).first();
   // The keys: select all, clear, the shortcuts, and the editor on the open model.

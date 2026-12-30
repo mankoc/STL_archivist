@@ -245,7 +245,8 @@ and **Actions** (*Show the last clicked model* shows that one's details instead)
 the model's title, one row of actions, and three tabs: **Images** (the pane opens on
 it), **Details** and **Files**; the tab chosen last stays chosen. Drag the pane's left edge to
 make it wider or narrower (double-click the edge to reset); the width is remembered in this
-browser. On a screen narrower than 1300 pixels the filter and details panes start narrower.
+browser. The part above the tabs and the tabs scroll on their own: drag the edge between them up or
+down to give either more room (or focus it and press **↑** / **↓**; double-click resets). On a screen narrower than 1300 pixels the filter and details panes start narrower.
 
 **Small screens** (narrower than 900 pixels: a tablet, a phone, a small window): the table fills
 the page, **Filters** at the left of its toolbar slides the filter pane out (with the number of

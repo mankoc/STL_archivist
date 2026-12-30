@@ -160,6 +160,9 @@
 - Development: the RAR parsers, *Clean sidecars*, the warning re-check and the library folder changes are split into smaller functions, the desktop shell into modules, and three repeated blocks are shared; the RAR3 reader has a test. Nothing changes in use.
 - Development: every Rust type, function and constant shared between files has a description; the API reference shows those of its types.
 - Development: the web client's shared functions, types and constants have descriptions; an unused constant is gone.
+- **Details pane:** the tabs no longer lie over the warnings and the rest of the text above them. The two parts scroll
+  on their own, and the edge between them can be dragged up and down (or moved with ↑ / ↓; a double-click resets it).
+  The height is remembered in the browser.
 
 ## 2026.52.2 — 2026-12-27
 
