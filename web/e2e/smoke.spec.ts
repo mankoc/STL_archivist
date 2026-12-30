@@ -379,6 +379,12 @@ test("select the presupported files from the warning", async () => {
   await expect(pane.getByRole("checkbox", { name: "Select orc_supported.stl" })).toBeChecked();
   await expect(pane.getByTestId("remove-files")).toContainText("Remove 1 ");
   await expect(page.getByTestId("remove-files-modal")).toHaveCount(0);
+  // The dialog offers to check them for supports first: this one has no triangles, so it stays.
+  await pane.getByTestId("remove-files").click();
+  await expect(page.getByTestId("check-before-removing")).toBeChecked();
+  await page.getByTestId("confirm-remove-files").click();
+  await page.goto("/#/jobs");
+  await expect(page.getByText(/0 file\(s\) removed; 1 kept, without supports seen/).first()).toBeVisible();
 });
 
 test("check models for supports", async () => {

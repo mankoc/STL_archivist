@@ -20,7 +20,7 @@ export function folderTick(chosen: ReadonlySet<string>, names: string[]): "all" 
 }
 
 /** The ticked files still in the archive, by name, their size together, and whether they are all of its files. */
-export function chosenFiles(files: ArchiveEntry[], chosen: ReadonlySet<string>): { files: ArchiveEntry[]; size: number; everything: boolean } {
+export function chosenFiles<F extends ArchiveEntry>(files: F[], chosen: ReadonlySet<string>): { files: F[]; size: number; everything: boolean } {
   const real = files.filter((f) => !f.name.endsWith("/"));
   const picked = real.filter((f) => chosen.has(f.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
   return { files: picked, size: picked.reduce((n, f) => n + (f.size ?? 0), 0), everything: picked.length > 0 && picked.length === real.length };

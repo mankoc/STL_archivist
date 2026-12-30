@@ -616,7 +616,7 @@ fn run(lib: &Library, job: &Job) -> Result<String, String> {
         JobRequest::GenerateThumbnails { ids, max_thumbnails } => generate_thumbnails(lib, job, &ids, max_thumbnails),
         JobRequest::DeleteFiles { ids } => delete_files(lib, job, &ids),
         JobRequest::CheckSupports { ids } => check_supports(lib, job, &ids),
-        JobRequest::RemoveArchiveFiles { id, names } => remove_archive_files(lib, job, id, &names),
+        JobRequest::RemoveArchiveFiles { id, names, check_supports } => remove_archive_files(lib, job, id, &names, check_supports),
         JobRequest::RenameFiles { ids } => rename_files(lib, job, &ids),
         JobRequest::SortFiles { ids, target_dir, pattern, missing } => {
             sort_files(lib, job, &ids, &target_dir, &pattern, missing.as_deref().unwrap_or(stl_core::sort_files::UNKNOWN))

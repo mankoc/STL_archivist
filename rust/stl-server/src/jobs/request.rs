@@ -213,7 +213,14 @@ pub enum JobRequest {
     /// model's archive (administrators). The archive is written anew without them and replaced;
     /// the whole one before always goes to the trash folder. Images made from the files go too.
     /// Needs *allow archive edit* and a trash folder. Solid `.rar` archives are refused.
-    RemoveArchiveFiles { id: i64, names: Vec<String> },
+    /// With `check_supports`, the shape of the `.stl` files among them that count as presupported is
+    /// looked at first, and those without supports, or that cannot be read, stay in the archive.
+    RemoveArchiveFiles {
+        id: i64,
+        names: Vec<String>,
+        #[serde(default)]
+        check_supports: bool,
+    },
     /// Ask the AI tagger for one model's tags and metadata; nothing is saved
     /// (save the reviewed result with `/api/ai/commit/{id}`).
     AiSuggest {

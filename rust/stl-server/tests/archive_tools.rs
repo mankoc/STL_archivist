@@ -421,6 +421,56 @@ async fn files_are_removed_from_inside_an_archive() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn presupported_files_without_supports_can_stay() {
+    let lib = empty_library();
+    let (admin, ed) = (lib.user("admin", Role::Admin), lib.user("ed", Role::Editor));
+    let root = lib.dir.path().join("archives");
+    let archive = root.join("Knight.zip");
+    let (on_supports, plain) = (stl_on_pillars(40), stl_on_pillars(1));
+    let files: [(&str, &[u8]); 7] = [
+        ("arm_supported.stl", &on_supports),
+        ("leg_supported.stl", &plain),
+        ("bad_supported.stl", b"x"),
+        ("marked_supported.stl", &plain),
+        ("base.stl", &plain),
+        ("knight.lys", b"project"),
+        ("body.stl", &plain),
+    ];
+    write_zip(&archive, &files);
+    run(&lib, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy()})).await;
+    let id: i64 = scalar(&lib, "SELECT id FROM models");
+    let marked = json!({"names": ["marked_supported.stl"], "marked": true});
+    assert_eq!(call(&lib.state, "POST", &format!("/api/models/{id}/not-presupported"), Some(&ed), Some(marked)).await.status, StatusCode::NO_CONTENT);
+    let trash = lib.dir.path().join("trash");
+    std::fs::write(lib.dir.path().join("settings.json"), json!({"allow_archive_edit": true, "trash_folder_path": trash.to_string_lossy()}).to_string()).unwrap();
+    let left = || stl_core::archive::list_members(&archive).unwrap().into_iter().map(|m| m.name).collect::<Vec<_>>();
+    let remove = |names: &[&str], check: bool| json!({"kind": "remove_archive_files", "id": id, "names": names, "check_supports": check});
+
+    // A file the archive does not have is refused as ever, and nothing changes.
+    let v = finish(&lib, &admin, remove(&["arm_supported.stl", "other_supported.stl"], true)).await;
+    assert_eq!((v["job"]["state"].as_str(), left().len()), (Some("failed"), 7), "{v}");
+
+    // The one with supports goes, and so do files chosen for another reason or that have no shape to look at.
+    let all_but_body: Vec<&str> = files.iter().map(|f| f.0).filter(|n| *n != "body.stl").collect();
+    let v = run(&lib, &admin, remove(&all_but_body, true)).await;
+    let said = v["job"]["message"].as_str().unwrap();
+    assert!(said.starts_with("4 file(s) removed") && said.ends_with("; 2 kept, without supports seen (see the log)"), "{v}");
+    assert_eq!(left(), ["leg_supported.stl", "bad_supported.stl", "body.stl"]);
+    assert_eq!(scalar::<String>(&lib, "SELECT group_concat(filename) FROM (SELECT filename FROM stl_files ORDER BY filename)"), "bad_supported.stl,body.stl,leg_supported.stl");
+
+    // Nothing left to remove: the archive is not touched, nor copied to the trash folder.
+    let before = std::fs::read(&archive).unwrap();
+    let v = run(&lib, &admin, remove(&["leg_supported.stl"], true)).await;
+    assert_eq!(v["job"]["message"], "0 file(s) removed; 1 kept, without supports seen (see the log)");
+    assert!(std::fs::read(&archive).unwrap() == before);
+    assert_eq!(std::fs::read_dir(&trash).unwrap().count(), 2);
+
+    // Without the check it goes.
+    run(&lib, &admin, remove(&["leg_supported.stl"], false)).await;
+    assert_eq!(left(), ["bad_supported.stl", "body.stl"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn sort_files_by_pattern() {
     let lib = empty_library();
     let ed = lib.user("ed", Role::Editor);

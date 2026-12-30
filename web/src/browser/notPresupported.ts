@@ -1,6 +1,6 @@
 // Files the presupport detection takes for presupported and someone says are not: what the
 // Files tab's right-click menu offers for a file, or for all such files of a folder; and the
-// files that count as presupported, which the warning's button ticks.
+// `.stl` files that count as presupported, which the warning's button ticks.
 
 /** A file of the archive as the server lists it (`archive-files`). */
 export interface DetectedFile {
@@ -17,9 +17,9 @@ export interface PresupportMark {
   marked: boolean;
 }
 
-/** The files that count as presupported (the ones behind the warning), by name. */
-export function presupportedFiles(files: DetectedFile[]): string[] {
-  return files.filter((f) => f.presupported && !f.not_presupported).map((f) => f.name).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }));
+/** The `.stl` files that count as presupported, by name: not the slicer projects and pictures beside them. */
+export function presupportedStl(files: DetectedFile[]): string[] {
+  return files.filter((f) => f.presupported && !f.not_presupported && f.name.toLowerCase().endsWith(".stl")).map((f) => f.name).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }));
 }
 
 /** What can be done with the files `names`: mark those that look presupported, take the marks

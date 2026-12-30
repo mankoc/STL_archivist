@@ -2954,6 +2954,7 @@ export interface components {
             /** @enum {string} */
             kind: "delete_files";
         } | {
+            check_supports?: boolean;
             /** Format: int64 */
             id: number;
             /** @enum {string} */

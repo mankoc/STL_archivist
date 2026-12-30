@@ -287,11 +287,15 @@ pages are in one menu at the top (Alt+4 opens it).
   Administrators can **remove files from the archive** here (presupported copies, wrong images…), once
   *Allow administrators to remove files from inside archives* is on in *Settings → Archive files*: tick files,
   or a folder for all its files, then **Remove…**. Under the *Models with presupported stl* warning,
-  **Select the … presupported files** ticks all of those at once, false positives left out. A thumbnail can do the ticking: right-click it (in
+  **Select the … presupported STL files** ticks all of those at once; false positives and files of other
+  types (slicer projects, pictures) are left out. A thumbnail can do the ticking: right-click it (in
   *Images*, or the cover) → **Mark its file for removal** ticks the file it was made from and opens *Files* on
   it. Ticks stay while you mark more, and marked thumbnails have a red outline. The menu names
   the file; it is off for images that are none in the archive (added by hand, lying beside it, or drawn from a
-  model file). A dialog lists the files before anything happens. A
+  model file). A dialog lists the files before anything happens.
+  With presupported `.stl` files among them, *Check that presupported files really have supports* (on
+  unless you switch it off) looks at their shape first and keeps those where no supports are seen, or that
+  cannot be read; the job's log names them. Files of other types cannot be checked and are removed. A
   job then writes the archive anew without them, checks the new one and puts it in the old one's place.
   The whole archive as it was always goes to the trash folder (with a small `.json` note), so a trash
   folder must be set; empty it yourself when you no longer need them.

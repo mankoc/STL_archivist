@@ -1,13 +1,15 @@
 // The confirmation before files are removed from inside an archive: which ones, how large,
 // and where the whole archive as it was is kept.
-import { Alert, Button, Group, Modal, ScrollArea, Stack, Text } from "@mantine/core";
+import { Alert, Button, Checkbox, Group, Modal, ScrollArea, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { formatSize } from "../format";
 import { count } from "../plural";
 import { SETTINGS_QUERY } from "../settings/librarySettings";
 import type { ArchiveEntry } from "./fileTree";
+import { type DetectedFile, presupportedStl } from "./notPresupported";
 import { trashFolder } from "./removeFiles";
 import { queueJob } from "./useModelActions";
 
@@ -15,16 +17,19 @@ import { queueJob } from "./useModelActions";
 export function RemoveFilesModal({ id, archive, files, size, onClose, onRemoved }: {
   id: number;
   archive: string;
-  files: ArchiveEntry[];
+  files: (ArchiveEntry & DetectedFile)[];
   size: number;
   onClose: () => void;
   onRemoved: () => void;
 }) {
   const settings = useQuery(SETTINGS_QUERY);
   const trash = settings.data ? trashFolder(settings.data) : null;
+  // On unless switched off: a file that only its name calls supported may be the only copy.
+  const checkable = presupportedStl(files).length > 0;
+  const [check, setCheck] = useState(true);
   const remove = () => {
     onRemoved();
-    void queueJob({ kind: "remove_archive_files", id, names: [...new Set(files.map((f) => f.name))] }, "Removing files");
+    void queueJob({ kind: "remove_archive_files", id, names: [...new Set(files.map((f) => f.name))], check_supports: checkable && check }, "Removing files");
   };
   return (
     <Modal opened onClose={onClose} title="Remove files from the archive" size="lg" data-testid="remove-files-modal">
@@ -42,6 +47,16 @@ export function RemoveFilesModal({ id, archive, files, size, onClose, onRemoved 
             ))}
           </Stack>
         </ScrollArea.Autosize>
+        {checkable && (
+          <Checkbox
+            size="sm"
+            checked={check}
+            onChange={(e) => setCheck(e.currentTarget.checked)}
+            label="Check that presupported files really have supports"
+            description="Looks at the shape of the presupported .stl files first, and keeps those where no supports are seen. The job's log names them."
+            data-testid="check-before-removing"
+          />
+        )}
         <Alert color="orange" variant="light" p="xs" icon={<IconAlertTriangle size={16} />}>
           <Text size="xs">
             {trash
