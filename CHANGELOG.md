@@ -18,7 +18,7 @@ Notes up to 2026.53.2 were shortened on 2026-12-30. Their full text, with every 
 - **Remove files from inside an archive** (administrators; off until allowed in *Settings → Archive files*): tick files or
   folders in the details pane's *Files* tab, or right-click a thumbnail → *Mark its file for removal*, or let the button
   under the *Models with presupported stl* warning tick all presupported STL files. A dialog
-  lists them, and can first check the shape of presupported files, to keep those without supports;
+  lists them, and can first check the shape of presupported files (off unless ticked), to keep those without supports;
   the `.zip`, `.7z` or `.rar` is then written anew, checked and swapped in. The whole old archive always goes to
   the trash folder, which must be set. Solid `.7z` archives are compressed again, several files at once; solid, locked, signed, encrypted and
   multi-part `.rar` archives are refused.

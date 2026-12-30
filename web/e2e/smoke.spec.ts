@@ -381,7 +381,8 @@ test("select the presupported files from the warning", async () => {
   await expect(page.getByTestId("remove-files-modal")).toHaveCount(0);
   // The dialog offers to check them for supports first: this one has no triangles, so it stays.
   await pane.getByTestId("remove-files").click();
-  await expect(page.getByTestId("check-before-removing")).toBeChecked();
+  await expect(page.getByTestId("check-before-removing")).not.toBeChecked();
+  await page.getByTestId("check-before-removing").check();
   await page.getByTestId("confirm-remove-files").click();
   await page.goto("/#/jobs");
   await expect(page.getByText(/0 file\(s\) removed; 1 kept, without supports seen/).first()).toBeVisible();
