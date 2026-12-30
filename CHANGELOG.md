@@ -169,6 +169,9 @@
   is written anew beside the old one, checked, then put in its place; the whole old one is always kept in the trash
   folder, without which nothing is removed. File list, warnings, presupports and hash follow, images made from the files go, edits stay. Solid `.7z`
   archives are compressed again; solid, locked, signed or encrypted `.rar` archives are refused.
+- **Mark a thumbnail's file for removal:** right-click a thumbnail in the details pane (or the cover) → *Mark its file
+  for removal* ticks the file it was made from in the *Files* tab and shows it there; nothing is removed until you
+  confirm. For administrators, where removing files is allowed. New: `archive_file` of a model's images in the API.
 - **Trash folder:** Settings → Library chooses it in the folder dialog, which can also make a new folder, instead of
   a text to type.
 

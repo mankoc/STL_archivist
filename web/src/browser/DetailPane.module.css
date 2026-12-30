@@ -77,6 +77,13 @@
   opacity: 0.4;
 }
 
+/* Its file is ticked for removal from the archive. */
+.thumb[data-marked] {
+  outline: 2px solid var(--mantine-color-red-filled);
+  outline-offset: 1px;
+  border-radius: var(--mantine-radius-md);
+}
+
 .remove {
   position: absolute;
   top: 4px;

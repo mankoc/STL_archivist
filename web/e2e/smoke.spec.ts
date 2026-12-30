@@ -307,6 +307,22 @@ test("remove a file from inside an archive", async () => {
   const saved = await page.request.patch("/api/settings/library", { data: { allow_archive_edit: true }, headers: HEADERS });
   expect(saved.ok(), await saved.text()).toBeTruthy();
   await page.reload();
+  // A thumbnail marks the file it was made from: ticked in the Files tab, nothing removed yet.
+  await pane.getByRole("tab", { name: /^Images/ }).click();
+  const thumb = pane.getByTestId("detail-image").first();
+  await thumb.click({ button: "right" });
+  await expect(page.getByTestId("mark-file")).toContainText("wrong.png");
+  await page.getByTestId("mark-file").click();
+  const wrong = list.getByRole("checkbox", { name: "Select wrong.png" });
+  await expect(wrong).toBeChecked();
+  await expect(box).not.toBeChecked();
+  await expect(page.getByTestId("remove-files-modal")).toHaveCount(0);
+  // The tick stays while other tabs are open, and the cover's menu takes it away.
+  await pane.getByRole("tab", { name: /^Images/ }).click();
+  await pane.getByTestId("detail-cover").click({ button: "right" });
+  await page.getByTestId("mark-file").filter({ hasText: "Unmark its file" }).click();
+  await pane.getByRole("tab", { name: /^Files/ }).click();
+  await expect(wrong).not.toBeChecked();
   // Without a trash folder to keep the archive in, nothing can be removed.
   await box.check();
   await pane.getByTestId("remove-files").click();
@@ -325,6 +341,7 @@ test("remove a file from inside an archive", async () => {
   expect(existsSync(`${trash}/Dragon.zip`)).toBeTruthy();
   // All that is left cannot go: that is the archive itself.
   await list.getByRole("checkbox", { name: "Select dragon.stl" }).check();
+  await wrong.check();
   await pane.getByTestId("remove-files").click();
   await expect(page.getByTestId("confirm-remove-files")).toHaveCount(0);
 });

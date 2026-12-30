@@ -7,30 +7,32 @@
 import { ActionIcon, Alert, Button, Checkbox, getTreeExpandedState, Group, Loader, Stack, Text, Tooltip, Tree, useTree } from "@mantine/core";
 import { IconAlertTriangle, IconChevronRight, IconCube, IconFile, IconFolder, IconTrash } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api, unwrap } from "../api/client";
-import { hasRole, useUser } from "../auth/user";
 import { formatSize } from "../format";
-import { SETTINGS_QUERY } from "../settings/librarySettings";
 import { fileTree } from "./fileTree";
+import { useRemovable } from "./MarkFileItem";
 import { chosenFiles, folderTick, toggleFiles } from "./removeFiles";
 import { RemoveFilesModal } from "./RemoveFilesModal";
 import { warningsByFile, whyText } from "./warnings";
 import classes from "./DetailPane.module.css";
 
 /** The files in a model's archive as a tree; model files open in the viewer. */
-export function FileList({ id, archive, missing, warned, onView }: {
+export function FileList({ id, archive, missing, warned, ticked, onTick, show, onView }: {
   id: number;
   /** The archive's file name. */
   archive: string;
   missing: boolean;
   warned: boolean;
+  /** The files ticked for removal (kept by the pane, so that thumbnails can tick theirs too). */
+  ticked: ReadonlySet<string>;
+  onTick: (names: ReadonlySet<string>) => void;
+  /** A file to scroll to. */
+  show: string | null;
   onView: (file: string) => void;
 }) {
-  const admin = hasRole(useUser(), "admin");
-  const settings = useQuery({ ...SETTINGS_QUERY, enabled: admin });
-  const removable = admin && !missing && settings.data?.allow_archive_edit === true;
+  const removable = useRemovable(missing);
   const q = useQuery({
     queryKey: ["model-files", id],
     queryFn: async () => unwrap(await api.GET("/api/models/{id}/archive-files", { params: { path: { id } } })),
@@ -85,13 +87,13 @@ export function FileList({ id, archive, missing, warned, onView }: {
           )}
         </Stack>
       )}
-      <FileTreeView key={id} id={id} archive={archive} removable={removable} files={q.data} viewable={viewable} warnings={warnings} onView={onView} />
+      <FileTreeView key={id} id={id} archive={archive} removable={removable} files={q.data} viewable={viewable} warnings={warnings} ticked={ticked} onTick={onTick} show={show} onView={onView} />
     </Stack>
   );
 }
 
 /** The archive's folders and files, all folders open; model files have a view button, and files behind a warning stand out. */
-function FileTreeView({ id, archive, removable, files, viewable, warnings, onView }: {
+function FileTreeView({ id, archive, removable, files, viewable, warnings, ticked, onTick, show, onView }: {
   id: number;
   archive: string;
   /** Files can be ticked and removed. */
@@ -101,15 +103,21 @@ function FileTreeView({ id, archive, removable, files, viewable, warnings, onVie
   viewable: Set<string>;
   /** The warnings each file triggers. */
   warnings: Map<string, string[]>;
+  ticked: ReadonlySet<string>;
+  onTick: (names: ReadonlySet<string>) => void;
+  show: string | null;
   onView: (file: string) => void;
 }) {
   const tree = useMemo(() => fileTree(files), [files]);
   const controller = useTree({ initialExpandedState: getTreeExpandedState(tree.data, "*") });
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
   const chosen = useMemo(() => chosenFiles(files, ticked), [files, ticked]);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (show != null) root.current?.querySelector(`[data-file="${CSS.escape(show)}"]`)?.scrollIntoView({ block: "center" });
+  }, [show]);
   return (
-    <Stack gap={4} data-testid="file-list">
+    <Stack gap={4} ref={root} data-testid="file-list">
       <Group gap="xs" justify="space-between">
         <Text size="xs" c="dimmed">
           {files.length} file{files.length === 1 ? "" : "s"}
@@ -128,7 +136,7 @@ function FileTreeView({ id, archive, removable, files, viewable, warnings, onVie
               Remove {chosen.files.length} ({formatSize(chosen.size)})…
             </Button>
           </Tooltip>
-          <Button size="compact-xs" variant="subtle" onClick={() => setTicked(new Set())}>Clear</Button>
+          <Button size="compact-xs" variant="subtle" onClick={() => onTick(new Set())}>Clear</Button>
         </Group>
       )}
       {confirming && (
@@ -140,7 +148,7 @@ function FileTreeView({ id, archive, removable, files, viewable, warnings, onVie
           onClose={() => setConfirming(false)}
           onRemoved={() => {
             setConfirming(false);
-            setTicked(new Set());
+            onTick(new Set());
           }}
         />
       )}
@@ -158,7 +166,7 @@ function FileTreeView({ id, archive, removable, files, viewable, warnings, onVie
           const tick = removable ? folderTick(ticked, names) : "none";
           const name = <Text size="xs" c={color} fw={reasons ? 600 : undefined} style={{ flex: 1, minWidth: 60, overflowWrap: "anywhere" }}>{node.label}</Text>;
           return (
-            <Group gap={6} wrap="nowrap" {...elementProps} style={{ ...elementProps.style, minHeight: 24 }}>
+            <Group gap={6} wrap="nowrap" {...elementProps} data-file={info.name} style={{ ...elementProps.style, minHeight: 24 }}>
               {hasChildren ? (
                 <IconChevronRight size={14} style={{ flexShrink: 0, transform: expanded ? "rotate(90deg)" : undefined }} />
               ) : (
@@ -169,7 +177,7 @@ function FileTreeView({ id, archive, removable, files, viewable, warnings, onVie
                   size="xs"
                   checked={tick === "all"}
                   indeterminate={tick === "some"}
-                  onChange={() => setTicked(toggleFiles(ticked, names))}
+                  onChange={() => onTick(toggleFiles(ticked, names))}
                   onClick={(e) => e.stopPropagation()}
                   aria-label={`Select ${info.name ?? node.label}`}
                 />

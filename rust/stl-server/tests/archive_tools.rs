@@ -210,6 +210,12 @@ async fn files_are_removed_from_inside_an_archive() {
     let dragon: i64 = scalar(&lib, "SELECT id FROM models");
     assert_eq!(scalar::<String>(&lib, "SELECT warning FROM models"), "Models with presupported stl");
     assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM images"), 2);
+    // Each image names the file it was made from; one added by hand has none.
+    lib.state.db.with(|c| c.execute("INSERT INTO images (model_id, filename) VALUES (?1, 'dropped.png')", [dragon])).unwrap();
+    let detail = call(&lib.state, "GET", &format!("/api/models/{dragon}"), Some(&ed), None).await.json();
+    let sources: Vec<&Value> = detail["images"].as_array().unwrap().iter().map(|i| &i["archive_file"]).collect();
+    assert_eq!(sources, [&json!("a.png"), &json!("wrong.png"), &Value::Null], "{detail}");
+    lib.state.db.with(|c| c.execute("DELETE FROM images WHERE filename = 'dropped.png'", [])).unwrap();
     lib.state.db.with(|c| c.execute("UPDATE models SET title = 'My dragon'", [])).unwrap();
     let original = std::fs::read(&archive).unwrap();
     let body = json!({"kind": "remove_archive_files", "id": dragon, "names": ["sup/dragon_presupported.stl", "wrong.png"]});

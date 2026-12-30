@@ -3283,11 +3283,23 @@ export interface components {
             fields: Record<string, never>;
             /** Format: int64 */
             id: number;
-            images: components["schemas"]["ImageRef"][];
+            images: components["schemas"]["ModelImage"][];
         };
         /** @description Models, by id. */
         ModelIds: {
             ids: number[];
+        };
+        /** @description An image of a model, with the file it comes from. */
+        ModelImage: {
+            /**
+             * @description The file in the archive it was made from (a picture, a PDF, a slicer file), as
+             *     `archive-files` names it; absent for an image from elsewhere or drawn from a model file.
+             */
+            archive_file?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** @description Where the thumbnail is served; absent when the image has none. */
+            thumbnail?: string | null;
         };
         /** @description Which models, in what order. */
         ModelQuery: {

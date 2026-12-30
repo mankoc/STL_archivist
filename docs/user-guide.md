@@ -271,7 +271,11 @@ pages are in one menu at the top (Alt+4 opens it).
   lists*). The cube beside a model file opens it in the model viewer.
   Administrators can **remove files from the archive** here (presupported copies, wrong images…), once
   *Allow administrators to remove files from inside archives* is on in the library settings: tick files,
-  or a folder for all its files, then **Remove…**. A dialog lists the files before anything happens. A
+  or a folder for all its files, then **Remove…**. A thumbnail can do the ticking: right-click it (in
+  *Images*, or the cover) → **Mark its file for removal** ticks the file it was made from and opens *Files* on
+  it. Ticks stay while you mark more, and marked thumbnails have a red outline. The menu names
+  the file; it is off for images that are none in the archive (added by hand, lying beside it, or drawn from a
+  model file). A dialog lists the files before anything happens. A
   job then writes the archive anew without them, checks the new one and puts it in the old one's place.
   The whole archive as it was always goes to the trash folder (with a small `.json` note), so a trash
   folder must be set; empty it yourself when you no longer need them.

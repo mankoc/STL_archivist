@@ -208,6 +208,17 @@ pub struct ImageRef {
     pub thumbnail: Option<String>,
 }
 
+/// An image of a model, with the file it comes from.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ModelImage {
+    pub id: i64,
+    /// Where the thumbnail is served; absent when the image has none.
+    pub thumbnail: Option<String>,
+    /// The file in the archive it was made from (a picture, a PDF, a slicer file), as
+    /// `archive-files` names it; absent for an image from elsewhere or drawn from a model file.
+    pub archive_file: Option<String>,
+}
+
 /// Everything about one model.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ModelDetail {
@@ -220,7 +231,7 @@ pub struct ModelDetail {
     /// (the stored file list) and `stl_count`.
     #[schema(value_type = Object)]
     pub fields: BTreeMap<String, serde_json::Value>,
-    pub images: Vec<ImageRef>,
+    pub images: Vec<ModelImage>,
     /// The archive's path as this client sees it, when it can open it there
     /// (a client on the server's machine, or a `path_map` entry); otherwise
     /// offer `/api/models/{id}/archive`.
@@ -249,18 +260,20 @@ pub async fn detail(
 ) -> Result<Json<ModelDetail>, ApiError> {
     let detail = lib
         .run(move |lib| {
-            let (summary, images) = lib.db.with(|c| {
-                Ok::<_, rusqlite::Error>((queries::model_summary(c, id)?, model_files::model_images(c, id)?))
+            let (summary, images, members) = lib.db.with(|c| {
+                Ok::<_, rusqlite::Error>((queries::model_summary(c, id)?, model_files::model_images(c, id)?, model_files::image_members(c, id)?))
             })?;
             let Some(summary) = summary else { return Ok(None) };
             let ids: Vec<u64> = images.iter().map(|&(i, _)| i as u64).collect();
             let digests: std::collections::HashMap<u64, Option<Vec<u8>>> =
                 lib.thumbs.digests(&ids)?.into_iter().collect();
+            let mut members: std::collections::HashMap<i64, String> = members.into_iter().collect();
             let images = images
                 .into_iter()
-                .map(|(image_id, _)| ImageRef {
+                .map(|(image_id, _)| ModelImage {
                     id: image_id,
                     thumbnail: digests.get(&(image_id as u64)).map(|d| thumbnail_url(image_id, d.as_deref())),
+                    archive_file: members.remove(&image_id),
                 })
                 .collect();
             let client_path = summary
