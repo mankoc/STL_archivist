@@ -1229,7 +1229,7 @@ Everything about one model.
 | `client_path` (optional) | string \| null | The archive's path as this client sees it, when it can open it there (a client on the server's machine, or a `path_map` entry); otherwise offer `/api/models/{id}/archive`. |
 | `fields` | object | `title`, `creator`, `source`, `sculptor_name`, `collection_name`, `subcollection_name`, `category_name`, `release_name`, `release_year`, `release_month`, `archive_path`, `archive_size`, `is_missing`, `warning`, `presupports`, `compression_rate`, `sequence`, `created_at`, `to_print`, `needs_check`, `printed_count`, `last_printed`, `rating`, `url`, `description`, `tags` and `scales` (comma-separated), `image_count`, `file_count` (the stored file list) and `stl_count`. |
 | `id` | integer |  |
-| `images` | [ImageRef](#imageref)[] |  |
+| `images` | [ModelImage](#modelimage)[] |  |
 
 ### ModelIds
 
@@ -1238,6 +1238,16 @@ Models, by id.
 | Field | Type | Description |
 |---|---|---|
 | `ids` | integer[] |  |
+
+### ModelImage
+
+An image of a model, with the file it comes from.
+
+| Field | Type | Description |
+|---|---|---|
+| `archive_file` (optional) | string \| null | The file in the archive it was made from (a picture, a PDF, a slicer file), as `archive-files` names it; absent for an image from elsewhere or drawn from a model file. |
+| `id` | integer |  |
+| `thumbnail` (optional) | string \| null | Where the thumbnail is served; absent when the image has none. |
 
 ### ModelQuery
 

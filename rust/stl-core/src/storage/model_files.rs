@@ -13,6 +13,15 @@ pub fn model_images(conn: &Connection, model_id: i64) -> Result<Vec<(i64, Option
     st.query_map([model_id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
 }
 
+/// `(id, member name)` of a model's images that come from a file in its archive, by its stored
+/// file list: not those beside the archive, added by hand or drawn from a model file.
+pub fn image_members(conn: &Connection, model_id: i64) -> Result<Vec<(i64, String)>> {
+    let mut st = conn.prepare(
+        "SELECT id, filename FROM images WHERE model_id = ?1 AND filename IN (SELECT name FROM archive_files WHERE model_id = ?1)",
+    )?;
+    st.query_map([model_id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+}
+
 /// Put a model's images in the order of `ids` (the first is the cover); its images
 /// not listed follow, as added. Ids of other models' images are ignored. Returns
 /// whether the model has images.

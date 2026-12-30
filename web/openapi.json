@@ -9343,7 +9343,7 @@
           "images": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ImageRef"
+              "$ref": "#/components/schemas/ModelImage"
             }
           }
         }
@@ -9361,6 +9361,33 @@
               "type": "integer",
               "format": "int64"
             }
+          }
+        }
+      },
+      "ModelImage": {
+        "type": "object",
+        "description": "An image of a model, with the file it comes from.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "archive_file": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file in the archive it was made from (a picture, a PDF, a slicer file), as\n`archive-files` names it; absent for an image from elsewhere or drawn from a model file."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "thumbnail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the thumbnail is served; absent when the image has none."
           }
         }
       },

@@ -1,5 +1,6 @@
 // The details' Images tab: the model's images. Editors drag them into order (the first, or one
 // chosen with right-click > Set as cover, is the cover), remove them and drop new ones.
+// Administrators can mark the file an image was made from, to remove it from the archive.
 import { ActionIcon, Box, Group, Image, Menu, SimpleGrid, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useState } from "react";
 import { Dropzone, IMAGE_MIME_TYPE } from "@mantine/dropzone";
@@ -9,6 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { api, postForm, type Schemas, unwrap } from "../api/client";
 import { moveImage, orderedImages } from "./detail";
+import { MarkFileItem } from "./MarkFileItem";
 import { PointerMenu } from "./PointerMenu";
 import classes from "./DetailPane.module.css";
 import { showError } from "../notify";
@@ -20,11 +22,13 @@ export async function uploadImages(id: number, files: File[], view = false): Pro
   return postForm(`/api/models/${id}/images${view ? "?view=true" : ""}`, form);
 }
 
-/** `onOpen`: an image is clicked. `onChanged`: images were added, removed or reordered. */
-export function DetailImages({ id, images, editor, onOpen, onChanged }: {
+/** `onOpen`: an image is clicked. `onChanged`: images were added, removed or reordered. `marked`: the archive's files ticked for removal; `onMark` ticks or unticks one (null: not allowed). */
+export function DetailImages({ id, images, editor, marked, onMark, onOpen, onChanged }: {
   id: number;
   images: Schemas["ModelDetail"]["images"];
   editor: boolean;
+  marked: ReadonlySet<string>;
+  onMark: ((file: string) => void) | null;
   onOpen: (imageId: number) => void;
   onChanged: () => Promise<void>;
 }) {
@@ -32,6 +36,8 @@ export function DetailImages({ id, images, editor, onOpen, onChanged }: {
   // The image being dragged to a new place, and an image's right-click menu.
   const [dragged, setDragged] = useState<number | null>(null);
   const [imageMenu, setImageMenu] = useState<{ x: number; y: number; id: number } | null>(null);
+  const menuFile = images.find((i) => i.id === imageMenu?.id)?.archive_file ?? null;
+  const isMarked = (file: string | null | undefined) => onMark != null && file != null && marked.has(file);
   const imageIds = images.map((i) => i.id);
   // Save a new order of the images (the first is the cover).
   // Shown at once, so that a second drag starts from the new order (not the one before the save).
@@ -54,6 +60,7 @@ export function DetailImages({ id, images, editor, onOpen, onChanged }: {
                 key={img.id}
                 className={classes.thumb}
                 data-dragged={dragged === img.id || undefined}
+                data-marked={isMarked(img.archive_file) || undefined}
                 draggable={editor}
                 onDragStart={editor ? () => setDragged(img.id) : undefined}
                 onDragEnd={() => setDragged(null)}
@@ -136,6 +143,7 @@ export function DetailImages({ id, images, editor, onOpen, onChanged }: {
         >
           Set as cover
         </Menu.Item>
+        {onMark && <MarkFileItem file={menuFile} marked={isMarked(menuFile)} onMark={onMark} />}
       </PointerMenu>
     </Stack>
   );

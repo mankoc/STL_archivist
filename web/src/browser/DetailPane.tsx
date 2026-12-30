@@ -11,6 +11,7 @@ import { api, unwrap } from "../api/client";
 import { reloadAfterWrite } from "../api/events";
 import { hasRole, useUser } from "../auth/user";
 import { FileList } from "./ArchiveInfo";
+import { MarkFileItem, useRemovable } from "./MarkFileItem";
 import { markChecked } from "./marks";
 import { type Fields, loadTab, saveTab, type Tab } from "./detail";
 import { ImageViewer, type ViewerImage } from "./ImageViewer";
@@ -21,7 +22,11 @@ import { DetailFacts } from "./DetailFacts";
 import { DetailImages, uploadImages } from "./DetailImages";
 import { DetailPrinting } from "./DetailPrinting";
 import { DetailSplit } from "./DetailSplit";
+import { PointerMenu } from "./PointerMenu";
+import { toggleFiles } from "./removeFiles";
 import classes from "./DetailPane.module.css";
+
+const NONE: ReadonlySet<string> = new Set();
 
 /** `viewRequest`: raised to open the model viewer (the V key). */
 export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null; onEdit: (id: number) => void; viewRequest?: number }) {
@@ -35,10 +40,19 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
   const setTab = (t: Tab) => {
     setTabState(t);
     saveTab(t);
+    setShowFile(null);
   };
+  // The files of model `id`'s archive ticked for removal, in the Files tab or by their thumbnails.
+  const [ticks, setTicks] = useState<{ id: number | null; names: ReadonlySet<string> }>({ id: null, names: NONE });
+  const ticked = ticks.id === id ? ticks.names : NONE;
+  // The file the Files tab scrolls to: one just marked.
+  const [showFile, setShowFile] = useState<string | null>(null);
+  const [coverMenu, setCoverMenu] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => {
     setViewing(null);
     setModelView(null);
+    setShowFile(null);
+    setCoverMenu(null);
   }, [id]);
   useEffect(() => {
     if (viewRequest > 0) setModelView({ file: null });
@@ -52,6 +66,7 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
     queryFn: async () => unwrap(await api.GET("/api/models/{id}", { params: { path: { id: id! } } })),
     enabled: id != null,
   });
+  const removable = useRemovable(detail.data?.fields.is_missing === 1);
   if (id == null) {
     return (
       <Center h="100%" p="md">
@@ -90,11 +105,32 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
   const fileCount = typeof f.file_count === "number" ? f.file_count : 0;
   const cover = viewable[0];
   const local = d.client_path ?? null;
+  const coverFile = d.images.find((i) => i.id === cover?.id)?.archive_file ?? null;
+  // Tick the file a thumbnail was made from and show it in the Files tab; or take the tick away.
+  const markFile = (file: string) => {
+    setTicks({ id, names: toggleFiles(ticked, [file]) });
+    if (ticked.has(file)) return;
+    setTab("files");
+    setShowFile(file);
+  };
   const openImage = (imageId: number) => setViewing(viewable.findIndex((v) => v.id === imageId));
   const top = (
     <Stack gap="sm" p="sm">
       {cover && (
-        <UnstyledButton onClick={() => openImage(cover.id)} className={classes.cover} aria-label="View the cover image" data-testid="detail-cover">
+        <UnstyledButton
+          onClick={() => openImage(cover.id)}
+          onContextMenu={
+            removable
+              ? (e) => {
+                  e.preventDefault();
+                  setCoverMenu({ x: e.clientX, y: e.clientY });
+                }
+              : undefined
+          }
+          className={classes.cover}
+          aria-label="View the cover image"
+          data-testid="detail-cover"
+        >
           <Image src={cover.thumbnail} radius="md" alt="" />
         </UnstyledButton>
       )}
@@ -156,15 +192,18 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
           </Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="images" p="sm" className={classes.panel}>
-          <DetailImages key={id} id={id} images={d.images} editor={editor} onOpen={openImage} onChanged={refresh} />
+          <DetailImages key={id} id={id} images={d.images} editor={editor} marked={ticked} onMark={removable ? markFile : null} onOpen={openImage} onChanged={refresh} />
         </Tabs.Panel>
         <Tabs.Panel value="details" p="sm" className={classes.panel}>
           <DetailFacts fields={f} path={path} />
         </Tabs.Panel>
         <Tabs.Panel value="files" p="sm" className={classes.panel}>
-          <FileList id={id} archive={baseName(path)} missing={missing} warned={warnings.length > 0} onView={(file) => setModelView({ file })} />
+          <FileList id={id} archive={baseName(path)} missing={missing} warned={warnings.length > 0} ticked={ticked} onTick={(names) => setTicks({ id, names })} show={showFile} onView={(file) => setModelView({ file })} />
         </Tabs.Panel>
       </Tabs>
+      <PointerMenu at={coverMenu} onClose={() => setCoverMenu(null)} testId="cover-menu">
+        <MarkFileItem file={coverFile} marked={coverFile != null && ticked.has(coverFile)} onMark={markFile} />
+      </PointerMenu>
       <ImageViewer images={viewable} index={viewing} onIndex={setViewing} onClose={() => setViewing(null)} />
       {modelView && (
         <ModelViewer
