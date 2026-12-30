@@ -243,7 +243,7 @@ builds need neither the web client nor the server built.
 ## Documentation and versions
 
 Always update the README and the changelog with the changes that are made.
-Open work is in `docs/notes/` (`PENDING.md`; `TODO.md` plans *Ask the library*); a finished plan or review is
+Open work is in `docs/notes/` (`TODO.md` plans *Ask the library*); a finished plan or review is
 removed, what stays in force moved to `docs/data-format.md` or here. Commit messages carry no co-author lines.
 
 **Branches:** `main` only receives releases, so it is always the latest release; never commit to

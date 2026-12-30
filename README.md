@@ -490,7 +490,7 @@ stl_database/
 For users: [docs/user-guide.md](docs/user-guide.md). For installing a server (Linux,
 Docker, Windows, HTTPS, configuration, backups): [docs/deployment.md](docs/deployment.md).
 Developer notes are in [CLAUDE.md](CLAUDE.md), the rules of the data directory in
-[docs/data-format.md](docs/data-format.md), and open work in [docs/notes/PENDING.md](docs/notes/PENDING.md).
+[docs/data-format.md](docs/data-format.md), and open work in [docs/notes/TODO.md](docs/notes/TODO.md).
 
 ## Development and releases
 
