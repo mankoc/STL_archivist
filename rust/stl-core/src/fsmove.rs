@@ -112,18 +112,18 @@ mod tests {
     fn a_file_at_the_target_is_never_replaced() {
         let dir = tempfile::tempdir().unwrap();
         let (a, b) = (dir.path().join("a.zip"), dir.path().join("b.zip"));
-        std::fs::write(&a, "moving").unwrap();
-        std::fs::write(&b, "already there").unwrap();
+        fs::write(&a, "moving").unwrap();
+        fs::write(&b, "already there").unwrap();
         let e = move_no_replace(&a, &b).unwrap_err();
         assert_eq!(e.kind(), io::ErrorKind::AlreadyExists, "{e}");
-        assert_eq!(std::fs::read_to_string(&a).unwrap(), "moving");
-        assert_eq!(std::fs::read_to_string(&b).unwrap(), "already there");
+        assert_eq!(fs::read_to_string(&a).unwrap(), "moving");
+        assert_eq!(fs::read_to_string(&b).unwrap(), "already there");
 
         let c = dir.path().join("sub").join("c.zip");
-        std::fs::create_dir(c.parent().unwrap()).unwrap();
+        fs::create_dir(c.parent().unwrap()).unwrap();
         move_no_replace(&a, &c).unwrap();
         assert!(!a.exists());
-        assert_eq!(std::fs::read_to_string(&c).unwrap(), "moving");
+        assert_eq!(fs::read_to_string(&c).unwrap(), "moving");
         assert_eq!(move_no_replace(&a, &b).unwrap_err().kind(), io::ErrorKind::NotFound, "a gone source");
     }
 
@@ -131,18 +131,18 @@ mod tests {
     fn a_copy_keeps_the_modification_time_and_replaces_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let (a, b) = (dir.path().join("a.zip"), dir.path().join("b.zip"));
-        std::fs::write(&a, "data").unwrap();
+        fs::write(&a, "data").unwrap();
         let then = SystemTime::UNIX_EPOCH + Duration::from_secs(1_600_000_000);
         File::options().write(true).open(&a).unwrap().set_modified(then).unwrap();
         copy_then_remove(&a, &b).unwrap();
         assert!(!a.exists());
-        assert_eq!(std::fs::read_to_string(&b).unwrap(), "data");
-        assert_eq!(std::fs::metadata(&b).unwrap().modified().unwrap(), then);
+        assert_eq!(fs::read_to_string(&b).unwrap(), "data");
+        assert_eq!(fs::metadata(&b).unwrap().modified().unwrap(), then);
 
-        std::fs::write(&a, "other").unwrap();
+        fs::write(&a, "other").unwrap();
         assert_eq!(copy_then_remove(&a, &b).unwrap_err().kind(), io::ErrorKind::AlreadyExists);
-        assert_eq!(std::fs::read_to_string(&b).unwrap(), "data", "the target stays");
-        assert_eq!(std::fs::read_to_string(&a).unwrap(), "other", "the source stays");
+        assert_eq!(fs::read_to_string(&b).unwrap(), "data", "the target stays");
+        assert_eq!(fs::read_to_string(&a).unwrap(), "other", "the source stays");
     }
 
     #[cfg(windows)]
@@ -150,11 +150,11 @@ mod tests {
     fn long_paths_move() {
         let dir = tempfile::tempdir().unwrap();
         let deep = (0..6).fold(dir.path().to_path_buf(), |p, i| p.join(format!("{i}-{}", "x".repeat(50))));
-        std::fs::create_dir_all(&deep).unwrap();
+        fs::create_dir_all(&deep).unwrap();
         let (a, b) = (deep.join("a.zip"), deep.join("b.zip"));
         assert!(b.as_os_str().len() > 260);
-        std::fs::write(&a, "deep").unwrap();
+        fs::write(&a, "deep").unwrap();
         move_no_replace(&a, &b).unwrap();
-        assert_eq!(std::fs::read_to_string(&b).unwrap(), "deep");
+        assert_eq!(fs::read_to_string(&b).unwrap(), "deep");
     }
 }

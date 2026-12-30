@@ -242,7 +242,7 @@ pub fn by_root(conn: &Connection, root: &str) -> Result<Option<Folder>> {
 }
 
 /// `root` without trailing separators (a drive's or the file system's root keeps one).
-pub fn clean_root(root: &str) -> String {
+fn clean_root(root: &str) -> String {
     let t = root.trim();
     let trimmed = t.trim_end_matches(['/', '\\']);
     if trimmed.is_empty() {
@@ -1123,7 +1123,7 @@ fn place_models(tx: &Transaction, models: &[(i64, Option<String>)], old_cols: &[
     // 2b. Records of the same archive (one folder crawled under two
     // spellings) become one record.
     let key = |lib: i64, rel: &RelPath| {
-        (lib, if crate::relpath::CASE_INSENSITIVE { rel.as_str().to_lowercase() } else { rel.as_str().to_string() })
+        (lib, if relpath::CASE_INSENSITIVE { rel.as_str().to_lowercase() } else { rel.as_str().to_string() })
     };
     let mut groups: std::collections::HashMap<(i64, String), Vec<i64>> = std::collections::HashMap::new();
     for (id, lib, rel) in &placed {

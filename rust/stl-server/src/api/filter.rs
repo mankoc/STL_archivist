@@ -261,7 +261,7 @@ struct CachedTree {
 /// [`TreeCache`]'s answer, computed when missing or stale. Held while computing,
 /// so a request arriving meanwhile (the start-up warm-up and the first page) waits
 /// for it instead of reading the disk a second time.
-pub fn unfiltered_tree(lib: &crate::Library, show: queries::Show, counts: bool) -> rusqlite::Result<Arc<FilterTree>> {
+fn unfiltered_tree(lib: &crate::Library, show: queries::Show, counts: bool) -> rusqlite::Result<Arc<FilterTree>> {
     let mut slot = lib.tree_cache.0.lock().unwrap_or_else(|e| e.into_inner());
     let generation = lib.generation.load(std::sync::atomic::Ordering::SeqCst);
     let key: BTreeSet<String> = show.0.iter().cloned().collect();

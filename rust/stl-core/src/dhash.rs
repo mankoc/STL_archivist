@@ -29,7 +29,7 @@ use crate::thumbnail::{ThumbError, decode_fitted};
 /// Cells per side of the comparison grid (one more than the bits per row).
 const GRID: usize = 9;
 /// Images are shrunk to fit this size before hashing, like a default thumbnail.
-pub const SOURCE_SIZE: u32 = 512;
+const SOURCE_SIZE: u32 = 512;
 
 /// A stored hash (`"2:"` + 32 hex); `None` for one of an older format.
 pub fn parse(stored: &str) -> Option<u128> {

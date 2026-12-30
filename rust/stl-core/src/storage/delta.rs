@@ -21,7 +21,7 @@ use rusqlite::{Connection, params};
 use xxhash_rust::xxh3::Xxh3;
 
 /// Rows per block (by rowid).
-pub const BLOCK: i64 = 128;
+const BLOCK: i64 = 128;
 const MAGIC: &[u8; 6] = b"STLDB1";
 
 /// A database's fingerprints: the schema's, and each table's blocks.

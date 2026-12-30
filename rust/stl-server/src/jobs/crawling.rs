@@ -65,7 +65,7 @@ impl Host for ServerHost<'_> {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 pub(super) fn crawl(
     lib: &Library,
     job: &Job,
@@ -92,7 +92,7 @@ pub(super) fn crawl(
 }
 
 /// A crawl's outcome, with whatever it did to records beyond reading archives.
-pub(super) fn crawl_message(s: &crawler::Summary) -> String {
+fn crawl_message(s: &crawler::Summary) -> String {
     let mut message = format!("{} new, {} updated, {} unchanged", s.new, s.updated, s.unchanged);
     for (n, what) in [(s.moved, "moved"), (s.deleted, "deleted"), (s.marked, "flagged missing")] {
         if n > 0 {
@@ -181,12 +181,12 @@ pub(super) fn clear_library(lib: &Library, job: &Job) -> Result<String, String> 
     Ok(format!("library cleared: {models} model(s) deleted"))
 }
 
-pub(super) fn delete_thumb_refs(lib: &Library, refs: &[String]) -> Result<(), String> {
-    lib.drop_thumbs(&stl_core::storage::crawl::ref_ids(refs)).map_err(db_err)
+fn delete_thumb_refs(lib: &Library, refs: &[String]) -> Result<(), String> {
+    lib.drop_thumbs(&storage::crawl::ref_ids(refs)).map_err(db_err)
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn crawl_folder(
+#[expect(clippy::too_many_arguments)]
+fn crawl_folder(
     lib: &Library,
     job: &Job,
     folder: String,

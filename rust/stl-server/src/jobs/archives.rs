@@ -44,7 +44,7 @@ pub(super) fn generate_thumbnails(lib: &Library, job: &Job, ids: &[i64], max: Op
 /// Render missing previews: a picture drawn of each catalogued model without images, when
 /// its archive has a model file.
 pub(super) fn render_previews(lib: &Library, job: &Job) -> Result<String, String> {
-    let ids = lib.db.with(storage::maintenance::models_without_images).map_err(db_err)?;
+    let ids = lib.db.with(maintenance::models_without_images).map_err(db_err)?;
     if ids.is_empty() {
         return Ok("every model has an image".to_string());
     }
@@ -53,7 +53,7 @@ pub(super) fn render_previews(lib: &Library, job: &Job) -> Result<String, String
     let max = LibrarySettings::load(&lib.config.data_dir).max_thumbnails().max(1);
     let out = crate::archive_tools::generate_thumbnails(lib, &job.ctl, &log, &ids, max, true)?;
     job.touch_sidecars(out.touched);
-    let left = lib.db.with(storage::maintenance::models_without_images).map_err(db_err)?.len();
+    let left = lib.db.with(maintenance::models_without_images).map_err(db_err)?.len();
     Ok(format!("{} of {} model(s) now have a picture", ids.len().saturating_sub(left), ids.len()))
 }
 
@@ -94,7 +94,7 @@ pub(super) fn relocate_library(lib: &Library, job: &Job, id: i64, root: &str, ap
         check.missing,
         if applied { "; moved" } else { " (checked only)" }
     );
-    job.set_result(crate::jobs::JobResult::Relocation(crate::jobs::Relocation {
+    job.set_result(JobResult::Relocation(Relocation {
         library: id,
         root: root.to_string(),
         total: check.total,
@@ -198,7 +198,7 @@ pub(super) fn ai_suggest(lib: &Library, job: &Job, id: i64, max_tags: usize, ign
     let s = crate::ai::suggest(lib, &job.ctl, &log, id, max_tags, ignore_meta, collections).inspect_err(|e| log_rate_limit(lib, job, e))?;
     job.ctl.advance(1);
     let msg = format!("{}: {} tag(s) suggested", s.title, s.tags.len());
-    job.set_result(crate::jobs::JobResult::AiSuggestion(Box::new(s)));
+    job.set_result(JobResult::AiSuggestion(Box::new(s)));
     Ok(msg)
 }
 
@@ -208,7 +208,7 @@ pub(super) fn ai_fields(lib: &Library, job: &Job, id: i64) -> Result<String, Str
     let f = crate::ai::infer_fields(lib, &job.ctl, &log, id).inspect_err(|e| log_rate_limit(lib, job, e))?;
     job.ctl.advance(1);
     let msg = format!("{}: metadata inferred", if f.title.is_empty() { format!("#{id}") } else { f.title.clone() });
-    job.set_result(crate::jobs::JobResult::AiFields(Box::new(f)));
+    job.set_result(JobResult::AiFields(Box::new(f)));
     Ok(msg)
 }
 
@@ -218,7 +218,7 @@ pub(super) fn ai_pattern(lib: &Library, job: &Job, folder: &str, ids: &[i64]) ->
     let p = crate::ai::infer_pattern(lib, &job.ctl, &log, folder, ids).inspect_err(|e| log_rate_limit(lib, job, e))?;
     job.ctl.advance(1);
     let msg = format!("pattern {} (reads {} of {} sampled paths)", p.pattern, p.fits, p.sampled);
-    job.set_result(crate::jobs::JobResult::AiPattern(Box::new(p)));
+    job.set_result(JobResult::AiPattern(Box::new(p)));
     Ok(msg)
 }
 
@@ -313,7 +313,7 @@ pub(super) fn ai_check(lib: &Library, job: &Job, ids: &[i64]) -> Result<String, 
     let checked = found.len();
     let rows: Vec<_> = found.into_iter().flat_map(|(_, issues)| issues).collect();
     let msg = format!("{} problem(s) in {checked} of {} model(s)", rows.len(), ids.len());
-    job.set_result(crate::jobs::JobResult::AiIssues { rows });
+    job.set_result(JobResult::AiIssues { rows });
     done.map(|()| msg)
 }
 

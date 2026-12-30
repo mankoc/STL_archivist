@@ -125,7 +125,7 @@ pub(crate) fn win_relative_parts(path: &str, base: &str) -> Option<Vec<String>> 
 }
 
 /// `_infer_from_path`.
-pub fn infer_from_path(archive_path: &str, source_dir: Option<&str>) -> Metadata {
+fn infer_from_path(archive_path: &str, source_dir: Option<&str>) -> Metadata {
     let mut meta = Metadata::default();
     let parts = match source_dir {
         Some(base) => win_relative_parts(archive_path, base).unwrap_or_else(|| win_parts(archive_path)),
@@ -200,7 +200,7 @@ fn text_field(info: &serde_json::Map<String, serde_json::Value>, key: &str) -> O
 /// `archive.find_url_file`: a `.url` inside the archive, then beside it, then in
 /// a `*-links` / `*_links` sibling folder, then in the folder above when that one
 /// has at most [`MAX_MODEL_SUBFOLDERS`] subfolders (and is not a drive's root).
-pub fn find_url_file(archive_path: &Path) -> Option<String> {
+fn find_url_file(archive_path: &Path) -> Option<String> {
     if let Some(u) = read_url_file(archive_path).filter(|u| !u.is_empty()) {
         return Some(u);
     }

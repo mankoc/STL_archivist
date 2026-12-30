@@ -9,7 +9,7 @@ use rayon::prelude::*;
 ///
 /// Banded dynamic programming (Ukkonen): only cells with `|i - j| <= max` are
 /// filled, and the scan stops as soon as a whole row exceeds `max`.
-pub fn levenshtein_bounded(a: &[char], b: &[char], max: u32) -> Option<u32> {
+fn levenshtein_bounded(a: &[char], b: &[char], max: u32) -> Option<u32> {
     let (a, b) = if a.len() < b.len() { (b, a) } else { (a, b) };
     let (la, lb) = (a.len(), b.len());
     if (la - lb) as u64 > max as u64 {
@@ -125,7 +125,7 @@ pub fn levenshtein(a: &[char], b: &[char]) -> u32 {
 /// All pairs `(i, j, distance)` with `i < j` and distance <= `max`, sorted by `(i, j)`.
 ///
 /// Distance 0 (equal strings) is included; callers filter as they need.
-pub fn levenshtein_pairs(values: &[String], max: u32) -> Vec<(u32, u32, u32)> {
+fn levenshtein_pairs(values: &[String], max: u32) -> Vec<(u32, u32, u32)> {
     levenshtein_pairs_until(values, max, &|| false).unwrap_or_default()
 }
 

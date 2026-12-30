@@ -59,7 +59,7 @@ pub async fn library(State(lib): State<AppState>, _me: CurrentUser) -> Result<Js
     }))
 }
 
-pub const COLUMN_KEYS: &[&str] = &[
+const COLUMN_KEYS: &[&str] = &[
     "category", "collection", "creator", "presupports", "release", "release_month", "release_year", "scale", "sculptor",
     "source", "subcollection", "tag",
 ];

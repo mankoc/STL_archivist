@@ -172,7 +172,7 @@ async fn stop_requested() {
             term.recv().await;
             return;
         }
-        std::future::pending::<()>().await
+        std::future::pending::<()>().await;
     };
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {}

@@ -30,7 +30,7 @@ fn is_placeholder(s: &str) -> bool {
 /// A value from the model's reply as it may be stored: without wrapping quotes or
 /// markdown and without a remark such as `"Vyra studio" (no change needed)`; empty
 /// when it is only a placeholder ([`is_placeholder`]).
-pub fn clean_value(raw: &str) -> String {
+fn clean_value(raw: &str) -> String {
     let mut v = py_strip(raw).trim_matches(['*', '`']).trim();
     // A quoted value followed by a remark.
     if let Some(rest) = v.strip_prefix(['"', '\u{201c}'])
@@ -50,7 +50,7 @@ pub fn clean_value(raw: &str) -> String {
 }
 
 /// `dedupe_words`: drop repeated words (case-insensitive) within one tag.
-pub fn dedupe_words(tag: &str) -> String {
+fn dedupe_words(tag: &str) -> String {
     let mut seen = HashSet::new();
     py_split(tag).filter(|w| seen.insert(w.to_lowercase())).collect::<Vec<_>>().join(" ")
 }
@@ -60,13 +60,13 @@ static TAG_SPLIT: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// `atomize_tag`: split a phrase on connectives and punctuation.
-pub fn atomize_tag(tag: &str) -> Vec<String> {
+fn atomize_tag(tag: &str) -> Vec<String> {
     TAG_SPLIT.split(tag).map(py_strip).filter(|p| !p.is_empty()).map(str::to_string).collect()
 }
 
 /// `split_cumulative_tags`: reduce each tag to the words it adds over the
 /// longest other tag that is a word prefix of it.
-pub fn split_cumulative_tags(tags: &[String]) -> Vec<String> {
+fn split_cumulative_tags(tags: &[String]) -> Vec<String> {
     let seqs: Vec<Vec<String>> = tags.iter().map(|t| py_split(&t.to_lowercase()).map(str::to_string).collect()).collect();
     let mut seen = HashSet::new();
     let mut out = Vec::new();
@@ -121,7 +121,7 @@ pub fn clean_tags(raw: &str, max_tags: usize) -> Vec<String> {
 }
 
 /// `format_known_meta`: the catalogued metadata as a prompt hint block.
-pub fn format_known_meta(meta: &[(String, String)]) -> String {
+fn format_known_meta(meta: &[(String, String)]) -> String {
     if meta.is_empty() {
         return String::new();
     }
@@ -288,7 +288,7 @@ pub fn normalize_meta(meta: &[(String, String)]) -> AiFields {
 }
 
 /// The editor fields the "AI data" request asks for: the reply's key and what it means.
-pub const FIELD_KEYS: [(&str, &str); 12] = [
+const FIELD_KEYS: [(&str, &str); 12] = [
     ("TITLE", "<model title>"),
     ("CREATOR", "<publisher, brand or author name>"),
     ("TYPE", "<distribution type, such as patreon, kickstarter, myminifactory>"),
@@ -380,7 +380,7 @@ pub fn parse_fields(raw: &str, archive_path: &str, stems: &[String], files: &[St
 }
 
 /// The tokens a path pattern inferred by the model may use (besides `*`).
-pub const PATTERN_TOKENS: [&str; 9] = ["creator", "sculptor", "release", "date", "collection", "subcollection", "title", "source", "sequence"];
+const PATTERN_TOKENS: [&str; 9] = ["creator", "sculptor", "release", "date", "collection", "subcollection", "title", "source", "sequence"];
 
 /// At most `n` of `paths`, spread evenly over the (sorted) list so several folders show.
 pub fn spread<T: Clone>(items: &[T], n: usize) -> Vec<T> {
@@ -426,7 +426,7 @@ pub fn parse_pattern(raw: &str) -> Option<String> {
 }
 
 /// The catalogued fields the metadata check judges (the labels of `AiInputs.meta`).
-pub const CHECK_FIELDS: [&str; 10] = ["Title", "Creator", "Sculptor", "Category", "Collection", "Subcollection", "Scale", "Source", "Year", "Description"];
+const CHECK_FIELDS: [&str; 10] = ["Title", "Creator", "Sculptor", "Category", "Collection", "Subcollection", "Scale", "Source", "Year", "Description"];
 
 /// A metadata problem the model found.
 #[derive(Debug, Clone, PartialEq, Eq)]

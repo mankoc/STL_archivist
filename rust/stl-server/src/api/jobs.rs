@@ -178,7 +178,7 @@ async fn stream(lib: AppState, token: String, mut socket: WebSocket, mut rx: tok
             }
             incoming = socket.recv() => match incoming {
                 // Clients only listen; pings are answered by axum.
-                Some(Ok(Message::Close(_))) | None | Some(Err(_)) => return,
+                Some(Ok(Message::Close(_)) | Err(_)) | None => return,
                 Some(Ok(_)) => {}
             }
         }

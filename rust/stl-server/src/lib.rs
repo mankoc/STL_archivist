@@ -110,7 +110,7 @@ impl Library {
     /// `thumbs.delete_many`, which could take a new image's thumbnail). A store that
     /// fails to delete leaves them unused, and is logged.
     pub fn drop_thumbs(&self, ids: &[u64]) -> rusqlite::Result<()> {
-        if let Some(e) = self.db.with(|c| stl_core::storage::crawl::drop_unused_thumbs(c, &self.thumbs, ids))? {
+        if let Some(e) = self.db.with(|c| storage::crawl::drop_unused_thumbs(c, &self.thumbs, ids))? {
             tracing::warn!("could not delete the thumbnails no image uses any more: {e}");
         }
         Ok(())
@@ -138,7 +138,7 @@ impl Library {
                 thumbnails_deleted = refs.len(),
                 "archive paths moved to libraries (relative paths); the earlier desktop app can no longer open this library"
             );
-            let ids: Vec<u64> = stl_core::storage::crawl::ref_ids(&refs);
+            let ids: Vec<u64> = storage::crawl::ref_ids(&refs);
             if !ids.is_empty() {
                 thumbs.delete_many(&ids).map_err(|e| format!("thumbnail store: {e}"))?;
             }

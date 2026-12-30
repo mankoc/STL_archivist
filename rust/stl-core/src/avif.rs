@@ -53,7 +53,7 @@ pub fn decode(data: &[u8]) -> Result<(u32, u32, Vec<u8>), Error> {
 /// The largest picture decoded, in pixels (8192 × 8192; the RGB alone is 192 MB), and the
 /// longest side. A larger one is [`Error::Unsupported`], refused from its sequence header
 /// before anything is allocated, and by the decoder's own limit should the frame differ.
-pub const MAX_PIXELS: u32 = 8192 * 8192;
+const MAX_PIXELS: u32 = 8192 * 8192;
 pub const MAX_SIDE: u32 = 16384;
 
 /// [`decode`] in this process: may abort it on a damaged picture.
@@ -94,6 +94,8 @@ struct Decoder {
 impl Decoder {
     /// A decoder refusing frames of more than `max_pixels`.
     fn new(max_pixels: u32) -> Result<Self, Error> {
+        // SAFETY: `dav1d_default_settings` initialises every field before `settings` is read, and
+        // `dav1d_open` gets pointers to locals that outlive the call.
         unsafe {
             let mut settings = MaybeUninit::<Dav1dSettings>::uninit();
             dav1d_default_settings(NonNull::from(&mut settings).cast());
@@ -114,6 +116,9 @@ impl Decoder {
     fn decode(&mut self, av1: &[u8]) -> Result<&Dav1dPicture, Error> {
         let ctx = self.ctx.ok_or_else(|| Error::Decode("decoder closed".into()))?;
         let mut last: Option<Dav1dPicture> = None;
+        // SAFETY: `ctx` is open until this decoder drops. `buf` has the `av1.len()` bytes copied into
+        // it. `data` and every picture are locals (or fields of `self`), valid for each call, and are
+        // released once: a replaced or failed picture here, the one returned by `drop`.
         unsafe {
             let mut data = Dav1dData::default();
             let sent = (|| -> Result<(), Error> {
@@ -164,6 +169,8 @@ impl Decoder {
 
 impl Drop for Decoder {
     fn drop(&mut self) {
+        // SAFETY: the picture and the context are this decoder's own, and nothing uses them after it;
+        // the picture goes first. `dav1d_close` takes an empty context too.
         unsafe {
             if let Some(pic) = &mut self.picture {
                 dav1d_picture_unref(Some(NonNull::from(pic)));
@@ -203,7 +210,8 @@ unsafe fn plane(pic: &Dav1dPicture, n: usize, ss: (usize, usize)) -> Result<Plan
     if stride < w {
         return Err(bad("stride"));
     }
-    // rav1d allocates whole rows: `stride * h` samples are in the plane.
+    // SAFETY: `pic` is live (this function's condition), so `data` points to its plane. rav1d
+    // allocates whole rows, `stride * h` samples, of `u8` up to 8 bits and aligned `u16` above.
     let samples = unsafe {
         if bytes == 1 {
             std::slice::from_raw_parts(data.as_ptr().cast::<u8>(), stride * h).iter().map(|&v| v as u16).collect()
@@ -239,11 +247,14 @@ fn to_rgb(pic: &Dav1dPicture) -> Result<(u32, u32, Vec<u8>), Error> {
         DAV1D_PIXEL_LAYOUT_I444 => Some((0, 0)),
         other => return Err(Error::Unsupported(format!("AVIF pixel layout {other}"))),
     };
+    // SAFETY: a live picture (`pic` is the decoder's) keeps its sequence header.
     let hdr = pic.seq_hdr.map(|h| unsafe { h.as_ref() });
     let full = hdr.is_some_and(|h| h.color_range != 0);
     let coeffs = matrix(hdr.map(|h| h.mtrx));
+    // SAFETY: `pic` is the decoder's live picture.
     let y = unsafe { plane(pic, 0, (0, 0))? };
     let uv = match ss {
+        // SAFETY: as above.
         Some(s) => Some(unsafe { (plane(pic, 1, s)?, plane(pic, 2, s)?, s) }),
         None => None,
     };

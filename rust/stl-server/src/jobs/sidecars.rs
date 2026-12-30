@@ -6,7 +6,7 @@ use storage::sidecar::Exported;
 
 // ── sidecars and backups ─────────────────────────────────────────────────────
 
-pub(super) fn sidecar_folders(lib: &Library, job: &Job) -> Result<Vec<String>, String> {
+fn sidecar_folders(lib: &Library, job: &Job) -> Result<Vec<String>, String> {
     // Spelled as the archive paths' parents, as the sidecars store and match them.
     let paths = lib.db.with(duplicates::all_archive_paths).map_err(db_err)?;
     let folders: Vec<String> = paths.iter().filter_map(|p| crate::sidecars::folder_of(p)).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
@@ -83,10 +83,10 @@ pub(super) fn remove_sidecars(lib: &Library, job: &Job) -> Result<String, String
 
 /// Folders under the crawled folders holding a sidecar or a leftover temporary
 /// one (symbolic links are not followed).
-pub(super) fn folders_with_sidecars(roots: &[String], job: &Job) -> Vec<std::path::PathBuf> {
+fn folders_with_sidecars(roots: &[String], job: &Job) -> Vec<std::path::PathBuf> {
     let tmp_name = format!("{}.tmp", storage::sidecar::METADATA_FILENAME);
     let mut found = Vec::new();
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     let mut stack: Vec<std::path::PathBuf> = roots.iter().map(std::path::PathBuf::from).collect();
     while let Some(dir) = stack.pop() {
         if job.stopped() {
@@ -231,7 +231,7 @@ pub(super) fn backup(lib: &Library, job: &Job, scheduled: bool) -> Result<String
         .map_err(db_err)?
         .map_err(|e| e.to_string())?;
     if scheduled {
-        let keep = crate::library_settings::LibrarySettings::load(&lib.config.data_dir).backup_keep();
+        let keep = LibrarySettings::load(&lib.config.data_dir).backup_keep();
         for old in crate::backup_schedule::prune(&dir, keep as usize) {
             lib.job_log(job, format!("Deleted the older scheduled backup {old}"));
         }

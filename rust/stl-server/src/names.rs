@@ -12,7 +12,7 @@ use crate::jobs::JobRequest;
 use crate::library_settings::LibrarySettings;
 
 /// What a job finds before it starts, to know afterwards which models to check.
-pub struct BeforeJob {
+pub(crate) struct BeforeJob {
     started: String,
     patterns: Patterns,
 }

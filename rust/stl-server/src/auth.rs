@@ -55,7 +55,7 @@ pub fn request_token(headers: &HeaderMap) -> Option<String> {
 }
 
 /// The token of an `Authorization: Bearer` header, never the cookie.
-pub fn bearer_token(headers: &HeaderMap) -> Option<String> {
+fn bearer_token(headers: &HeaderMap) -> Option<String> {
     let v = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
     v.strip_prefix("Bearer ").map(|t| t.trim().to_string())
 }
@@ -90,7 +90,7 @@ pub fn loopback_host(headers: &HeaderMap, uri: &Uri) -> bool {
     let Ok(authority) = host.trim().parse::<axum::http::uri::Authority>() else { return false };
     let name = authority.host();
     name.eq_ignore_ascii_case("localhost")
-        || name.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+        || name.trim_start_matches('[').trim_end_matches(']').parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
 /// Whether `given` is `secret`, in a time that does not depend on where they differ
@@ -172,7 +172,7 @@ impl FromRequestParts<AppState> for WorkerUser {
 /// custom header across sites without a CORS preflight, which this server never
 /// grants, so with it a cookie-authenticated change cannot come from another site
 /// (`SameSite=Strict` covers other sites, not other ports or subdomains).
-pub const CLIENT_HEADER: &str = "x-requested-with";
+const CLIENT_HEADER: &str = "x-requested-with";
 
 /// Whether a request may act with its credentials: a read, a bearer token (the
 /// desktop app, workers, sync; no browser sends one by itself), or a cookie with
@@ -211,7 +211,7 @@ impl<S: Send + Sync> FromRequestParts<S> for SameOriginUpgrade {
 /// to: its `Host` (or the URI's authority), or a host that a reverse proxy forwarded
 /// (`X-Forwarded-Host`, `Forwarded: host=`), which no page can set on a WebSocket.
 /// Ports count; a scheme's default port is the same as none.
-pub fn same_origin(headers: &HeaderMap, uri: &Uri) -> bool {
+fn same_origin(headers: &HeaderMap, uri: &Uri) -> bool {
     let Some(origin) = headers.get(header::ORIGIN) else { return true };
     let Some((origin, default_port)) = origin.to_str().ok().and_then(origin_authority) else { return false };
     let own = |host: &str| {

@@ -3,7 +3,7 @@
 //! The crawler computes what they store: metadata, rule results, path-pattern
 //! matches, thumbnails and CLIP vectors.
 
-#![allow(clippy::type_complexity)] // row tuples
+#![expect(clippy::type_complexity, reason = "row tuples")]
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
@@ -84,10 +84,11 @@ pub struct Diff {
     pub consumed: Vec<String>,
 }
 
-pub(crate) fn append_warning(current: Option<String>, text: &str) -> Option<String> {
+/// `current` with the warning line `text`, unless it has it already.
+pub(crate) fn append_warning(current: Option<String>, text: &str) -> String {
     match current {
-        Some(w) if !w.is_empty() => Some(if w.contains(text) { w } else { format!("{w}\n{text}") }),
-        _ => Some(text.to_string()),
+        Some(w) if !w.is_empty() => if w.contains(text) { w } else { format!("{w}\n{text}") },
+        _ => text.to_string(),
     }
 }
 
@@ -136,7 +137,7 @@ pub fn diff(
         if h.starts_with("fallback:") {
             out.unreadable.push(p.clone());
             if let Some(ex) = existing.get_mut(p) {
-                let w = append_warning(ex.2.clone(), WARNING_UNREADABLE);
+                let w = Some(append_warning(ex.2.clone(), WARNING_UNREADABLE));
                 if w != ex.2 {
                     tx.execute("UPDATE models SET warning = ?2, updated_at = ?3 WHERE id = ?1", params![ex.0, w, utc_now_text()])?;
                     ex.2 = w;
@@ -421,7 +422,7 @@ fn apply_pattern(tx: &Transaction, row: &mut ModelRow, ex: &Extracted) -> Result
             }
             "sculptor_name" if falsy_id(row.sculptor_id) => row.sculptor_id = Some(lookup(tx, "sculptors", value)?),
             "collection_name" if falsy_id(row.collection_id) => {
-                row.collection_id = Some(lookup(tx, "collections", value)?)
+                row.collection_id = Some(lookup(tx, "collections", value)?);
             }
             "subcollection_name" if falsy_id(row.subcollection_id) => match row.collection_id {
                 Some(col) => row.subcollection_id = Some(subcollection(tx, value, col)?),
@@ -515,10 +516,10 @@ fn new_values(tx: &Transaction, cfg: &UpsertConfig, input: &UpsertInput, ch: &Ch
         scales = Some(ch.scales.iter().map(|s| lookup(tx, "scales", s)).collect::<Result<_>>()?);
     }
     if cfg.warn_low_compression && row.compression_rate.is_some_and(|r| r >= cfg.low_compression_threshold) {
-        row.warning = append_warning(row.warning.take(), WARNING_LOW_COMPRESSION);
+        row.warning = Some(append_warning(row.warning.take(), WARNING_LOW_COMPRESSION));
     }
     if input.hash.starts_with("fallback:") {
-        row.warning = append_warning(row.warning.take(), WARNING_UNREADABLE);
+        row.warning = Some(append_warning(row.warning.take(), WARNING_UNREADABLE));
     }
     // _assign_metadata
     row.title = ch.title.clone();
@@ -553,7 +554,7 @@ fn new_values(tx: &Transaction, cfg: &UpsertConfig, input: &UpsertInput, ch: &Ch
 /// The model's images, from what was just read; the thumbnails go in `puts`, and
 /// the replaced images' store keys in `drops` (for [`drop_unused_thumbs`] after
 /// the commit). A new image keeps the place of the old one with its name.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn replace_images<'a>(
     tx: &Transaction,
     store: Option<&ThumbStore>,
@@ -725,7 +726,7 @@ impl Outside {
     }
 
     fn is_gone(&self, i: usize) -> bool {
-        !Path::new(&crate::relpath::on_disk(&self.rows[i].path)).exists()
+        !Path::new(&relpath::on_disk(&self.rows[i].path)).exists()
     }
 }
 
@@ -753,8 +754,8 @@ pub fn collect_missing(
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get::<_, Option<bool>>(5)?.unwrap_or(false))))?
         .collect::<Result<_>>()?;
     let gone = |library: Option<i64>, path: &str| match listed {
-        Some((id, keys)) if library == Some(id) => !keys.contains(&crate::relpath::path_key(path)),
-        _ => !Path::new(&crate::relpath::on_disk(path)).exists(),
+        Some((id, keys)) if library == Some(id) => !keys.contains(&path_key(path)),
+        _ => !Path::new(&relpath::on_disk(path)).exists(),
     };
     let in_scope = |library: Option<i64>, path: &str| {
         listed.is_some_and(|(id, _)| library == Some(id))
@@ -1170,9 +1171,9 @@ mod tests {
     fn python_round_and_warnings() {
         assert_eq!(round4(0.12345), 0.1235); // 0.12345 is just above the tie in binary
         assert_eq!(round4(2.0 / 3.0), 0.6667);
-        assert_eq!(append_warning(None, "x"), Some("x".into()));
-        assert_eq!(append_warning(Some("a".into()), "x"), Some("a\nx".into()));
-        assert_eq!(append_warning(Some("a\nx".into()), "x"), Some("a\nx".into()));
+        assert_eq!(append_warning(None, "x"), "x");
+        assert_eq!(append_warning(Some("a".into()), "x"), "a\nx");
+        assert_eq!(append_warning(Some("a\nx".into()), "x"), "a\nx");
         assert_eq!(ref_ids(&["12".into(), "0000/7.jpg".into(), "bad".into()]), vec![12, 7]);
     }
 
@@ -1212,7 +1213,7 @@ mod tests {
             (4, "locked/unseen.zip", "h4", 10, false),
             (5, "b/flagged-gone.zip", "h5", 10, true),
         ]);
-        let listed: HashSet<String> = ["C:/lib/a/here.zip", "C:/lib/b/flagged-back.zip"].iter().map(|p| crate::relpath::path_key(p)).collect();
+        let listed: HashSet<String> = ["C:/lib/a/here.zip", "C:/lib/b/flagged-back.zip"].iter().map(|p| path_key(p)).collect();
         let scan = collect_missing(&conn, Some((1, &listed)), &["C:/lib/locked".to_string()], "C:/lib", &[]).unwrap();
         assert_eq!(ids(&scan.missing), [2, 5], "gone, flagged or not; never the unreadable folder's");
         assert_eq!(scan.back, [3]);

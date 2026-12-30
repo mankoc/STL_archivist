@@ -5,11 +5,11 @@ use super::*;
 // ── importing a library ──────────────────────────────────────────────────────
 
 /// Where packages are taken apart (`<data dir>/import/<name>/`).
-pub(super) const IMPORT_DIR: &str = "import";
+const IMPORT_DIR: &str = "import";
 /// Marks a package taken apart, its database brought to this version.
-pub(super) const STAGED: &str = "staged";
+const STAGED: &str = "staged";
 /// The thumbnails a package from before libraries leaves behind (JSON ids).
-pub(super) const DROPPED: &str = "dropped_thumbnails.json";
+const DROPPED: &str = "dropped_thumbnails.json";
 
 /// Clears [`Library::importing`] when the import ends, however it ends.
 struct Importing<'a>(&'a Library);
@@ -22,7 +22,7 @@ impl Drop for Importing<'_> {
 
 /// Take package `name` apart (once; another package's leftovers go) and bring
 /// its database to this version. Returns its folder.
-pub(super) fn stage_package(lib: &Library, job: &Job, src: &std::path::Path, name: &str) -> Result<std::path::PathBuf, String> {
+fn stage_package(lib: &Library, job: &Job, src: &std::path::Path, name: &str) -> Result<std::path::PathBuf, String> {
     use stl_core::backup::{self, Parts};
     let staging = lib.config.data_dir.join(IMPORT_DIR);
     let dir = staging.join(name);
@@ -67,7 +67,7 @@ pub(super) fn stage_package(lib: &Library, job: &Job, src: &std::path::Path, nam
     }
     if let Some(p) = report.paths {
         lib.job_log(job, format!("The package is from before libraries: its archive paths were moved to {} librar(ies).", p.libraries));
-        let ids: Vec<u64> = stl_core::storage::crawl::ref_ids(&p.thumbnail_refs);
+        let ids: Vec<u64> = storage::crawl::ref_ids(&p.thumbnail_refs);
         std::fs::write(dir.join(DROPPED), serde_json::to_string(&ids).expect("ids serialise")).map_err(|e| e.to_string())?;
     }
     std::fs::write(dir.join(STAGED), b"").map_err(|e| e.to_string())?;
@@ -75,7 +75,7 @@ pub(super) fn stage_package(lib: &Library, job: &Job, src: &std::path::Path, nam
 }
 
 /// Pre-import backups kept: older ones go after each import.
-pub(super) const KEEP_PRE_IMPORT: usize = 3;
+const KEEP_PRE_IMPORT: usize = 3;
 
 pub(super) fn yes() -> bool {
     true
@@ -126,9 +126,9 @@ pub(super) fn import_library(
     }
     let found: usize = rows.iter().map(|r| r.found + r.case_only).sum();
     let summary = format!("{} folder(s), {found} of {models} archive(s) found", rows.len());
-    let mut preview = crate::jobs::ImportPreview { name: name.to_string(), folders: rows, models, applied: false };
+    let mut preview = ImportPreview { name: name.to_string(), folders: rows, models, applied: false };
     if !apply || job.stopped() {
-        job.set_result(crate::jobs::JobResult::Import(preview));
+        job.set_result(JobResult::Import(preview));
         return Ok(format!("{summary} (checked only)"));
     }
 
@@ -167,7 +167,7 @@ pub(super) fn import_library(
     let _ = std::fs::remove_dir_all(lib.config.data_dir.join(IMPORT_DIR));
     prune_pre_import(&lib.config.data_dir);
     preview.applied = true;
-    job.set_result(crate::jobs::JobResult::Import(preview));
+    job.set_result(JobResult::Import(preview));
     lib.job_log(job, format!("Imported{before}."));
     Ok(format!("{summary}; imported"))
 }
@@ -202,10 +202,10 @@ fn check_folder(
     f: &storage::libraries::Folder,
     plan: &[storage::libraries::Rooted],
     groups: &[storage::libraries::Group],
-) -> Result<crate::jobs::ImportFolder, String> {
+) -> Result<ImportFolder, String> {
     use storage::libraries::{count_found, foreign_rel};
     let new_root = plan.iter().find(|p| p.id == f.id).map_or_else(|| f.root.clone(), |p| p.new.clone());
-    let mut row = crate::jobs::ImportFolder {
+    let mut row = ImportFolder {
         uuid: f.uuid.clone(),
         name: f.name.clone(),
         library: groups.iter().find(|g| Some(g.id) == f.group_id).map(|g| g.name.clone()).unwrap_or_default(),
@@ -301,7 +301,7 @@ pub(super) fn sync(lib: &Library, job: &Job, remote: i64, direction: crate::sync
 }
 
 /// This library becomes a copy of the remote's.
-pub(super) fn sync_pull(lib: &Library, job: &Job, r: &crate::sync::Stored, client: &crate::sync::Remote) -> Result<String, String> {
+fn sync_pull(lib: &Library, job: &Job, r: &crate::sync::Stored, client: &crate::sync::Remote) -> Result<String, String> {
     lib.job_log(job, format!("Pulling the library of {} ({})…", r.name, r.url));
     // Only the changed rows when this library can be fingerprinted and the
     // remote can make a delta; else (or when the changes do not fit) all of it.
@@ -326,7 +326,7 @@ pub(super) fn sync_pull(lib: &Library, job: &Job, r: &crate::sync::Stored, clien
 }
 
 /// One pull: with `blocks` (the fingerprints' id there), only the changes.
-pub(super) fn pull_once(lib: &Library, job: &Job, r: &crate::sync::Stored, client: &crate::sync::Remote, blocks: Option<&str>) -> Result<String, String> {
+fn pull_once(lib: &Library, job: &Job, r: &crate::sync::Stored, client: &crate::sync::Remote, blocks: Option<&str>) -> Result<String, String> {
     use crate::api::backups;
     let keys = lib.thumbs.blob_keys().map_err(|e| format!("thumbnail store: {e}"))?;
     let have = client.send_keys(&keys)?;
@@ -351,7 +351,7 @@ pub(super) fn pull_once(lib: &Library, job: &Job, r: &crate::sync::Stored, clien
 }
 
 /// The remote's library becomes a copy of this one.
-pub(super) fn sync_push(lib: &Library, job: &Job, r: &crate::sync::Stored, client: &crate::sync::Remote) -> Result<String, String> {
+fn sync_push(lib: &Library, job: &Job, r: &crate::sync::Stored, client: &crate::sync::Remote) -> Result<String, String> {
     lib.job_log(job, format!("Pushing this library to {} ({})…", r.name, r.url));
     let theirs = client.blocks()?;
     if theirs.is_none() {
@@ -367,7 +367,7 @@ pub(super) fn sync_push(lib: &Library, job: &Job, r: &crate::sync::Stored, clien
 }
 
 /// One push: with `theirs` (the remote's fingerprints), only the changes.
-pub(super) fn push_once(lib: &Library, job: &Job, r: &crate::sync::Stored, client: &crate::sync::Remote, theirs: Option<&storage::delta::State>) -> Result<String, String> {
+fn push_once(lib: &Library, job: &Job, r: &crate::sync::Stored, client: &crate::sync::Remote, theirs: Option<&storage::delta::State>) -> Result<String, String> {
     use crate::api::backups;
     let have = client.blob_keys()?;
     let name = backups::new_name().replace(".7z", "_push.7z");
@@ -423,7 +423,7 @@ pub(super) fn sync_export(lib: &Library, job: &Job, have: &str, blocks: Option<&
 }
 
 /// What a sync's package holds, for the log.
-pub(super) fn package_text(p: &stl_core::backup::SyncPackage) -> String {
+fn package_text(p: &stl_core::backup::SyncPackage) -> String {
     let database = match p.delta {
         Some(d) => format!("only the changes ({} of {} row(s))", d.rows, d.total),
         None => "the whole database".into(),
@@ -432,7 +432,7 @@ pub(super) fn package_text(p: &stl_core::backup::SyncPackage) -> String {
 }
 
 /// Keep the newest [`KEEP_PRE_IMPORT`] pre-import backups (a sync makes one each time).
-pub(super) fn prune_pre_import(data_dir: &std::path::Path) {
+fn prune_pre_import(data_dir: &std::path::Path) {
     let folder = crate::api::backups::dir(data_dir);
     let mut names: Vec<String> = std::fs::read_dir(&folder)
         .map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| crate::api::backups::valid(n) && n.ends_with("_pre_import.7z")).collect())
@@ -445,7 +445,7 @@ pub(super) fn prune_pre_import(data_dir: &std::path::Path) {
 
 /// The package's library settings (when it has them), keeping this server's
 /// trash folder, a path here.
-pub(super) fn import_settings(data_dir: &std::path::Path, staged: &std::path::Path) -> Result<(), String> {
+fn import_settings(data_dir: &std::path::Path, staged: &std::path::Path) -> Result<(), String> {
     use serde_json::{Map, Value};
     let file = stl_core::backup::SETTINGS_FILE;
     let Ok(bytes) = std::fs::read(staged.join(file)) else { return Ok(()) };

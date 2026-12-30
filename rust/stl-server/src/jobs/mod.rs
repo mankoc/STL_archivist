@@ -128,7 +128,7 @@ pub struct Job {
     log: Mutex<VecDeque<String>>,
     stop: AtomicBool,
     ctl: Control,
-    result: Mutex<Option<crate::jobs::JobResult>>,
+    result: Mutex<Option<JobResult>>,
     /// Archive paths whose folders' sidecars need a refresh once the job ends.
     sidecars: Mutex<Vec<String>>,
     changes: Mutex<JobChanges>,
@@ -136,11 +136,11 @@ pub struct Job {
 
 impl Job {
     /// What a finder job found (`None` for other jobs, or until it finishes).
-    pub fn result(&self) -> Option<crate::jobs::JobResult> {
+    pub fn result(&self) -> Option<JobResult> {
         self.result.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    fn set_result(&self, v: crate::jobs::JobResult) {
+    fn set_result(&self, v: JobResult) {
         *self.result.lock().unwrap_or_else(|e| e.into_inner()) = Some(v);
     }
 

@@ -299,7 +299,7 @@ fn size_limit(name: &str) -> u64 {
 /// The archive's catalog and its `.url` and `info.json` members, with its first
 /// `max_images` images and PDFs (PDFs only with `pdfs`; `None`: every one; in a solid
 /// archive, reading stops after the last member wanted). `None` where the catalog cannot be read.
-pub(crate) fn extract_native(path: &str, unrar: &str, max_images: Option<usize>, pdfs: bool) -> Option<Extracted> {
+fn extract_native(path: &str, unrar: &str, max_images: Option<usize>, pdfs: bool) -> Option<Extracted> {
     let members = archive::list_members(Path::new(path)).ok()?;
     Some(extract_listed(path, &members, unrar, max_images, pdfs))
 }
@@ -504,7 +504,7 @@ fn slicer_preview(path: &str, members: Option<&Vec<archive::ArchiveMember>>, cfg
 }
 
 /// A thumbnail of the archive's largest model file, drawn (`render`): `(image name, jpeg)`.
-pub fn rendered_preview(path: &str, members: Option<&Vec<archive::ArchiveMember>>, cfg: &CrawlConfig) -> Option<(String, Vec<u8>)> {
+fn rendered_preview(path: &str, members: Option<&Vec<archive::ArchiveMember>>, cfg: &CrawlConfig) -> Option<(String, Vec<u8>)> {
     let listed;
     let members = match members {
         Some(m) => m,
@@ -1739,10 +1739,10 @@ mod tests {
     /// A host that records the embedding requests and the warnings it gets.
     #[derive(Default)]
     struct Recorder {
-        embeds: std::sync::Mutex<Vec<usize>>,
-        warnings: std::sync::Mutex<Vec<String>>,
+        embeds: Mutex<Vec<usize>>,
+        warnings: Mutex<Vec<String>>,
         /// Everything the crawl reported, in order.
-        events: std::sync::Mutex<Vec<String>>,
+        events: Mutex<Vec<String>>,
         /// What a PDF's first page gives (`None`: no PDF library).
         pdf: Option<Vec<u8>>,
         /// Stop requested from the start.
@@ -1825,7 +1825,7 @@ mod tests {
         w.finish().unwrap();
         let db = dir.path().join("lib.db");
         storage::migrate(&db, &storage::Vectors::default()).unwrap();
-        let store = crate::thumbstore::ThumbStore::open(&dir.path().join("thumbs")).unwrap();
+        let store = ThumbStore::open(&dir.path().join("thumbs")).unwrap();
         let cfg = CrawlConfig {
             source_dir: crate::winpath::native(&folder.to_string_lossy()),
             recurse: true,
@@ -2042,7 +2042,7 @@ endsolid
         // A record without a list, as older versions left them.
         conn.execute_batch("DELETE FROM stl_files; UPDATE models SET stl_list_hash = NULL").unwrap();
         // Only the time changes: the catalog is read again, and the hash is the same.
-        let mtime = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        let mtime = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
         std::fs::File::options().write(true).open(&path).unwrap().set_modified(mtime).unwrap();
 
         let summary = crawl(&db, None, &cfg, &Recorder::default()).unwrap();
@@ -2180,7 +2180,7 @@ endsolid
                 max_thumb_size: 64,
                 max_workers: 1,
                 render_previews,
-                warn: rules::Checks { no_images: true, ..rules::Checks::default() },
+                warn: Checks { no_images: true, ..Checks::default() },
                 ..Default::default()
             };
             crawl(&db, Some(&store), &cfg, &Recorder::default()).unwrap();
@@ -2228,7 +2228,7 @@ endsolid
                 max_thumb_size: 64,
                 max_workers: 1,
                 slicer_previews,
-                warn: rules::Checks { no_images: true, ..rules::Checks::default() },
+                warn: Checks { no_images: true, ..Checks::default() },
                 ..Default::default()
             };
             crawl(&db, Some(&store), &cfg, &Recorder::default()).unwrap();

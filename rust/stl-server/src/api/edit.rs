@@ -464,7 +464,7 @@ pub async fn clear_warnings(State(lib): State<AppState>, me: CurrentUser, Json(r
     editor(&me)?;
     let paths = lib
         .run(move |lib| {
-            let changed = lib.db.with_tx(|tx| stl_core::storage::maintenance::clear_warnings(tx, &req.ids))?;
+            let changed = lib.db.with_tx(|tx| maintenance::clear_warnings(tx, &req.ids))?;
             Ok::<_, ApiError>(lib.db.with(|c| model_editor::archive_paths(c, &changed))?.into_values().collect::<Vec<_>>())
         })
         .await?;
@@ -492,7 +492,7 @@ pub async fn set_check(State(lib): State<AppState>, me: CurrentUser, Json(req): 
         return Err(ApiError::bad_request("at most 100000 models"));
     }
     let models = lib
-        .run(move |lib| Ok::<_, ApiError>(lib.db.with_tx(|tx| stl_core::storage::maintenance::set_needs_check(tx, &req.ids, req.needs_check))?.len()))
+        .run(move |lib| Ok::<_, ApiError>(lib.db.with_tx(|tx| maintenance::set_needs_check(tx, &req.ids, req.needs_check))?.len()))
         .await?;
     Ok(Json(Changed { models }))
 }

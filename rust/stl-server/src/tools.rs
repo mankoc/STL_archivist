@@ -29,7 +29,7 @@ use pdfium_render::prelude::{PdfRenderConfig, Pdfium};
 
 use crate::config::Config;
 
-pub const MODEL_FILENAME: &str = "clip_image_encoder.onnx";
+const MODEL_FILENAME: &str = "clip_image_encoder.onnx";
 /// Images per inference call (`ai_embeddings_batch_size`'s default).
 pub const BATCH: usize = 32;
 
@@ -313,7 +313,7 @@ fn helper(exe: &Path, task: &str) -> Command {
 
 /// Run `cmd` with `input` on its standard input: its standard output, when it ends well
 /// within `timeout` (else it is killed) with at most `max_output` bytes.
-pub fn run_limited(mut cmd: Command, input: &[u8], timeout: Duration, max_output: usize) -> Result<Vec<u8>, String> {
+fn run_limited(mut cmd: Command, input: &[u8], timeout: Duration, max_output: usize) -> Result<Vec<u8>, String> {
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     let mut child = cmd.spawn().map_err(|e| format!("cannot start the helper: {e}"))?;
     stl_proc::end_with_parent(&child);

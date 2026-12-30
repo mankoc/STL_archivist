@@ -24,11 +24,11 @@ use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer
 use image::{AnimationDecoder, ImageDecoder, ImageFormat};
 
 /// JPEG quality, as `THUMB_QUALITY` in `thumbnailer.py`.
-pub const QUALITY: u8 = 75;
+const QUALITY: u8 = 75;
 /// Animated thumbnails with more frames are stored as a still JPEG.
-pub const GIF_MAX_FRAMES: usize = 60;
+const GIF_MAX_FRAMES: usize = 60;
 /// Animated thumbnails larger than this are stored as a still JPEG.
-pub const GIF_MAX_BYTES: usize = 2 * 1024 * 1024;
+const GIF_MAX_BYTES: usize = 2 * 1024 * 1024;
 /// How much larger than its target a JPEG is decoded at least, in quarters of the target: the
 /// Lanczos pass that follows needs some detail to spare. For hashes and embeddings twice, as
 /// Pillow's `reducing_gap=2.0`: their stored values depend on it.
@@ -41,7 +41,7 @@ const STORED_GAP: u32 = 8;
 const THUMBNAIL_GAP: u32 = 5;
 /// An animated GIF whose screen is wider or taller stays a still image: every frame
 /// is decoded at the full screen size, and a tiny file may declare 65535×65535.
-pub const GIF_MAX_SIDE: u32 = 4096;
+const GIF_MAX_SIDE: u32 = 4096;
 
 #[derive(Debug)]
 pub enum ThumbError {
@@ -84,7 +84,7 @@ impl Rgb {
 
 /// `Image.thumbnail`'s target size for a `width` x `height` image fitting in
 /// `max` x `max`, or `None` when it already fits (no resize).
-pub fn fit_size(width: u32, height: u32, max: u32) -> Option<(u32, u32)> {
+fn fit_size(width: u32, height: u32, max: u32) -> Option<(u32, u32)> {
     let (x, y) = (max as f64, max as f64);
     if max >= width && max >= height {
         return None;

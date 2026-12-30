@@ -8,9 +8,10 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use super::Result;
 use super::writes::{
-    EditError, Row, assign_scales_ext, assign_tags_ext, clean, load_row, lookup, py_int, py_strip, release_date,
-    set_collection, set_subcollection, split_list, store_row, subcollection, tag,
+    EditError, Row, assign_scales_ext, assign_tags_ext, clean, load_row, lookup, py_strip, set_collection,
+    set_subcollection, split_list, store_row, subcollection, tag,
 };
+use crate::pyunicode::py_int;
 use crate::path_pattern::{format_release_date, parse_release_date};
 use crate::winpath::WinPath;
 
@@ -203,7 +204,7 @@ pub fn save_model_editor(tx: &Transaction, model_id: i64, f: &EditorForm) -> ERe
     new.title = opt_stripped(&f.title);
     new.creator = opt_stripped(&f.creator);
     new.source = opt_stripped(&f.source);
-    (new.release_year, new.release_month) = release_date(py_strip(&f.date))?;
+    (new.release_year, new.release_month) = parse_release_date(py_strip(&f.date));
     assign_scales_ext(tx, model_id, &f.scales, true)?;
     new.presupports = opt_stripped(&f.presupports);
     new.url = opt_stripped(&f.url);
@@ -419,7 +420,7 @@ pub struct MassPlan {
 }
 
 /// `resolve_tokens`: `{token}` -> `ctx[token]`, unknown tokens unchanged.
-pub fn resolve_tokens(value: &str, ctx: &[(String, String)]) -> String {
+fn resolve_tokens(value: &str, ctx: &[(String, String)]) -> String {
     use std::sync::LazyLock;
     static TOKEN: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"\{(\w+)\}").unwrap());
     TOKEN
@@ -587,7 +588,7 @@ impl Replacer {
 
 /// Which of the `extracted` fields (with a value) model `id` has already: those a mass edit
 /// replaces with `overwrite`, and leaves alone without it (as `apply_extracted` judges them).
-pub fn filled_fields(conn: &rusqlite::Connection, id: i64, extracted: &[(String, String)]) -> EResult<Vec<String>> {
+pub fn filled_fields(conn: &Connection, id: i64, extracted: &[(String, String)]) -> EResult<Vec<String>> {
     let Some((row, _)) = load_row(conn, id)? else { return Ok(Vec::new()) };
     let set = |v: Option<i64>| v.is_some_and(|n| n != 0);
     Ok(extracted
@@ -630,10 +631,10 @@ fn apply_extracted(tx: &Transaction, row: &mut Row, extracted: &[(String, String
                 }
             }
             "sculptor_name" if should(row.sculptor_id.is_none_or(|i| i == 0)) => {
-                row.sculptor_id = Some(lookup(tx, "sculptors", value)?)
+                row.sculptor_id = Some(lookup(tx, "sculptors", value)?);
             }
             "collection_name" if should(row.collection_id.is_none_or(|i| i == 0)) => {
-                row.collection_id = Some(lookup(tx, "collections", value)?)
+                row.collection_id = Some(lookup(tx, "collections", value)?);
             }
             "subcollection_name" if should(row.subcollection_id.is_none_or(|i| i == 0)) => match row.collection_id {
                 Some(col) => row.subcollection_id = Some(subcollection(tx, value, col)?),
@@ -647,12 +648,12 @@ fn apply_extracted(tx: &Transaction, row: &mut Row, extracted: &[(String, String
                 }
             },
             "sequence" if should(row.sequence.is_none_or(|s| s == 0)) => {
-                if let Some(n) = py_int(value)? {
+                if let Some(n) = py_int(value) {
                     row.sequence = Some(n);
                 }
             }
             "release_name" if should(row.release_id.is_none_or(|i| i == 0)) => {
-                row.release_id = Some(lookup(tx, "releases", value)?)
+                row.release_id = Some(lookup(tx, "releases", value)?);
             }
             _ => {}
         }
@@ -699,7 +700,7 @@ pub fn mass_save(tx: &Transaction, plan: &MassPlan) -> EResult<()> {
         let extracted = plan.path_results.get(&mid).map(Vec::as_slice).unwrap_or(&[]);
         apply_extracted(tx, &mut row, extracted, plan.overwrite)?;
         let ctx = token_context(&row, archive_path.as_deref().unwrap_or_default(), extracted);
-        apply_manual(&mut row, &plan.manual, &ctx)?;
+        apply_manual(&mut row, &plan.manual, &ctx);
         apply_names(tx, &mut row, plan, &ctx)?;
         if apply_scale {
             set_scales(tx, mid, plan)?;
@@ -742,7 +743,7 @@ fn token_context(row: &Row, archive_path: &str, extracted: &[(String, String)]) 
 }
 
 /// The typed fields: a template resolved against `ctx` (empty clears), `None` clears.
-fn apply_manual(row: &mut Row, manual: &[(String, Option<String>)], ctx: &[(String, String)]) -> EResult<()> {
+fn apply_manual(row: &mut Row, manual: &[(String, Option<String>)], ctx: &[(String, String)]) {
     for (attr, value) in manual {
         match value {
             None if attr == "release_date" => {
@@ -753,14 +754,13 @@ fn apply_manual(row: &mut Row, manual: &[(String, Option<String>)], ctx: &[(Stri
             Some(t) => {
                 let resolved = resolve_tokens(t, ctx);
                 if attr == "release_date" {
-                    (row.release_year, row.release_month) = release_date(&resolved)?;
+                    (row.release_year, row.release_month) = parse_release_date(&resolved);
                 } else {
                     set_text_field(row, attr, (!resolved.is_empty()).then_some(resolved));
                 }
             }
         }
     }
-    Ok(())
 }
 
 /// The named fields (release, collection and subcollection, category, sculptor):

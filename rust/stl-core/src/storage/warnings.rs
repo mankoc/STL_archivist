@@ -15,15 +15,15 @@ use super::crawl::{WARNING_LOW_COMPRESSION, WARNING_UNREADABLE};
 use super::names::{WARNING_MISMATCH, WARNING_NEEDS};
 use crate::rules::{WARNING_NESTED, WARNING_NO_IMAGES, WARNING_NO_PRINTABLE, WARNING_PRESUPPORTED};
 
-pub const PRESUPPORTED: &str = "presupported";
+const PRESUPPORTED: &str = "presupported";
 pub const NO_IMAGES: &str = "no_images";
-pub const NESTED: &str = "nested";
-pub const NO_PRINTABLE: &str = "no_printable";
-pub const LOW_COMPRESSION: &str = "low_compression";
-pub const UNREADABLE: &str = "unreadable";
-pub const NAME_MISMATCH: &str = "name_mismatch";
+const NESTED: &str = "nested";
+const NO_PRINTABLE: &str = "no_printable";
+const LOW_COMPRESSION: &str = "low_compression";
+const UNREADABLE: &str = "unreadable";
+const NAME_MISMATCH: &str = "name_mismatch";
 /// The line is [`WARNING_NEEDS`] and the fields: the fields are its detail.
-pub const NAME_NEEDS: &str = "name_needs";
+const NAME_NEEDS: &str = "name_needs";
 
 /// Every code and the text of its line (the start of it for [`NAME_NEEDS`]), in the filter
 /// pane's order.
@@ -64,7 +64,7 @@ fn select(id: &str, w: &str, from: &str) -> String {
 }
 
 /// The library's triggers: `(name, sql)`, as `sqlite_schema` keeps them.
-pub static TRIGGERS: LazyLock<Vec<(&'static str, String)>> = LazyLock::new(|| {
+static TRIGGERS: LazyLock<Vec<(&'static str, String)>> = LazyLock::new(|| {
     let body = format!(
         "BEGIN DELETE FROM model_warnings WHERE model_id = new.id; \
          INSERT INTO model_warnings (model_id, code, detail) {}; END",

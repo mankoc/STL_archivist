@@ -16,7 +16,7 @@ use crate::auth::CurrentUser;
 use crate::{ApiError, AppState};
 
 /// Closest images considered (`image_similarity.MAX_RESULT_IMAGES`).
-pub const MAX_RESULT_IMAGES: usize = 1024;
+const MAX_RESULT_IMAGES: usize = 1024;
 
 #[derive(Deserialize, utoipa::IntoParams)]
 #[serde(deny_unknown_fields)]

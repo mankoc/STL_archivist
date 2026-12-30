@@ -99,7 +99,7 @@ pub fn read_members_with(path: &Path, names: &[String], unrar: &str) -> Result<V
 /// asked for (the readers stop at those sizes): a backstop for every caller, which
 /// still checks what it asks for. Members past it are left out, as members the
 /// reader cannot read are.
-pub const MAX_READ_BYTES: u64 = 2 << 30;
+const MAX_READ_BYTES: u64 = 2 << 30;
 
 /// Why members were left out for [`MAX_READ_BYTES`].
 const OVER_READ_LIMIT: &str = "the members asked for are larger than 2 GiB in all";

@@ -13,7 +13,7 @@ use crate::archive::{self, ArchiveMember};
 use crate::rules::MemberPath;
 
 /// The largest slicer file read for its picture.
-pub const SIZE_LIMIT: u64 = 64 * 1024 * 1024;
+const SIZE_LIMIT: u64 = 64 * 1024 * 1024;
 /// The largest picture taken from one.
 const PICTURE_LIMIT: u64 = 16 * 1024 * 1024;
 /// The largest picture decoded (pixels), against a header that lies.
@@ -22,7 +22,7 @@ const PIXEL_LIMIT: u64 = 16 * 1024 * 1024;
 const TRIES: usize = 3;
 
 /// The suffixes of the files read for a picture.
-pub const SUFFIXES: &[&str] = &[".3mf", ".gcode", ".gco", ".bgcode"];
+const SUFFIXES: &[&str] = &[".3mf", ".gcode", ".gco", ".bgcode"];
 
 /// Whether member `name` is a file a picture can be taken from.
 pub fn is_source(name: &str) -> bool {

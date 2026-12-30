@@ -282,7 +282,7 @@ async fn a_new_library_takes_archives_as_their_sidecars_describe_them() {
     let id = submit(&first, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy()})).await;
     wait(&first, &ed, id).await;
     assert!(root.join("Studio").join("METADATA.7z").is_file());
-    let to_check = |lib: &common::TestLib| count(lib, "SELECT count(*) FROM models WHERE needs_check");
+    let to_check = |lib: &TestLib| count(lib, "SELECT count(*) FROM models WHERE needs_check");
     assert!(to_check(&first) >= 2, "the archives a crawl adds wait to be checked");
     assert_eq!(to_check(&first), count(&first, "SELECT count(*) FROM models"));
     // Marked checked, they stay so when crawled again.
@@ -491,7 +491,7 @@ async fn crawls_leave_other_libraries_alone_but_find_moves_from_them() {
     for dir in [&first, &second] {
         std::fs::create_dir_all(dir).unwrap();
     }
-    let zip = |path: &std::path::Path, text: &[u8]| write_zip(path, &[("a.stl", text)]);
+    let zip = |path: &Path, text: &[u8]| write_zip(path, &[("a.stl", text)]);
     zip(&first.join("Moves.zip"), b"solid moves");
     zip(&first.join("Renamed.zip"), b"solid renamed");
     zip(&first.join("Gone.zip"), b"solid gone");

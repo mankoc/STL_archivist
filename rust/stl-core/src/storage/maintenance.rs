@@ -11,10 +11,10 @@ use crate::control::Control;
 use crate::winpath::WinPath;
 
 pub const STATUS_OK: &str = "OK";
-pub const STATUS_MISSING: &str = "Missing";
-pub const STATUS_FLAGGED: &str = "Flagged Missing";
-pub const STATUS_MODIFIED: &str = "Modified";
-pub const STATUS_DUPLICATE: &str = "Duplicate";
+const STATUS_MISSING: &str = "Missing";
+const STATUS_FLAGGED: &str = "Flagged Missing";
+const STATUS_MODIFIED: &str = "Modified";
+const STATUS_DUPLICATE: &str = "Duplicate";
 
 /// One result row (`_result_row`).
 #[derive(Debug, Clone, PartialEq)]

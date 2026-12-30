@@ -17,8 +17,8 @@ use crate::Library;
 use crate::error::db_err;
 use crate::library_settings::LibrarySettings;
 
-pub const STATUS_MOVED: &str = "Moved (in DB)";
-pub const STATUS_FOUND: &str = "Found";
+const STATUS_MOVED: &str = "Moved (in DB)";
+const STATUS_FOUND: &str = "Found";
 const RETIRED_WARNING_SUPPORTS: &str = "Archive with supports";
 const WARNING_UNREADABLE: &str = "Unreadable archive";
 const WARNING_BATCH: usize = 200;

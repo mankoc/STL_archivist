@@ -87,6 +87,7 @@ mod imp {
     struct Job(HANDLE);
     // SAFETY: a job handle may be used from any thread.
     unsafe impl Send for Job {}
+    // SAFETY: as above, and it never changes once made.
     unsafe impl Sync for Job {}
 
     fn job() -> Option<&'static Job> {
@@ -105,7 +106,7 @@ mod imp {
                     h,
                     JobObjectExtendedLimitInformation,
                     (&raw const info).cast(),
-                    std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                    size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
                 );
                 (ok != 0).then_some(Job(h))
             }
@@ -113,19 +114,19 @@ mod imp {
         .as_ref()
     }
 
-    pub fn in_background() {
+    pub(crate) fn in_background() {
         use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
         // SAFETY: a plain call on this thread's own pseudo handle.
         unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
     }
 
-    pub fn attach(child: &Child) -> bool {
+    pub(crate) fn attach(child: &Child) -> bool {
         let Some(job) = job() else { return false };
         // SAFETY: both handles are valid for the duration of the call.
         unsafe { AssignProcessToJobObject(job.0, child.as_raw_handle() as HANDLE) != 0 }
     }
 
-    pub fn limit_memory(bytes: u64) -> bool {
+    pub(crate) fn limit_memory(bytes: u64) -> bool {
         use windows_sys::Win32::System::JobObjects::JOB_OBJECT_LIMIT_PROCESS_MEMORY;
         use windows_sys::Win32::System::Threading::GetCurrentProcess;
         // SAFETY: as in `job`; the job's handle stays open for the life of the process (a
@@ -142,7 +143,7 @@ mod imp {
                 h,
                 JobObjectExtendedLimitInformation,
                 (&raw const info).cast(),
-                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
             );
             set != 0 && AssignProcessToJobObject(h, GetCurrentProcess()) != 0
         }

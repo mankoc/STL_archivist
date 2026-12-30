@@ -116,7 +116,7 @@ pub const FACETS: &[&str] = &["creator", "tag", "source", "date", "presupports",
 pub const GROUPS: &[&str] = &["creator", "tag", "source", "date", "sculptor", "collection", "subcollection", "category", "release", "scale", "presupports", "rating", "warning"];
 
 /// A search plan's filter as the browser's [`FilterSpec`].
-pub fn filter_spec(filter: Option<&Value>) -> Result<FilterSpec, String> {
+fn filter_spec(filter: Option<&Value>) -> Result<FilterSpec, String> {
     let mut spec = FilterSpec::default();
     let Some(filter) = filter.filter(|f| !f.is_null()) else { return Ok(spec) };
     let object = filter.as_object().ok_or("the filter is not an object")?;
@@ -198,7 +198,7 @@ pub fn candidate_names(conn: &Connection, question: &str, cap: usize) -> rusqlit
 }
 
 /// The query views `sql` plans read: `(name, select)`. Paths are relative to their library.
-pub const VIEWS: &[(&str, &str)] = &[
+const VIEWS: &[(&str, &str)] = &[
     (
         "v_models",
         "SELECT id, title, creator, source, sculptor_name AS sculptor, collection_name AS collection, \
@@ -215,7 +215,7 @@ pub const VIEWS: &[(&str, &str)] = &[
 
 /// Every view's columns: `(view, column, meaning, example)`. The card, the runner's
 /// checks and the docs come from this one list.
-pub const CARD: &[(&str, &str, &str, &str)] = &[
+const CARD: &[(&str, &str, &str, &str)] = &[
     ("v_models", "id", "model id", "42"),
     ("v_models", "title", "model name", "Batman Bust"),
     ("v_models", "creator", "who published it (studio or artist)", "Stalyn Quito"),
@@ -252,7 +252,7 @@ pub const CARD: &[(&str, &str, &str, &str)] = &[
 ];
 
 /// Make the query views as temporary views on `conn` (the runner's own connection).
-pub fn create_views(conn: &Connection) -> rusqlite::Result<()> {
+fn create_views(conn: &Connection) -> rusqlite::Result<()> {
     for (name, select) in VIEWS {
         conn.execute_batch(&format!("CREATE TEMP VIEW IF NOT EXISTS {name} AS {select}"))?;
     }
@@ -260,7 +260,7 @@ pub fn create_views(conn: &Connection) -> rusqlite::Result<()> {
 }
 
 /// The views and their columns, as the prompt shows them.
-pub fn schema_card() -> String {
+fn schema_card() -> String {
     let mut out = String::new();
     for (view, _) in VIEWS {
         out.push_str(&format!("{view}:\n"));
@@ -272,7 +272,7 @@ pub fn schema_card() -> String {
 }
 
 /// Worked examples: `(question, plan)`.
-pub const EXAMPLES: &[(&str, &str)] = &[
+const EXAMPLES: &[(&str, &str)] = &[
     ("find me models of batman from stalyn quito", r#"{"kind":"search","query":"title=\"batman\" AND creator=\"Stalyn Quito\"","summary_hint":"Batman models by Stalyn Quito"}"#),
     ("dragons that are not presupported", r#"{"kind":"search","query":"tags=\"dragon\"","filter":{"include":{"presupports":["No"]}},"summary_hint":"Dragons without presupports"}"#),
     ("models from 2024 without images", r#"{"kind":"search","query":"","filter":{"include":{"date":[{"year":2024}],"warning":["no_images"]}},"summary_hint":"2024 models without images"}"#),
@@ -354,7 +354,7 @@ pub fn open_for_plans(path: &std::path::Path) -> rusqlite::Result<Connection> {
 }
 
 /// One read-only statement, stopped after `limit`, at most [`MAX_ROWS`] rows.
-pub fn run_sql(conn: &Connection, sql: &str, limit: Duration) -> Result<Answer, String> {
+fn run_sql(conn: &Connection, sql: &str, limit: Duration) -> Result<Answer, String> {
     let head = sql.trim_start().to_ascii_uppercase();
     if !head.starts_with("SELECT") && !head.starts_with("WITH") {
         return Err("only a SELECT may run".into());
@@ -385,7 +385,7 @@ pub fn run_sql(conn: &Connection, sql: &str, limit: Duration) -> Result<Answer, 
             if out.len() == MAX_ROWS {
                 return Ok((out, true));
             }
-            out.push((0..columns.len()).map(|i| cell(r.get_ref(i)?)).collect::<rusqlite::Result<Vec<_>>>()?);
+            out.push((0..columns.len()).map(|i| r.get_ref(i).map(cell)).collect::<rusqlite::Result<Vec<_>>>()?);
         }
         Ok((out, false))
     })();
@@ -398,14 +398,15 @@ pub fn run_sql(conn: &Connection, sql: &str, limit: Duration) -> Result<Answer, 
     }
 }
 
-fn cell(v: ValueRef) -> rusqlite::Result<Value> {
-    Ok(match v {
+/// A value of a result row as JSON; long texts are cut.
+fn cell(v: ValueRef) -> Value {
+    match v {
         ValueRef::Null => Value::Null,
         ValueRef::Integer(i) => json!(i),
         ValueRef::Real(f) => json!(f),
         ValueRef::Text(t) => Value::String(String::from_utf8_lossy(t).chars().take(500).collect()),
         ValueRef::Blob(b) => Value::String(format!("<{} bytes>", b.len())),
-    })
+    }
 }
 
 #[cfg(test)]

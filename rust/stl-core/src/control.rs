@@ -80,7 +80,7 @@ impl Control {
         self.pause.store(paused, Ordering::Relaxed);
     }
 
-    pub fn is_paused(&self) -> bool {
+    fn is_paused(&self) -> bool {
         self.pause.load(Ordering::Relaxed)
     }
 

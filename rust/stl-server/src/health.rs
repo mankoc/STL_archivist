@@ -13,7 +13,7 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The address of the server's status page: `url` as given, else built from the address the
 /// server binds (`--bind`, `STL_BIND`, the default), a wildcard address asked on loopback.
-pub fn status_url(url: Option<&str>, bind: Option<&str>) -> Result<String, String> {
+fn status_url(url: Option<&str>, bind: Option<&str>) -> Result<String, String> {
     if let Some(u) = url {
         return Ok(format!("{}/api/auth/status", u.trim_end_matches('/')));
     }

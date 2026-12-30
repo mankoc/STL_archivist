@@ -58,7 +58,7 @@ impl std::fmt::Debug for Secret {
 }
 
 /// The shortest secret taken: the desktop sends 64 hex digits (32 random bytes).
-pub const LOCAL_SECRET_MIN: usize = 32;
+const LOCAL_SECRET_MIN: usize = 32;
 
 /// `server.json` → `"compute"` (or `STL_COMPUTE`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]

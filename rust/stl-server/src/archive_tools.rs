@@ -102,7 +102,7 @@ pub fn rescan_models(lib: &Library, ctl: &Control, log: &dyn Fn(String), ids: &[
     let read = |path: &str, size, mtime, hash: &str| rescan::rescan(path, size, mtime, hash, &opts);
     each_archive(lib, &settings, ctl, ids, read, |_, id, path, read| {
         let applied = match read {
-            Ok(values) => lib.db.with_tx(|tx| Ok::<_, rusqlite::Error>(jobs_db::apply_rescan(tx, id, &values))).map_err(db_err)?.map_err(|e| e.to_string()),
+            Ok(values) => lib.db.with_tx(|tx| Ok::<_, rusqlite::Error>(jobs_db::apply_rescan(tx, id, &values))).map_err(db_err)?.map_err(|e| e.clone()),
             Err(e) => Err(e),
         };
         match applied {

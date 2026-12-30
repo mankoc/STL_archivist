@@ -85,7 +85,7 @@ pub struct ExportRequest {
 /// One CSV field: quoted when it holds a separator, a quote or a line break. Text a
 /// spreadsheet would run as a formula (starting with `=`, `+`, `-`, `@`, a tab or a
 /// carriage return) gets a leading `'`.
-pub fn csv_field(v: &Value) -> String {
+fn csv_field(v: &Value) -> String {
     let text = match v {
         Value::Null => return String::new(),
         Value::String(s) if s.starts_with(['=', '+', '-', '@', '\t', '\r']) => format!("'{s}"),
@@ -100,7 +100,7 @@ pub fn csv_field(v: &Value) -> String {
 }
 
 /// One CSV line (CRLF ended, as RFC 4180 has it).
-pub fn csv_line<'a>(values: impl IntoIterator<Item = &'a Value>) -> String {
+fn csv_line<'a>(values: impl IntoIterator<Item = &'a Value>) -> String {
     let mut line = values.into_iter().map(csv_field).collect::<Vec<_>>().join(",");
     line.push_str("\r\n");
     line

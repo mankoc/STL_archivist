@@ -207,7 +207,7 @@ fn read_from(f: &mut Source, wanted: &[String], mut budget: super::ReadBudget) -
             Err(err) => return Err(err),
         }
     }
-    let out: Vec<_> = to_read.iter().zip(read).filter(|(_, d)| !d.is_empty()).map(|((name, _), d)| (name.to_string(), d)).collect();
+    let out: Vec<_> = to_read.iter().zip(read).filter(|(_, d)| !d.is_empty()).map(|((name, _), d)| ((*name).clone(), d)).collect();
     match skipped {
         Some(why) if out.is_empty() => Err(ArchiveError::Unsupported(why)),
         _ => Ok(out),

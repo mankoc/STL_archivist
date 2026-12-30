@@ -15,7 +15,7 @@ use tokio::sync::Notify;
 use crate::Library;
 use crate::library_settings::LibrarySettings;
 
-pub const DEBOUNCE: Duration = Duration::from_millis(1500);
+const DEBOUNCE: Duration = Duration::from_millis(1500);
 
 /// A sidecar is one file, rewritten whole, thumbnails included. How long to wait
 /// after exports that took `took`, so that big folders aren't rewritten back to

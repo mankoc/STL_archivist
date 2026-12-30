@@ -64,7 +64,7 @@ pub fn rescan(path: &str, old_size: Option<i64>, old_mtime: Option<i64>, old_has
     };
     let mut warning = Some(warnings).filter(|w| !w.is_empty());
     if opts.low_compression.is_some_and(|t| compression_rate.is_some_and(|r| r >= t)) {
-        warning = append_warning(warning, WARNING_LOW_COMPRESSION);
+        warning = Some(append_warning(warning, WARNING_LOW_COMPRESSION));
     }
     let stl_files = names
         .iter()

@@ -647,7 +647,7 @@ fn catalog(f: &mut Source) -> Result<Catalog, ArchiveError> {
 }
 
 /// The catalog (`RarFile.infolist()` minus directories), in archive order.
-pub fn list_members(path: &Path) -> Result<Vec<ArchiveMember>, ArchiveError> {
+pub(super) fn list_members(path: &Path) -> Result<Vec<ArchiveMember>, ArchiveError> {
     Ok(catalog(&mut Source::open(path)?)?
         .entries
         .into_iter()

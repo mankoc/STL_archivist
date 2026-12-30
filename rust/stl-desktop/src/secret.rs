@@ -20,7 +20,7 @@ fn entry_for(user: &str) -> Option<keyring_core::Entry> {
 }
 
 /// The stored token, if any.
-pub fn get() -> Option<String> {
+pub(crate) fn get() -> Option<String> {
     #[cfg(any(windows, target_os = "macos"))]
     {
         entry()?.get_password().ok().filter(|t| !t.is_empty())
@@ -32,7 +32,7 @@ pub fn get() -> Option<String> {
 }
 
 /// Keep `token` in the store: whether it is there now.
-pub fn put(token: &str) -> bool {
+pub(crate) fn put(token: &str) -> bool {
     #[cfg(any(windows, target_os = "macos"))]
     {
         if get().as_deref() == Some(token) {
@@ -48,7 +48,7 @@ pub fn put(token: &str) -> bool {
 }
 
 /// Remove the stored token (none stored is fine).
-pub fn forget() {
+pub(crate) fn forget() {
     #[cfg(any(windows, target_os = "macos"))]
     if let Some(e) = entry() {
         let _ = e.delete_credential();

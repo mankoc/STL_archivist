@@ -61,7 +61,7 @@ pub struct ContentPair {
 /// A file found in more archives than this (a stock base, a support plate) is not counted
 /// as shared: it says little about two archives being the same, and its n² / 2 pairs would
 /// take minutes and gigabytes. It still counts in each archive's total.
-pub const COMMON_FILE_ARCHIVES: usize = 200;
+const COMMON_FILE_ARCHIVES: usize = 200;
 
 /// Archive pairs sharing `(file name, size)` entries with `overlap / max(total_a,
 /// total_b) >= threshold`, most similar first (ties by ids). `None` when stopped. Files in

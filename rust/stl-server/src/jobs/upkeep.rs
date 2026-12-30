@@ -13,7 +13,7 @@ pub(super) fn verify(lib: &Library, job: &Job) -> Result<String, String> {
     } else {
         lib.db.with_tx(|tx| maintenance::clear_missing(tx, &v.reappeared)).map_err(db_err)?
     };
-    let mut counts = std::collections::BTreeMap::<&str, usize>::new();
+    let mut counts = BTreeMap::<&str, usize>::new();
     for r in &v.results {
         *counts.entry(r.status).or_default() += 1;
         if r.status != maintenance::STATUS_OK {
@@ -29,7 +29,7 @@ pub(super) fn verify(lib: &Library, job: &Job) -> Result<String, String> {
 
 /// Logs a batch job's progress about every 5 % (and at the end), so the log of a
 /// long job shows it moving.
-pub(super) fn log_progress(lib: &Library, job: &Job, done: usize, total: usize, last: &mut usize, line: impl FnOnce() -> String) {
+fn log_progress(lib: &Library, job: &Job, done: usize, total: usize, last: &mut usize, line: impl FnOnce() -> String) {
     if done >= *last + (total / 20).max(1) || (done == total && done != *last) {
         *last = done;
         lib.job_log(job, format!("[{done}/{total}] {}", line()));
@@ -85,7 +85,7 @@ pub(super) fn prune_images(lib: &Library, job: &Job, keep: usize) -> Result<Stri
             let refs: Vec<u64> = excess.iter().map(|&i| i as u64).collect();
             lib.drop_thumbs(&refs).map_err(db_err)?;
             // Every model of the chunk has more than `keep` images: all were pruned.
-            let paths = lib.db.with(|c| stl_core::storage::model_editor::archive_paths(c, chunk)).map_err(db_err)?;
+            let paths = lib.db.with(|c| storage::model_editor::archive_paths(c, chunk)).map_err(db_err)?;
             job.touch_sidecars(paths.into_values());
         }
         models += pruned;
@@ -114,7 +114,7 @@ pub(super) fn remove_pdf_images(lib: &Library, job: &Job) -> Result<String, Stri
         lib.drop_thumbs(&refs).map_err(db_err)?;
         let mut owners: Vec<i64> = chunk.iter().map(|&(_, m)| m).collect();
         owners.dedup();
-        let paths = lib.db.with(|c| stl_core::storage::model_editor::archive_paths(c, &owners)).map_err(db_err)?;
+        let paths = lib.db.with(|c| storage::model_editor::archive_paths(c, &owners)).map_err(db_err)?;
         job.touch_sidecars(paths.into_values());
         removed += ids.len();
         job.ctl.advance(chunk.len() as u64);

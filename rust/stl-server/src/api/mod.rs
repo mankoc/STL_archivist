@@ -184,7 +184,7 @@ struct OperationIds;
 
 impl Modify for OperationIds {
     fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        for (path, item) in openapi.paths.paths.iter_mut() {
+        for (path, item) in &mut openapi.paths.paths {
             let name: String = path
                 .trim_start_matches("/api/")
                 .split('/')
@@ -297,7 +297,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/maintenance/remove-missing", post(maintenance::remove_missing))
         .route("/api/maintenance/removed", get(removed::list))
         .route("/api/maintenance/removed/{id}/restore", post(removed::restore))
-        .route("/api/maintenance/removed/{id}", axum::routing::delete(removed::delete))
+        .route("/api/maintenance/removed/{id}", delete(removed::delete))
         .route("/api/stats/library", get(stats::library))
         .route("/api/stats/column", get(stats::column))
         .route("/api/search/image", post(search::by_image).layer(DefaultBodyLimit::max(edit::MAX_IMAGE_BYTES)))

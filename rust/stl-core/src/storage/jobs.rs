@@ -1,7 +1,7 @@
 //! Archive jobs outside the crawl: the browser's Generate Thumbnails and Rescan,
 //! and Update Folders' cross-folder reconciliation and deferred-deletion clean-up.
 
-#![allow(clippy::type_complexity)] // row tuples
+#![expect(clippy::type_complexity, reason = "row tuples")]
 
 use std::collections::{HashMap, HashSet};
 
