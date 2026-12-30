@@ -361,6 +361,21 @@ CREATE TABLE not_presupported (
 "#,
         indexes: &[],
     },
+    // Files whose shape has supports, with the CRC-32 of the file looked at (`storage::supports`).
+    TableDdl {
+        name: "found_supports",
+        create: r#"
+CREATE TABLE found_supports (
+	model_id INTEGER NOT NULL,
+	name TEXT NOT NULL,
+	crc INTEGER NOT NULL,
+	PRIMARY KEY (model_id, name),
+	FOREIGN KEY(model_id) REFERENCES models (id) ON DELETE CASCADE
+)
+
+"#,
+        indexes: &[],
+    },
     TableDdl {
         name: "model_warnings",
         create: r#"

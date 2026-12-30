@@ -76,7 +76,7 @@ async fn files_warnings_rescan_and_thumbnails() {
         .map(|i| {
             let f = zip.by_index(i).unwrap();
             let supported = f.name().unwrap().contains("presupported");
-            json!({"name": f.name().unwrap(), "size": f.size(), "crc": format!("{:08x}", f.crc32()), "presupported": supported, "not_presupported": false})
+            json!({"name": f.name().unwrap(), "size": f.size(), "crc": format!("{:08x}", f.crc32()), "presupported": supported, "not_presupported": false, "supports_found": false})
         })
         .collect();
     want.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
@@ -139,7 +139,7 @@ async fn files_marked_as_not_presupported_stay_so() {
     assert_eq!(call(&lib.state, "POST", "/api/models/9999/not-presupported", Some(&ed), Some(body)).await.status, StatusCode::NOT_FOUND);
     assert_eq!(mark(&["other.stl"], true).await, StatusCode::BAD_REQUEST);
 
-    // One of the two: its presupports go, the warning stays for the other file alone.
+    // One of the two: its presupports go, the warning stays for the other file alone (only a folder's name tells of it).
     assert_eq!(mark(&[arm], true).await, StatusCode::NO_CONTENT);
     assert_eq!(state(), (raised.clone(), "No".into()));
     let w = call(&lib.state, "GET", &format!("/api/models/{id}/warnings"), Some(&ed), None).await.json();
@@ -175,6 +175,80 @@ async fn files_marked_as_not_presupported_stay_so() {
     // Taken away, both are detected again.
     assert_eq!(mark(&[stand, arm], false).await, StatusCode::NO_CONTENT);
     assert_eq!(state(), (raised, "Presupported".into()));
+}
+
+/// A binary STL of `n` pillars (1 mm wide, 7 mm high) under a slab.
+fn stl_on_pillars(n: usize) -> Vec<u8> {
+    let block = |lo: [f32; 3], hi: [f32; 3]| {
+        let c = move |i: usize| [0, 1, 2].map(|k| if i >> k & 1 == 1 { hi[k] } else { lo[k] });
+        [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]]
+            .into_iter()
+            .flat_map(move |[a, b, d, e]| [[c(a), c(b), c(d)], [c(a), c(d), c(e)]])
+    };
+    let mut triangles: Vec<[[f32; 3]; 3]> = block([0.0, 0.0, 6.0], [100.0, 20.0, 20.0]).collect();
+    for x in (0..n).map(|i| i as f32 * 2.0) {
+        triangles.extend(block([x, 5.0, 0.0], [x + 1.0, 6.0, 7.0]));
+    }
+    let mut out = vec![0; 80];
+    out.extend((triangles.len() as u32).to_le_bytes());
+    for t in triangles {
+        out.extend([0; 12]);
+        out.extend(t.iter().flatten().flat_map(|v| v.to_le_bytes()));
+        out.extend([0; 2]);
+    }
+    out
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn supports_are_found_by_shape() {
+    let lib = empty_library();
+    let (ed, viewer) = (lib.user("ed", Role::Editor), lib.user("vi", Role::Viewer));
+    let root = lib.dir.path().join("archives");
+    let archive = root.join("Knight.zip");
+    let (on_supports, plain, red) = (stl_on_pillars(40), stl_on_pillars(1), png([200, 0, 0]));
+    write_zip(&archive, &[("arm.stl", &on_supports), ("leg.stl", &plain), ("base_supported.stl", &plain), ("bad.stl", b"x"), ("__MACOSX/._arm.stl", b"x"), ("a.png", &red)]);
+    let crawl = json!({"kind": "crawl", "folder": root.to_string_lossy()});
+    run(&lib, &ed, crawl.clone()).await;
+    let id: i64 = scalar(&lib, "SELECT id FROM models");
+    let mark = async |name: &str| call(&lib.state, "POST", &format!("/api/models/{id}/not-presupported"), Some(&ed), Some(json!({"names": [name], "marked": true}))).await.status;
+    // Without the file whose name says it, nothing tells of supports.
+    assert_eq!(mark("base_supported.stl").await, StatusCode::NO_CONTENT);
+    let state = || (scalar::<Option<String>>(&lib, "SELECT warning FROM models"), scalar::<String>(&lib, "SELECT presupports FROM models"));
+    let raised = (Some("Models with presupported stl".to_string()), "Presupported".to_string());
+    assert_eq!(state(), (None, "No".into()));
+
+    let check = json!({"kind": "check_supports", "ids": [id]});
+    assert_eq!(call(&lib.state, "POST", "/api/jobs", Some(&viewer), Some(check.clone())).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(call(&lib.state, "POST", "/api/jobs", Some(&ed), Some(json!({"kind": "check_supports", "ids": []}))).await.status, StatusCode::BAD_REQUEST);
+    let v = run(&lib, &ed, check.clone()).await;
+    let said = "3 file(s) of 1 model(s) checked: 1 with supports, 1 of them not known from their names; 1 named as supported without any seen (see the log)";
+    assert_eq!(v["job"]["message"], said);
+    assert_eq!(state(), raised);
+    let files = call(&lib.state, "GET", &format!("/api/models/{id}/archive-files"), Some(&ed), None).await.json();
+    let found: Vec<&str> = files.as_array().unwrap().iter().filter(|f| f["supports_found"] == true).map(|f| f["name"].as_str().unwrap()).collect();
+    assert_eq!(found, ["arm.stl"]);
+
+    // It stays known, until the file in the archive is another.
+    for job in [json!({"kind": "rescan", "ids": [id]}), json!({"kind": "recheck_warnings", "warning": "presupported"}), check.clone()] {
+        run(&lib, &ed, job.clone()).await;
+        assert_eq!(state(), raised, "{job}");
+    }
+    write_zip(&archive, &[("arm.stl", &on_supports), ("leg.stl", &plain), ("a.png", &red)]);
+    run(&lib, &ed, crawl.clone()).await;
+    assert_eq!(state(), raised, "the archive changed, the file did not");
+    write_zip(&archive, &[("arm.stl", &plain), ("leg.stl", &plain), ("a.png", &red)]);
+    run(&lib, &ed, crawl).await;
+    assert_eq!(state(), (None, "No".into()));
+    assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM found_supports"), 0);
+
+    // A person's mark goes before what the check finds.
+    write_zip(&archive, &[("arm.stl", &on_supports), ("a.png", &red)]);
+    run(&lib, &ed, check.clone()).await;
+    assert_eq!(state(), raised);
+    run(&lib, &ed, json!({"kind": "rescan", "ids": [id]})).await;
+    assert_eq!(mark("arm.stl").await, StatusCode::NO_CONTENT);
+    run(&lib, &ed, check).await;
+    assert_eq!(state(), (None, "No".into()));
 }
 
 #[tokio::test(flavor = "multi_thread")]

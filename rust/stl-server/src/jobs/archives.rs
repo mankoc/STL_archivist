@@ -46,6 +46,18 @@ pub(super) fn generate_thumbnails(lib: &Library, job: &Job, ids: &[i64], max: Op
     Ok(format!("thumbnails generated for {} of {} model(s)", out.done, ids.len()))
 }
 
+/// Look for supports in the models' files.
+pub(super) fn check_supports(lib: &Library, job: &Job, ids: &[i64]) -> Result<String, String> {
+    let log = |line: String| lib.job_log(job, line);
+    let out = crate::archive_tools::check_supports(lib, &job.ctl, &log, ids)?;
+    job.touch_sidecars(out.touched);
+    let doubtful = if out.doubtful > 0 { format!("; {} named as supported without any seen (see the log)", out.doubtful) } else { String::new() };
+    Ok(format!(
+        "{} file(s) of {} model(s) checked: {} with supports, {} of them not known from their names{doubtful}",
+        out.files, out.models, out.supported, out.new
+    ))
+}
+
 /// Render missing previews: a picture drawn of each catalogued model without images, when
 /// its archive has a model file.
 pub(super) fn render_previews(lib: &Library, job: &Job) -> Result<String, String> {

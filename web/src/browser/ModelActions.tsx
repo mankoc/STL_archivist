@@ -16,6 +16,7 @@ import {
   IconFileZip,
   IconFolderOpen,
   IconFolders,
+  IconGrain,
   IconLink,
   IconListCheck,
   IconListDetails,
@@ -114,6 +115,9 @@ export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; wh
           </Menu.Item>
           <Menu.Item leftSection={<IconPhoto size={14} />} onClick={() => on.queueJob({ kind: "generate_thumbnails", ids }, "Thumbnail generation")}>
             Generate thumbnails
+          </Menu.Item>
+          <Menu.Item leftSection={<IconGrain size={14} />} onClick={() => on.queueJob({ kind: "check_supports", ids }, "Check for supports")} data-testid="check-supports">
+            Check for supports
           </Menu.Item>
           {moves && (
             <>

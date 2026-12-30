@@ -50,7 +50,8 @@ Version: 2026.53.2
   largest model file (STL, OBJ, 3MF…; also for older records with *Maintenance → Render missing
   previews*)
 - **Scale, presupport and warning detection** — scales such as `28mm`, `32mm`, `1/35` (a model
-  can have several); Lychee / Chitubox / presupported STL detection; warnings for archives
+  can have several); Lychee / Chitubox / presupported STL detection from file and folder names (many
+  spellings of *supported*), and on request from the files' shape (*Check for supports*); warnings for archives
   with presupported STLs, no images, no printable files (STL, OBJ, 3MF, Lychee, CHITUBOX; sliced
   files do not count), nested archives or (optionally) low compression or a file name that does not
   match its folder's path pattern, with *Warning

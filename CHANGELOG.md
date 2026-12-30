@@ -6,6 +6,11 @@ Notes up to 2026.53.2 were shortened on 2026-12-30. Their full text, with every 
 
 ## Unreleased
 
+- **Check for supports** (*Actions*, or right-click models): a job that unpacks their STL files and finds those with
+  print supports by their shape, whatever their names. They count as presupported from then on.
+- **More presupported files are recognised by name**: *supported* and *sup* anywhere in a file's name and in many
+  spellings (`Pre-supported_arm.stl`, `arm_Sup.stl`, `Suported`), and *unsupported* too (`NonSupport`, `Supportless`).
+  *Settings → Maintenance → Check presupport warning* applies it to the models already in the library.
 - **False positives of the presupport detection**: right-click a file or folder in the details pane's *Files* tab →
   *Not presupported (false positive)*. The warning and the model's presupports follow, and stay so after crawls and rescans.
 - **Remove files from inside an archive** (administrators; off until allowed in *Settings → Archive files*): tick files or

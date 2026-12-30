@@ -564,6 +564,7 @@ fn run(lib: &Library, job: &Job) -> Result<String, String> {
         JobRequest::Rescan { ids } => rescan(lib, job, &ids),
         JobRequest::GenerateThumbnails { ids, max_thumbnails } => generate_thumbnails(lib, job, &ids, max_thumbnails),
         JobRequest::DeleteFiles { ids } => delete_files(lib, job, &ids),
+        JobRequest::CheckSupports { ids } => check_supports(lib, job, &ids),
         JobRequest::RemoveArchiveFiles { id, names } => remove_archive_files(lib, job, id, &names),
         JobRequest::RenameFiles { ids } => rename_files(lib, job, &ids),
         JobRequest::SortFiles { ids, target_dir, pattern, missing } => {

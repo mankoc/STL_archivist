@@ -29,6 +29,7 @@ mod reads;
 pub mod relpath;
 pub mod render;
 pub mod pairs;
+pub mod pillars;
 pub mod previews;
 pub mod rescan;
 pub mod rules;

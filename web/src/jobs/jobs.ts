@@ -71,6 +71,7 @@ const KIND_LABEL: Record<string, string> = {
   relocate_library: "Move library",
   clear_library: "Delete all records",
   generate_thumbnails: "Generate thumbnails",
+  check_supports: "Check for supports",
   delete_files: "Delete files",
   remove_archive_files: "Remove files from an archive",
   sort_files: "Sort files",

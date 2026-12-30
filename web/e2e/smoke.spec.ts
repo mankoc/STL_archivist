@@ -370,6 +370,15 @@ test("mark a file as not presupported", async () => {
   await expect(pane.getByTestId("warning-sections")).toContainText("Models with presupported stl");
 });
 
+test("check models for supports", async () => {
+  await page.goto("/#/library");
+  await rows().filter({ hasText: "Orc" }).first().click({ button: "right" });
+  await page.getByTestId("check-supports").click();
+  await page.goto("/#/jobs");
+  // orc_supported.stl has no triangles: it is said to be unreadable, not to be without supports.
+  await expect(page.getByText(/1 file\(s\) of 1 model\(s\) checked: 0 with supports/).first()).toBeVisible();
+});
+
 test("open a page and a model from the command palette", async () => {
   await page.goto("/#/library");
   await page.keyboard.press("Control+K");

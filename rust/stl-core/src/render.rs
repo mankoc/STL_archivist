@@ -71,6 +71,19 @@ pub fn picture_of(name: &str, bytes: Vec<u8>, max_size: u32) -> Option<RgbImage>
     draw(&Placed::of(&scene), size)
 }
 
+/// The outlines of the model file `name` cut a little above its bottom ([`crate::pillars`]);
+/// none when it cannot be loaded.
+pub fn outlines_of(name: &str, bytes: Vec<u8>) -> Option<crate::pillars::Outlines> {
+    fn of(model: &impl Model) -> crate::pillars::Outlines {
+        crate::pillars::outlines(|| (0..model.len()).filter_map(|i| Some(model.triangle(i)?.0)))
+    }
+    if let Some(stl) = PlainStl::of(name, &bytes) {
+        return Some(of(&stl));
+    }
+    let scene = io::load_data(Path::new(name), io::Data::Owned(bytes), &LoadOptions::default()).ok()?;
+    Some(of(&Placed::of(&scene)))
+}
+
 // ── models ───────────────────────────────────────────────────────────────────
 
 /// Red, green and blue, 0 to 255.
