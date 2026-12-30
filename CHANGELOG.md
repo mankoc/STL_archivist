@@ -6,66 +6,16 @@ Notes up to 2026.53.2 were shortened on 2026-12-30. Their full text, with every 
 
 ## Unreleased
 
-- **Jobs run beside each other**, up to three at once, when they touch different archives: removing files from an archive
-  no longer waits for the crawl of another folder, and folders on different drives are crawled at the same time.
-- **Check for supports** (*Actions*, or right-click models): a job that unpacks their STL files and finds those with
-  print supports by their shape, whatever their names. They count as presupported from then on.
-- **More presupported files are recognised by name**: *supported* and *sup* anywhere in a file's name and in many
-  spellings (`Pre-supported_arm.stl`, `arm_Sup.stl`, `Suported`), and *unsupported* too (`NonSupport`, `Supportless`).
-  *Settings → Maintenance → Check presupport warning* applies it to the models already in the library.
-- **False positives of the presupport detection**: right-click a file or folder in the details pane's *Files* tab →
-  *Not presupported (false positive)*. The warning and the model's presupports follow, and stay so after crawls and rescans.
-- **Remove files from inside an archive** (administrators; off until allowed in *Settings → Archive files*): tick files or
-  folders in the details pane's *Files* tab, or right-click a thumbnail → *Mark its file for removal*, or let the button
-  under the *Models with presupported stl* warning tick all presupported STL files. A dialog
-  lists them, and can first check the shape of presupported files (off unless ticked), to keep those without supports;
-  the `.zip`, `.7z` or `.rar` is then written anew, checked and swapped in. The whole old archive always goes to
-  the trash folder, which must be set. Solid `.7z` archives are compressed again, several files at once; solid, locked, signed, encrypted and
-  multi-part `.rar` archives are refused.
-- **Settings → Archive files** is a new tab: sorting and renaming, deleting, removing files from archives, and the trash
-  folder, now chosen in the folder dialog.
-- **Dotted lines in the trees** (files, folders, filters, model viewer) lead from each folder to what is in it.
-- **Details pane:** the tabs no longer cover the text above them; drag the edge between the two parts (or ↑ / ↓).
-- **Faster crawls**, 1.2 to 4.4 times in tests, most on SSDs and for archives that hold only models: archives are read
-  ahead in fewer, larger requests, JPEGs are decoded at a reduced size, UnRAR starts faster, and pictures of models are
-  drawn 6 to 9 times as fast in less memory. *Parallel workers* is as many as the server has processors (up to 32) unless
-  you set it, at a low priority. The log ends with where the time went.
-- **Faster large libraries** (60,000 models): the Folders tab opens in 0.1 s instead of 0.8 s, a folder's filter pane
-  takes 0.06 s instead of 1.8 s, a cell edit shows at once, typo-tolerant search takes about half the time, and
-  similar titles are found in 0.5 s instead of 23 s.
-- **Backups in seconds instead of minutes,** still ordinary `.7z` files; restoring is faster too.
-- **Sidecars** are written only when their content changes, up to eight folders at once.
-- **Desktop app:** a local library opens sooner, and the window remembers pane widths, colours and search options (each
-  start used to look like a new site).
-- **Find a folder:** a search box above the tree in the Folders tab.
-- **AI jobs can ask about several models at once** (*Settings → Library → AI tagger*, 1 to 8).
-- **Signed updates:** the desktop app installs only updates signed with StlArchivist's release key. Versions up to 2026.52.2
-  open the release page instead: install this one by hand.
-- **Deleted files and settings are safer:** *Delete files* keeps the record of an archive it cannot find (its drive may be
-  away); a damaged `settings.json` is no longer replaced by the defaults on the next save; and crawls leave out a trash
-  folder inside a library, so deleted archives do not come back. With the trash folder on but none chosen, *Delete files*
-  asks for one instead of deleting for good.
-- **Security:**
-  - A Windows server no longer opens network paths (`\\host\share\…`) named in a sidecar or by an editor, unless they lie
-    in the library's folders.
-  - The *OpenAI-compatible endpoint*'s key is removed when its address moves to another server; enter it again.
-  - Adding a sync server over plain `http://` warns, and removing one signs out there.
-  - One address gets at most two of the four password checks at a time.
-  - Debian package: `/var/lib/stlarchivist` is private to the service (use `sudo` to copy backups out), which has fewer
-    rights.
-- **For server owners:** add `X-Forwarded-Proto` to an nginx set up from the old example, and `cap_drop` and
-  `no-new-privileges` to your `compose.yml` if you like. Docker's `latest` moves only once a release is published. A
-  `rar.ini` or `.rarrc` no longer affects what the server reads.
-- **Fixed:** a folder or archive renamed in letter case only got a second record on Windows (*Find duplicate entries* lists
-  old ones); notifications covered *Save* and *Apply*; *Unreadable archive* showed 0 under a filter; stopping an AI job
-  listed the question cut short as an error; a job cancelled as it started could run on; a crawl names what an interrupted
-  removal of files left behind. On Linux, folders that differ only in letter case are told apart.
-- **API:** `/api/filter-tree` has a new `folders` (names, depths, counts per library folder), without `path_counts`,
-  `scoped_path_counts`, `scoped_folders` and `new_folders`; a model's images carry `archive_file`; the job
-  `remove_archive_files`. `PUT /api/settings/library` is gone: use `PATCH`.
-- **Development:** faster tests, Docker and installer builds; stricter Rust lints; long components, files and functions
-  split; every shared item documented; a critical advisory in the build tools stops a release. Finished plans and reviews
-  are removed: the rules still in force are in `docs/data-format.md`, open work in `docs/notes/`.
+- **Remove files from inside an archive**, such as presupported files or wrong images. The original goes to the trash
+  folder. Administrators only; allow it in *Settings → Archive files*.
+- **Better presupport detection**, by file name and by the model's shape.
+- **Faster:** crawls run 1.2 to 4.4 times as fast in our tests, large libraries respond sooner, and backups take seconds.
+- **Up to three jobs at once**, when they work on different archives.
+- **Safer deleting:** records stay when a drive is disconnected, and trashed archives do not come back.
+- **Easier browsing:** folder search, dotted lines in the trees, and a details pane you can resize.
+
+**Server owners:** if your nginx setup follows our old example, add `X-Forwarded-Proto`. In API scripts, replace
+`PUT /api/settings/library` with `PATCH`.
 
 ## 2026.52.2 — 2026-12-27
 
