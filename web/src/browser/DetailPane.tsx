@@ -60,6 +60,7 @@ import { ImageViewer, type ViewerImage } from "./ImageViewer";
 import { baseName } from "../format";
 import { ModelViewer } from "../viewer/ModelViewer";
 import classes from "./DetailPane.module.css";
+import { showError } from "../notify";
 
 /** Upload images to a model (multipart; the server makes the thumbnails, at the view capture size for `view`). */
 async function uploadImages(id: number, files: File[], view = false): Promise<Schemas["AddedImages"]> {
@@ -134,7 +135,6 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
   const path = (f.archive_path as string | null) ?? "";
   const title = (f.title as string) || baseName(path);
   const missing = f.is_missing === 1;
-  const notify = (err: unknown) => notifications.show({ color: "red", message: String(err) });
   // The print queue, a print and the rating: shown at once by the refreshed details, no notification.
   const mark = (change: PrintChange) => void setPrintMarks(queryClient, [id], change, true);
   const tags = String(f.tags ?? "")
@@ -163,7 +163,7 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
     try {
       unwrap(await api.PUT("/api/models/{id}/images/order", { params: { path: { id } }, body: { ids } }));
     } catch (err) {
-      notify((err as Error).message);
+      showError(err);
     }
     await refresh();
   };
@@ -218,7 +218,7 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
             </Menu.Target>
             <Menu.Dropdown>
               {opens.map((o) => (
-                <Menu.Item key={o.label} leftSection={<o.icon size={14} />} onClick={() => o.run().catch(notify)}>
+                <Menu.Item key={o.label} leftSection={<o.icon size={14} />} onClick={() => o.run().catch(showError)}>
                   {o.label}
                 </Menu.Item>
               ))}
@@ -344,7 +344,7 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
                               unwrap(await api.DELETE("/api/images/{id}", { params: { path: { id: img.id } } }));
                               await refresh();
                             } catch (err) {
-                              notify((err as Error).message);
+                              showError(err);
                             }
                           }}
                         >
@@ -369,7 +369,7 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
                     if (r.failed.length) notifications.show({ color: "yellow", message: `Not images: ${r.failed.join(", ")}` });
                     await refresh();
                   } catch (err) {
-                    notify((err as Error).message);
+                    showError(err);
                   }
                 }}
                 p="sm"

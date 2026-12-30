@@ -19,6 +19,8 @@ import { isMissing, isMoved, latestRecordsJob, type RecordRow, STATUS_COLOR, tar
 import { RemovedCard, showRemoved } from "./RemovedPackages";
 import { useStartJob } from "./useStartJob";
 import { count } from "../plural";
+import { showError } from "../notify";
+import { jobResultQuery } from "./queries";
 
 export function MaintenanceTab() {
   const user = useUser();
@@ -35,7 +37,7 @@ export function MaintenanceTab() {
       const r = unwrap(await api.POST("/api/maintenance/remove-missing"));
       showRemoved(queryClient, `${count(r.removed, "missing archive record")} removed.`, r.restore);
     } catch (err) {
-      notifications.show({ color: "red", title: "Could not remove", message: (err as Error).message });
+      showError(err, "Could not remove");
     }
   };
 
@@ -154,8 +156,7 @@ function RecordList({ job, editor, start }: { job: Job | undefined; editor: bool
   const queryClient = useQueryClient();
   const finished = job != null && !isActive(job);
   const detail = useQuery({
-    queryKey: ["job-result", job?.id],
-    queryFn: async () => unwrap(await api.GET("/api/jobs/{id}", { params: { path: { id: job!.id } } })),
+    ...jobResultQuery(job?.id),
     enabled: finished,
   });
   const result = detail.data?.result;
@@ -188,7 +189,7 @@ function RecordList({ job, editor, start }: { job: Job | undefined; editor: bool
       notifications.show({ message: `${count(r.merged, "record")} merged into their new location${r.errors ? `; ${r.errors} no longer exist` : ""}` });
       dropped(moved.map((m) => m.id));
     } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
+      showError(err);
     }
   };
   const remove = async (list: RecordRow[]) => {
@@ -199,7 +200,7 @@ function RecordList({ job, editor, start }: { job: Job | undefined; editor: bool
       showRemoved(queryClient, `${count(r.removed, "record")} removed${pruned ? `; unused lookups pruned: ${pruned}` : ""}`, r.restore);
       dropped(list.map((m) => m.id));
     } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
+      showError(err);
     }
   };
 

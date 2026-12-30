@@ -1,25 +1,27 @@
 // Starting a job from a page or tab, and following the last one started there.
-import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { api, unwrap } from "../api/client";
-import { addJob, type Job, type JobRequest } from "./jobs";
+import { showError } from "../notify";
+import type { JobRequest } from "./jobs";
+import { JOBS_QUERY, startJob } from "./queries";
 
-export function useStartJob() {
+/**
+ * Start jobs and follow the last one: `last` is its id until `forget`, `current` the job as the list has
+ * it now. `errorTitle` heads the notice when the server refuses one; `enabled: false` reads no job list
+ * (for users who may not start any).
+ */
+export function useStartJob({ errorTitle = "Could not start", enabled = true }: { errorTitle?: string; enabled?: boolean } = {}) {
   const queryClient = useQueryClient();
-  const jobs = useQuery({ queryKey: ["jobs"], queryFn: async () => unwrap(await api.GET("/api/jobs")) });
+  const jobs = useQuery({ ...JOBS_QUERY, enabled });
   const [last, setLast] = useState<number | null>(null);
   const start = async (request: JobRequest) => {
     try {
-      const job = unwrap(await api.POST("/api/jobs", { body: request }));
-      queryClient.setQueryData<Job[]>(["jobs"], (old) => addJob(old, job));
-      setLast(job.id);
+      setLast((await startJob(queryClient, request)).id);
     } catch (err) {
-      notifications.show({ color: "red", title: "Could not start", message: (err as Error).message });
+      showError(err, errorTitle);
     }
   };
-  /** The last job started here, as the job list has it now. */
   const current = (jobs.data ?? []).find((j) => j.id === last);
-  return { jobs: jobs.data, start, current };
+  return { jobs: jobs.data, start, last, current, forget: () => setLast(null) };
 }

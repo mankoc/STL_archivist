@@ -57,6 +57,8 @@ import classes from "./BrowserPage.module.css";
 import { count } from "../plural";
 import { showRemoved } from "../jobs/RemovedPackages";
 import { decodeLibrary, EMPTY_STATE, type LibraryState } from "./urlState";
+import { showError } from "../notify";
+import { LIBRARIES_QUERY, postJob } from "../jobs/queries";
 
 /** `sel` with `model` open: unchanged when it already is, else that model alone (none: nothing). */
 function opened(sel: Selection, model: number | null): Selection {
@@ -175,10 +177,10 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   }, [active]);
   const queueJob = async (body: JobRequest, what: string) => {
     try {
-      unwrap(await api.POST("/api/jobs", { body }));
+      await postJob(body);
       notifications.show({ message: `${what} queued: follow it on the Jobs page` });
     } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
+      showError(err);
     }
   };
   const user = useUser();
@@ -188,7 +190,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   const listed = tab === "folders" ? inFolder(filter, folder, subfolders) : filter;
   const query = { filter: listed, search, searchFields: searchOptions.fields, fuzzy: searchOptions.fuzzy, sort };
   const ids = useModelIds(query);
-  const libraries = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
+  const libraries = useQuery(LIBRARIES_QUERY);
   const order = ids.data ?? NO_IDS;
   // Only against a real list: while loading, or after an error (no placeholder then), nothing is pruned.
   // The same query giving a new list means an edit took models out of it: the next model opens
@@ -273,7 +275,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
       const r = unwrap(await api.POST("/api/models/clear-warnings", { body: { ids } }));
       notifications.show({ message: `Cleared the warnings of ${count(r.models, "model")}.` });
     } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
+      showError(err);
     }
   };
 
@@ -285,7 +287,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
       setSelection(NONE);
       await reloadAfterWrite(queryClient, ["ids", "rows", "tree"]);
     } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
+      showError(err);
     }
   };
 

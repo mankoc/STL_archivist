@@ -2,10 +2,10 @@
 // everyone's). Each start of a worker from the desktop app makes one; it opens only the
 // worker connection, and ending it disconnects that worker within a minute.
 import { Button, Card, Table, Text, Title } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, unwrap } from "../api/client";
+import { showError } from "../notify";
 
 const when = (secs: number) => new Date(secs * 1000).toLocaleString();
 
@@ -16,7 +16,7 @@ export function WorkerTokensCard() {
     try {
       unwrap(await api.DELETE("/api/workers/tokens/{id}", { params: { path: { id } } }));
     } catch (err) {
-      notifications.show({ color: "red", title: "Worker sessions", message: (err as Error).message });
+      showError(err, "Worker sessions");
     }
     await queryClient.invalidateQueries({ queryKey: ["worker-tokens"] });
   };

@@ -208,7 +208,8 @@ test `web_client_types_are_current` enforces it). Keep view logic testable as pu
 next to the component (`filters.ts`, `rowBlocks.ts`, `columns.ts`, `grid.ts`, …) with a
 vitest file. Tests run in Node; one that needs browser globals (`window`, `document`,
 `localStorage`) starts with `// @vitest-environment jsdom`. Query keys a library change invalidates are listed in `api/events.ts`
-(`LIBRARY_KEYS`). Per-user preferences go through `/api/me/settings`; `localStorage` only for
+(`LIBRARY_KEYS`). Read jobs and libraries with the queries of `jobs/queries.ts`, start jobs with its `startJob` or
+`useStartJob`, and show a failure with `showError` (`notify.ts`). Per-user preferences go through `/api/me/settings`; `localStorage` only for
 conveniences (wrap it in try/catch). Pages are hash routes (`shell/route.ts`).
 
 ## Desktop shell (`rust/stl-desktop`)

@@ -23,6 +23,8 @@ import { PatternTools } from "./PatternTools";
 import { SuggestInput } from "./SuggestInput";
 import classes from "./MassEditDrawer.module.css";
 import { count } from "../plural";
+import { showError } from "../notify";
+import { postJob } from "../jobs/queries";
 
 /** The `/api/editor/choices` list each typed field suggests from (none for the URL). */
 const MANUAL_CHOICES: Partial<Record<ManualField, string>> = { title: "titles", creator: "creators", source: "sources", release_date: "dates" };
@@ -102,10 +104,10 @@ export function MassEditDrawer({ ids, opened, onClose, pattern: given }: {
   const [aiOverwrite, setAiOverwrite] = useState(true);
   const aiFill = async () => {
     try {
-      const job = unwrap(await api.POST("/api/jobs", { body: { kind: "ai_fill", ids, overwrite: aiOverwrite } }));
+      const job = await postJob({ kind: "ai_fill", ids, overwrite: aiOverwrite });
       notifications.show({ title: "AI fill", message: `Queued for ${count(ids.length, "model")} (job #${job.id}); follow it on the Jobs page.` });
     } catch (err) {
-      notifications.show({ color: "red", title: "AI fill", message: (err as Error).message });
+      showError(err, "AI fill");
     }
   };
   const [pattern] = useDebouncedValue(form.pattern.trim(), 300);
@@ -138,7 +140,7 @@ export function MassEditDrawer({ ids, opened, onClose, pattern: given }: {
       await reloadAfterWrite(queryClient, ["rows", "tree", "model", "editor", "lookups"]);
       onClose();
     } catch (err) {
-      notifications.show({ color: "red", title: "Not saved", message: (err as Error).message });
+      showError(err, "Not saved");
     } finally {
       setSaving(false);
     }

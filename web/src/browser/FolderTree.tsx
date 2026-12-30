@@ -5,11 +5,11 @@ import { useQuery } from "@tanstack/react-query";
 import { defaultRangeExtractor, type Range, useVirtualizer } from "@tanstack/react-virtual";
 import { type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { api, unwrap } from "../api/client";
 import { countOf, cycleValue, type FilterSpec, type FilterTree, markOf } from "./filters";
 import classes from "./FilterPane.module.css";
 import { folderRows, type FolderRow, lostFolders, wayTo } from "./folderRows";
 import { ValueRow } from "./ValueRow";
+import { LIBRARIES_QUERY } from "../jobs/queries";
 
 interface Props {
   tree: FilterTree;
@@ -62,7 +62,7 @@ const paneOf = (el: HTMLElement | null) => el?.closest<HTMLElement>(`.${classes.
 /** The libraries, the roots of their folders and the folders below them. It scrolls with the
  * `.pane` it is in, of whose first child it is a part. */
 export function FolderTree({ tree, spec, onChange, onFolderMenu, pick, search = "" }: Props) {
-  const libraries = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) }).data;
+  const libraries = useQuery(LIBRARIES_QUERY).data;
   const chosen = pick?.chosen ?? null;
   // The way to the chosen folder is open (a link to the Folders tab).
   const [opened, setOpened] = useState(() => openTo(NONE, chosen));

@@ -38,6 +38,7 @@ import { STATUS_BAR_HEIGHT, StatusBar } from "./StatusBar";
 import { CommandPalette } from "./CommandPalette";
 import { UpdateBanner } from "./UpdateBanner";
 import { CHECK_UPDATES } from "./updates";
+import { JOBS_QUERY } from "../jobs/queries";
 
 // Loaded when opened: the browser is what nearly every visit needs.
 const HelpPage = lazy(() => import("../help/HelpPage").then((m) => ({ default: m.HelpPage })));
@@ -84,7 +85,7 @@ export function Shell({ user }: { user: Schemas["User"] }) {
   useJobNotices();
   const queryClient = useQueryClient();
   // Jobs queued or running: a badge on the Jobs button (kept current by the job events).
-  const jobs = useQuery({ queryKey: ["jobs"], queryFn: async () => unwrap(await api.GET("/api/jobs")) });
+  const jobs = useQuery(JOBS_QUERY);
   const underWay = activeCount(jobs.data);
   const [passwordOpen, password] = useDisclosure(false);
   const [aboutOpen, about] = useDisclosure(false);

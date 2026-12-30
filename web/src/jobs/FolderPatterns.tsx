@@ -3,7 +3,6 @@
 // or the library folder's. A folder's pattern is for the archives directly in it, not
 // those of its sub-folders.
 import { Button, Checkbox, Group, Loader, Stack, Text, TextInput } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -12,6 +11,7 @@ import { reloadAfterWrite } from "../api/events";
 import { SetPatternModal } from "../browser/SetPatternModal";
 import { folderRows } from "./folderRows";
 import { StoredPattern } from "./StoredPattern";
+import { showError } from "../notify";
 
 type Folder = Schemas["LibraryFolder"];
 
@@ -28,7 +28,7 @@ export function FolderPatterns({ folder, editor }: { folder: Folder; editor: boo
     try {
       unwrap(await api.PATCH("/api/libraries/folders/{id}", { params: { path: { id: folder.id } }, body }));
     } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
+      showError(err);
     }
     await reloadAfterWrite(queryClient, ["libraries", "folder-patterns"]);
   };

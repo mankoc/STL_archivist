@@ -1,11 +1,11 @@
 // Export the selection or every model the table lists, as CSV or JSON, with the table's
 // visible columns (exporting.ts).
 import { Button, Group, Modal, Radio, Stack, Text } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useState } from "react";
 
 import { count } from "../plural";
 import { downloadExport, type ExportRequest } from "./exporting";
+import { showError } from "../notify";
 
 export function ExportModal({ selected, total, query, fields, onClose }: {
   /** The models chosen (a selection, or a right-click's), when there are any. */
@@ -27,7 +27,7 @@ export function ExportModal({ selected, total, query, fields, onClose }: {
       await downloadExport({ ...target, format, columns: fields });
       onClose();
     } catch (err) {
-      notifications.show({ color: "red", title: "Export", message: (err as Error).message });
+      showError(err, "Export");
     } finally {
       setBusy(false);
     }

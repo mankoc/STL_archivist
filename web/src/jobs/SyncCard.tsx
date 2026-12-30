@@ -13,8 +13,8 @@ import { api, unwrap } from "../api/client";
 import { FolderPicker } from "./FolderPicker";
 import type { Job, JobRequest } from "./jobs";
 import { cleanRules, type Direction, lastSyncText, previewSummary, type RemoteInfo, type RuleRow, syncWarning, unencrypted } from "./sync";
+import { showError } from "../notify";
 
-const fail = (title: string) => (err: unknown) => notifications.show({ color: "red", title, message: (err as Error).message });
 const when = (unix: number) => new Date(unix * 1000).toLocaleString();
 
 export function SyncCard({ jobs, start }: { jobs: Job[] | undefined; start: (r: JobRequest) => Promise<void> }) {
@@ -37,7 +37,7 @@ export function SyncCard({ jobs, start }: { jobs: Job[] | undefined; start: (r: 
       setRemoving(null);
       await refresh();
     } catch (err) {
-      fail("Could not remove")(err);
+      showError(err, "Could not remove");
     }
   };
   return (
@@ -131,7 +131,7 @@ function AddRemote({ onClose }: { onClose: () => void }) {
       notifications.show({ message: `Signed in to ${form.name}. Set its folder rules before the first sync.` });
       onClose();
     } catch (err) {
-      fail("Could not add the server")(err);
+      showError(err, "Could not add the server");
     } finally {
       setBusy(false);
     }
@@ -166,7 +166,7 @@ function SignIn({ remote, onClose }: { remote: RemoteInfo; onClose: () => void }
       notifications.show({ message: `Signed in to ${remote.name} again.` });
       onClose();
     } catch (err) {
-      fail("Could not sign in")(err);
+      showError(err, "Could not sign in");
     } finally {
       setBusy(false);
     }
@@ -197,7 +197,7 @@ function Rules({ remote, onClose }: { remote: RemoteInfo; onClose: () => void })
       unwrap(await api.PATCH("/api/sync/remotes/{id}", { params: { path: { id: remote.id } }, body: { rules, backup_first: backupFirst } }));
       onClose();
     } catch (err) {
-      fail("Could not save")(err);
+      showError(err, "Could not save");
     }
   };
   return (

@@ -11,10 +11,7 @@ import { changedElsewhere, changedFields, formBody, type LibrarySettings, saveSe
 import { STATUS_BAR_HEIGHT } from "../shell/StatusBar";
 import { StickyActions } from "../shell/StickyActions";
 import { fetchFreeVisionModels, modelSlug } from "./openrouter";
-
-function fail(err: unknown) {
-  notifications.show({ color: "red", message: (err as Error).message });
-}
+import { showError } from "../notify";
 
 /** The settings that are on or off: the tab's checkboxes. */
 type Switch = { [K in keyof LibrarySettings]-?: LibrarySettings[K] extends boolean ? K : never }[keyof LibrarySettings];
@@ -55,7 +52,7 @@ export function LibrarySettingsForm({ editable }: { editable: boolean }) {
       queryClient.setQueryData(["settings"], saved);
       notifications.show({ message: "Library settings saved." });
     } catch (err) {
-      if (!changedElsewhere(err)) return fail(err);
+      if (!changedElsewhere(err)) return showError(err);
       keep.current = body;
       await queryClient.invalidateQueries({ queryKey: ["settings"] });
       notifications.show({
@@ -248,7 +245,7 @@ function OpenRouterSettings({ model, editable, onModel }: { model: string; edita
       setKey("");
       notifications.show({ message: value ? "OpenRouter API key saved." : "OpenRouter API key removed." });
     } catch (err) {
-      fail(err);
+      showError(err);
     }
   };
   return (
@@ -313,7 +310,7 @@ function OpenAiSettings({ model, editable, onModel }: { model: string; editable:
         forgotten ? { color: "orange", message: "Endpoint saved. It is another server, so enter its API key: the old key was removed." } : { message },
       );
     } catch (err) {
-      fail(err);
+      showError(err);
     }
   };
   return (

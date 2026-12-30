@@ -4,7 +4,6 @@
 import {
   ActionIcon, Autocomplete, Button, Card, Checkbox, Group, Modal, Radio, ScrollArea, Select, Stack, Table, Tabs, Text, TextInput, Tooltip,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { IconEdit, IconId, IconTrash } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -15,6 +14,7 @@ import { hasRole, useUser } from "../auth/user";
 import { dialogOf, useDialog } from "../dialog";
 import { SimilarModal } from "./SimilarModal";
 import { count } from "../plural";
+import { showError } from "../notify";
 
 type Kind = "tag" | "category" | "collection" | "subcollection" | "scale" | "sculptor" | "release";
 type Row = Schemas["LookupRow"];
@@ -28,10 +28,6 @@ const KINDS: { kind: Kind; label: string }[] = [
   { kind: "sculptor", label: "Sculptors" },
   { kind: "release", label: "Releases" },
 ];
-
-function fail(err: unknown) {
-  notifications.show({ color: "red", message: (err as Error).message });
-}
 
 export function LookupsPage() {
   return (
@@ -103,7 +99,7 @@ function LookupEditor({ kind }: { kind: Kind }) {
     try {
       await f();
     } catch (err) {
-      fail(err);
+      showError(err);
     }
     setChecked([]);
     await refresh();
@@ -207,7 +203,7 @@ function LookupEditor({ kind }: { kind: Kind }) {
                               const info = unwrap(await api.GET("/api/lookups/{kind}/{id}", { params: { path: { kind, id: r.id } } }));
                               open({ kind: "delete", row: r, info });
                             } catch (err) {
-                              fail(err);
+                              showError(err);
                             }
                           }}
                         >
@@ -352,7 +348,7 @@ function Authors() {
     try {
       unwrap(await api.POST("/api/authors", { body }));
     } catch (err) {
-      fail(err);
+      showError(err);
     }
     await refresh();
   };
@@ -470,7 +466,7 @@ function ProfileModal({ name, onClose, editable }: { name: string | null; onClos
                   unwrap(await api.PUT("/api/authors/profile", { params: { query: { name: name! } }, body: form }));
                   onClose();
                 } catch (err) {
-                  fail(err);
+                  showError(err);
                 }
               }}
             >

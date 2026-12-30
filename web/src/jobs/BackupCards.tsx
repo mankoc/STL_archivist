@@ -13,6 +13,7 @@ import { hourLabel, localOffset, SCHEDULES, WEEKDAYS } from "./backupSchedule";
 import { ImportDialog } from "./ImportDialog";
 import type { Job, JobRequest } from "./jobs";
 import { backupName } from "./transfer";
+import { showError } from "../notify";
 
 /**
  * Sidecars: whether the server writes them and with thumbnails (administrators;
@@ -30,7 +31,7 @@ export function SidecarCard({ editor, admin, start }: { editor: boolean; admin: 
       queryClient.setQueryData(["settings"], saved);
       notifications.show({ message: "Sidecar settings saved." });
     } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
+      showError(err);
     }
   };
   return (
@@ -88,7 +89,7 @@ function BackupSchedule() {
     try {
       queryClient.setQueryData(["settings"], await saveSettings(patch, false));
     } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
+      showError(err);
     }
   };
   const offset = localOffset();

@@ -11,9 +11,11 @@ import { useEffect, useState } from "react";
 import { api, unwrap } from "../api/client";
 import { PathText } from "../PathText";
 import { hasRole, useUser } from "../auth/user";
-import { addJob, isActive, type Job, type JobRequest, percent, progressText } from "../jobs/jobs";
+import { isActive, type Job, percent, progressText } from "../jobs/jobs";
 import { addTag, EMPTY_FIELDS, type Fields, fieldsOf, needsSuggestion, removeTag, SOURCES, suggestJob } from "./aiTagger";
 import { count } from "../plural";
+import { showError } from "../notify";
+import { jobResultQuery, JOBS_QUERY, startJob } from "../jobs/queries";
 
 const MAX_TAGS_KEY = "stl.ai.maxTags";
 
@@ -86,16 +88,6 @@ export function AiTaggerDrawer({ ids, opened, onClose }: { ids: number[]; opened
 /** The drawer's options, shared by both modes. */
 type Options = { maxTags: number; ignoreMeta: boolean; overwrite: boolean; collections: boolean };
 
-function useJobs() {
-  return useQuery({ queryKey: ["jobs"], queryFn: async () => unwrap(await api.GET("/api/jobs")) });
-}
-
-async function submit(queryClient: ReturnType<typeof useQueryClient>, body: JobRequest) {
-  const job = unwrap(await api.POST("/api/jobs", { body }));
-  queryClient.setQueryData<Job[]>(["jobs"], (old) => addJob(old, job));
-  return job;
-}
-
 function JobProgress({ job }: { job: Job }) {
   const pct = percent(job);
   return (
@@ -113,14 +105,13 @@ function JobProgress({ job }: { job: Job }) {
 function Review({ ids, options, onDone }: { ids: number[]; options: Options; onDone: () => void }) {
   const { maxTags, ignoreMeta, overwrite, collections } = options;
   const queryClient = useQueryClient();
-  const jobs = useJobs();
+  const jobs = useQuery(JOBS_QUERY);
   const [index, setIndex] = useState(0);
   const id = ids[Math.min(index, ids.length - 1)];
   const job = id != null ? suggestJob(jobs.data, id) : undefined;
   const finished = job != null && job.state === "done";
   const detail = useQuery({
-    queryKey: ["job-result", job?.id],
-    queryFn: async () => unwrap(await api.GET("/api/jobs/{id}", { params: { path: { id: job!.id } } })),
+    ...jobResultQuery(job?.id),
     enabled: finished,
   });
   const suggestion = detail.data?.result?.type === "ai_suggestion" ? detail.data.result : null;
@@ -143,9 +134,9 @@ function Review({ ids, options, onDone }: { ids: number[]; options: Options; onD
   const next = () => (index + 1 < ids.length ? setIndex(index + 1) : onDone());
   const suggest = async (target = id) => {
     try {
-      await submit(queryClient, { kind: "ai_suggest", id: target, max_tags: maxTags, ignore_meta: ignoreMeta, collections });
+      await startJob(queryClient, { kind: "ai_suggest", id: target, max_tags: maxTags, ignore_meta: ignoreMeta, collections });
     } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
+      showError(err);
     }
   };
   const save = async () => {
@@ -158,7 +149,7 @@ function Review({ ids, options, onDone }: { ids: number[]; options: Options; onD
       next();
       if (following != null && needsSuggestion(suggestJob(jobs.data, following))) void suggest(following);
     } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
+      showError(err);
     } finally {
       setSaving(false);
     }
@@ -231,15 +222,15 @@ function Review({ ids, options, onDone }: { ids: number[]; options: Options; onD
 function Batch({ ids, options }: { ids: number[]; options: Options }) {
   const { maxTags, ignoreMeta, overwrite, collections } = options;
   const queryClient = useQueryClient();
-  const jobs = useJobs();
+  const jobs = useQuery(JOBS_QUERY);
   const [jobId, setJobId] = useState<number | null>(null);
   const job = (jobs.data ?? []).find((j) => j.id === jobId);
   const start = async () => {
     try {
-      const j = await submit(queryClient, { kind: "ai_tag", ids, overwrite, ignore_meta: ignoreMeta, max_tags: maxTags, collections });
+      const j = await startJob(queryClient, { kind: "ai_tag", ids, overwrite, ignore_meta: ignoreMeta, max_tags: maxTags, collections });
       setJobId(j.id);
     } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
+      showError(err);
     }
   };
   return (

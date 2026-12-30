@@ -2,7 +2,6 @@
 // fetched in blocks as they scroll into view, virtualised rendering. Sorting
 // runs on the server (`/api/models/ids`), ties ordered by id.
 import { Anchor, Box, Center, Checkbox, Group, HoverCard, Image, Loader, Text, Tooltip, UnstyledButton } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { IconAlertTriangle, IconChevronDown, IconChevronUp, IconGripVertical, IconPhotoOff } from "@tabler/icons-react";
 import { type QueryClient, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -27,6 +26,7 @@ import { SuggestInput } from "./SuggestInput";
 import { blockIds, blocksFor } from "./rowBlocks";
 import type { Selection } from "./selection";
 import classes from "./ModelTable.module.css";
+import { showError } from "../notify";
 
 export type Row = Schemas["Row"];
 export interface Sort {
@@ -510,7 +510,7 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
                           try {
                             await saveCell(queryClient, id, c.field!, value);
                           } catch (err) {
-                            notifications.show({ color: "red", title: "Could not save", message: String((err as Error).message) });
+                            showError(err, "Could not save");
                           } finally {
                             setSaving((s) => s.filter((x) => x !== cell));
                           }

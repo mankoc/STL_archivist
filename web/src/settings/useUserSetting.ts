@@ -1,11 +1,11 @@
 // Reading and writing the user's own settings (`/api/me/settings`), one way for
 // every page: writes show at once, and a refused one is undone and reported.
-import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
 import { api, unwrap } from "../api/client";
 import { type Prefs, rolledBack, withSetting } from "./prefs";
+import { showError } from "../notify";
 
 export const PREFS_QUERY = {
   queryKey: ["me-settings"],
@@ -34,7 +34,7 @@ export function useWriteSetting(): (key: string, value: unknown) => Promise<bool
         return true;
       } catch (err) {
         queryClient.setQueryData<Prefs>(PREFS_QUERY.queryKey, (old) => rolledBack(old, key, value, previous));
-        notifications.show({ color: "red", title: "Setting not saved", message: (err as Error).message });
+        showError(err, "Setting not saved");
         return false;
       }
     },

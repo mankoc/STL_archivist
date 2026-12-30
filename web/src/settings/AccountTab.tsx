@@ -16,10 +16,7 @@ import { clearMeshPeek, clearPacker, meshpeekState, packerState, pickMeshPeek, p
 import { count } from "../plural";
 import { canNotify, JOB_NOTIFICATIONS } from "../shell/JobNotices";
 import { CHECK_UPDATES } from "../shell/updates";
-
-function fail(err: unknown) {
-  notifications.show({ color: "red", message: (err as Error).message });
-}
+import { showError } from "../notify";
 
 export function AccountSettings() {
   const { colorScheme, setColorScheme } = useMantineColorScheme();
@@ -35,7 +32,7 @@ export function AccountSettings() {
   const [, writeColorScheme] = useUserSetting("color_scheme", String);
   const chooseJobNotifications = async (on: boolean) => {
     if (on && canNotify() && Notification.permission !== "granted" && (await Notification.requestPermission()) !== "granted") {
-      fail(new Error("This browser does not allow notifications from StlArchivist: allow them in its site settings."));
+      showError(new Error("This browser does not allow notifications from StlArchivist: allow them in its site settings."));
       return;
     }
     await writeJobNotifications(on);
@@ -130,7 +127,7 @@ export function SignInSettings() {
       const { ended } = unwrap(await api.POST("/api/auth/logout-others"));
       notifications.show({ message: ended ? `Signed out ${count(ended, "other sign-in")}.` : "You were not signed in anywhere else." });
     } catch (err) {
-      fail(err);
+      showError(err);
     } finally {
       setBusy(false);
     }
@@ -199,7 +196,7 @@ function ProgramSettings({ title, queryKey, state, pick, clear, notFound, found,
       await call();
       await queryClient.invalidateQueries({ queryKey: [queryKey] });
     } catch (err) {
-      fail(err);
+      showError(err);
     }
   };
   const s = query.data;

@@ -11,8 +11,9 @@ import { api, type Schemas, unwrap, uploadPackage } from "../api/client";
 import { FolderPicker } from "./FolderPicker";
 import type { JobRequest } from "./jobs";
 import { type ImportPreview, importFolderText, rootsToSend, shownRoot, upToDate, withRule } from "./transfer";
+import { showError } from "../notify";
+import { postJob } from "./queries";
 
-const fail = (title: string) => (err: unknown) => notifications.show({ color: "red", title, message: (err as Error).message });
 
 export function ImportDialog({ initial, packages, onClose, start }: {
   initial: string | null;
@@ -45,10 +46,10 @@ export function ImportDialog({ initial, packages, onClose, start }: {
   const check = async (pkg: string | null, r: Record<string, string>) => {
     if (!pkg) return;
     try {
-      const j = unwrap(await api.POST("/api/jobs", { body: { kind: "import_library", name: pkg, roots: r } }));
+      const j = await postJob({ kind: "import_library", name: pkg, roots: r });
       setCheckJob(j.id);
     } catch (err) {
-      fail("Could not check the package")(err);
+      showError(err, "Could not check the package");
     }
   };
   const choose = (pkg: string | null) => {
@@ -73,7 +74,7 @@ export function ImportDialog({ initial, packages, onClose, start }: {
       await queryClient.invalidateQueries({ queryKey: ["backups"] });
       choose(b.name);
     } catch (err) {
-      fail("Upload failed")(err);
+      showError(err, "Upload failed");
     } finally {
       setUploading(null);
     }

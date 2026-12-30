@@ -37,6 +37,7 @@ import type { PrintChange } from "./marks";
 import { localDay } from "./printing";
 import { keyOf, type ShortcutId } from "./shortcuts";
 import { modelLink } from "./urlState";
+import { showError } from "../notify";
 
 /** A menu item's key (`shortcuts.ts`), at its right. */
 const key = (id: ShortcutId) => (
@@ -64,7 +65,6 @@ export interface ModelActionHandlers {
   export: (ids: number[]) => void;
 }
 
-const notify = (err: unknown) => notifications.show({ color: "red", message: (err as Error).message });
 
 /**
  * Menu items for `ids`. The toolbar's (`where: "toolbar"`) leave out editing, its own
@@ -146,7 +146,7 @@ function ArchiveItems({ id }: { id: number }) {
       await navigator.clipboard.writeText(text);
       notifications.show({ message: `${what} copied` });
     } catch (err) {
-      notify(err);
+      showError(err);
     }
   };
   return (
@@ -156,13 +156,13 @@ function ArchiveItems({ id }: { id: number }) {
         Download
       </Menu.Item>
       {path && inDesktopShell() && (
-        <Menu.Item leftSection={<IconFolderOpen size={14} />} onClick={() => openFolder(path).catch(notify)}>Open folder</Menu.Item>
+        <Menu.Item leftSection={<IconFolderOpen size={14} />} onClick={() => openFolder(path).catch(showError)}>Open folder</Menu.Item>
       )}
       {path && meshpeek.data?.program && (
-        <Menu.Item leftSection={<IconExternalLink size={14} />} onClick={() => openInMeshPeek(path).catch(notify)}>Open in MeshPeek</Menu.Item>
+        <Menu.Item leftSection={<IconExternalLink size={14} />} onClick={() => openInMeshPeek(path).catch(showError)}>Open in MeshPeek</Menu.Item>
       )}
       {path && packer.data?.program && (
-        <Menu.Item leftSection={<IconFileZip size={14} />} onClick={() => openInPacker(path).catch(notify)}>Open in packer</Menu.Item>
+        <Menu.Item leftSection={<IconFileZip size={14} />} onClick={() => openInPacker(path).catch(showError)}>Open in packer</Menu.Item>
       )}
       {path && (
         <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => copy(path, "Path")}>Copy path</Menu.Item>

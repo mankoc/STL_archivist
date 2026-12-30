@@ -3,29 +3,18 @@
 // through the server's events (`api/events.ts`).
 import { Box, Group, Progress, Text, UnstyledButton } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
 
-import { api, unwrap } from "../api/client";
 import { hasRole, useUser } from "../auth/user";
 import { status, totalsText } from "./status";
 import { UpdateAllButton } from "./UpdateAllButton";
+import { useNow } from "../useNow";
+import { JOBS_QUERY, LIBRARIES_QUERY } from "../jobs/queries";
 
 export const STATUS_BAR_HEIGHT = 26;
 
-/** Seconds since the epoch, every second while `active` (for the time left). */
-function useNow(active: boolean) {
-  const [now, setNow] = useState(() => Date.now() / 1000);
-  useEffect(() => {
-    if (!active) return;
-    const t = setInterval(() => setNow(Date.now() / 1000), 1000);
-    return () => clearInterval(t);
-  }, [active]);
-  return now;
-}
-
 export function StatusBar() {
-  const jobs = useQuery({ queryKey: ["jobs"], queryFn: async () => unwrap(await api.GET("/api/jobs")) });
-  const libs = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
+  const jobs = useQuery(JOBS_QUERY);
+  const libs = useQuery(LIBRARIES_QUERY);
   const running = (jobs.data ?? []).some((j) => j.state === "running");
   const s = status(jobs.data, libs.data, useNow(running));
   const editor = hasRole(useUser(), "editor");

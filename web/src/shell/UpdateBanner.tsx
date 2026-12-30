@@ -1,12 +1,12 @@
 // Announces a newer release while the update check is on.
 import { Alert, Anchor, Button, Group, Text } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, unwrap } from "../api/client";
 import { inDesktopShell, installUpdate } from "../desktop";
 import { loadDismissed, saveDismissed, UPDATE_REFETCH_MS, versionToShow } from "./updates";
+import { showError } from "../notify";
 
 export function UpdateBanner({ enabled }: { enabled: boolean }) {
   const info = useQuery({
@@ -30,7 +30,7 @@ export function UpdateBanner({ enabled }: { enabled: boolean }) {
     try {
       await installUpdate(version);
     } catch (err) {
-      notifications.show({ color: "red", message: String(err) });
+      showError(err);
     } finally {
       setInstalling(false);
     }

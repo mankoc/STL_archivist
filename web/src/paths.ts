@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
 
-import { api, unwrap } from "./api/client";
+import { LIBRARIES_QUERY } from "./jobs/queries";
 
 export interface Root {
   library: string;
@@ -44,7 +44,7 @@ export function shortPath(path: string | null | undefined, roots: Root[]): strin
 
 /** `shortPath` with the server's libraries. */
 export function useShortPath(): (path: string | null | undefined) => string {
-  const libs = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
+  const libs = useQuery(LIBRARIES_QUERY);
   const data = libs.data;
   return useCallback((path) => shortPath(path, data ? rootsOf(data) : []), [data]);
 }

@@ -1,12 +1,12 @@
 // Settings → Users (administrators): accounts, their roles and passwords.
 import { ActionIcon, Badge, Button, Card, Group, Modal, PasswordInput, Select, Stack, Switch, Table, Text, TextInput, Title, Tooltip } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { IconKey, IconTrash } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 
 import { api, type Schemas, unwrap } from "../api/client";
 import { useUser } from "../auth/user";
+import { showError } from "../notify";
 
 type Role = Schemas["Role"];
 const ROLES: { value: Role; label: string }[] = [
@@ -14,10 +14,6 @@ const ROLES: { value: Role; label: string }[] = [
   { value: "editor", label: "Editor" },
   { value: "admin", label: "Administrator" },
 ];
-
-function fail(err: unknown) {
-  notifications.show({ color: "red", message: (err as Error).message });
-}
 
 export function Users() {
   const queryClient = useQueryClient();
@@ -33,7 +29,7 @@ export function Users() {
     try {
       unwrap(await api.PATCH("/api/users/{id}", { params: { path: { id } }, body }));
     } catch (err) {
-      fail(err);
+      showError(err);
     }
     await refresh();
   };
@@ -45,7 +41,7 @@ export function Users() {
       setPassword("");
       await refresh();
     } catch (err) {
-      fail(err);
+      showError(err);
     }
   };
   return (
@@ -88,7 +84,7 @@ export function Users() {
                           try {
                             unwrap(await api.DELETE("/api/users/{id}", { params: { path: { id: u.id } } }));
                           } catch (err) {
-                            fail(err);
+                            showError(err);
                           }
                           await refresh();
                         }}

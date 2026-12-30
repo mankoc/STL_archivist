@@ -15,6 +15,8 @@ import { PatternSample } from "./PatternSample";
 import { PatternChips } from "./PatternChips";
 import { PatternTools } from "./PatternTools";
 import { SAVED_PATTERNS, savedPatterns, usedPatterns } from "./patterns";
+import { showError } from "../notify";
+import { LIBRARIES_QUERY } from "../jobs/queries";
 
 export interface PatternPlace {
   /** The library folder (`/api/libraries/folders/{id}`), and its root. */
@@ -53,7 +55,7 @@ export function SetPatternModal({ place, onClose, onCrawl, onApply }: {
   };
   const [below, setBelow] = useState(false);
   const [saving, setSaving] = useState(false);
-  const libraries = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
+  const libraries = useQuery(LIBRARIES_QUERY);
   const prefs = usePrefs();
   const one = place.folders.length === 1 ? place.folders[0] : undefined;
   const root = place.root.replace(/[\\/]+$/, "");
@@ -79,7 +81,7 @@ export function SetPatternModal({ place, onClose, onCrawl, onApply }: {
       if (then === "crawl" && folder !== undefined) onCrawl?.(folder);
       else notifications.show({ message: typed ? "Pattern saved." : "Pattern forgotten." });
     } catch (err) {
-      notifications.show({ color: "red", title: "Set pattern", message: (err as Error).message });
+      showError(err, "Set pattern");
     } finally {
       setSaving(false);
     }

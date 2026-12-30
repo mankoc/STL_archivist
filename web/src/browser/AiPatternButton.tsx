@@ -6,16 +6,16 @@ import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useState } from "react";
 
-import { api, unwrap } from "../api/client";
+import { showError } from "../notify";
+import { jobResultQuery, JOBS_QUERY, postJob } from "../jobs/queries";
 
 export function AiPatternButton({ folder, ids, onPattern }: { folder?: string; ids?: number[]; onPattern: (pattern: string) => void }) {
   const [jobId, setJobId] = useState<number | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const jobs = useQuery({ queryKey: ["jobs"], queryFn: async () => unwrap(await api.GET("/api/jobs")), enabled: jobId != null });
+  const jobs = useQuery({ ...JOBS_QUERY, enabled: jobId != null });
   const job = (jobs.data ?? []).find((j) => j.id === jobId);
   const detail = useQuery({
-    queryKey: ["job-result", jobId],
-    queryFn: async () => unwrap(await api.GET("/api/jobs/{id}", { params: { path: { id: jobId! } } })),
+    ...jobResultQuery(jobId),
     enabled: job?.state === "done",
   });
   useEffect(() => {
@@ -36,9 +36,9 @@ export function AiPatternButton({ folder, ids, onPattern }: { folder?: string; i
   const ask = async () => {
     setNote(null);
     try {
-      setJobId(unwrap(await api.POST("/api/jobs", { body: ids ? { kind: "ai_pattern", ids } : { kind: "ai_pattern", folder: folder ?? "" } })).id);
+      setJobId((await postJob(ids ? { kind: "ai_pattern", ids } : { kind: "ai_pattern", folder: folder ?? "" })).id);
     } catch (err) {
-      notifications.show({ color: "red", title: "Infer pattern", message: (err as Error).message });
+      showError(err, "Infer pattern");
     }
   };
   return (

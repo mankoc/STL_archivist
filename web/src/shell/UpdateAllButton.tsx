@@ -6,25 +6,24 @@ import { IconRefresh } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { api, unwrap } from "../api/client";
-import { addJob, type Job } from "../jobs/jobs";
 import { updateAllState } from "./updateAll";
+import { showError } from "../notify";
+import { JOBS_QUERY, LIBRARIES_QUERY, startJob } from "../jobs/queries";
 
 export function UpdateAllButton() {
   const queryClient = useQueryClient();
-  const jobs = useQuery({ queryKey: ["jobs"], queryFn: async () => unwrap(await api.GET("/api/jobs")) });
-  const libs = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
+  const jobs = useQuery(JOBS_QUERY);
+  const libs = useQuery(LIBRARIES_QUERY);
   const [starting, setStarting] = useState(false);
   const state = updateAllState(jobs.data, libs.data, starting);
 
   const start = async () => {
     setStarting(true);
     try {
-      const job = unwrap(await api.POST("/api/jobs", { body: { kind: "update_folders" } }));
-      queryClient.setQueryData<Job[]>(["jobs"], (old) => addJob(old, job));
+      await startJob(queryClient, { kind: "update_folders" });
       notifications.show({ message: <>Updating all libraries: follow it on the <Anchor href="#/jobs" inherit>Jobs page</Anchor></> });
     } catch (err) {
-      notifications.show({ color: "red", title: "Could not start", message: (err as Error).message });
+      showError(err, "Could not start");
     } finally {
       setStarting(false);
     }

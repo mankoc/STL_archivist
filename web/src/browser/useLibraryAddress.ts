@@ -1,6 +1,6 @@
 // The Library page's address follows its state: replaced while typing or filtering, a new
 // entry when a model opens (Back closes it). Another address for the Library (Back, a link,
-// another page's link into it) sets the state through \`apply\`.
+// another page's link into it) sets the state through `apply`.
 import { useEffect, useRef } from "react";
 
 import { currentHash, pageFromHash } from "../shell/route";
@@ -20,7 +20,7 @@ export function useLibraryAddress(active: boolean, state: LibraryState, apply: (
     }
     written.current = address;
   }, [active, address]);
-  // The latest \`apply\`, for the listener added once.
+  // The latest `apply`, for the listener added once.
   const applyRef = useRef(apply);
   useEffect(() => {
     applyRef.current = apply;

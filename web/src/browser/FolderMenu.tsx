@@ -4,10 +4,10 @@ import { Menu } from "@mantine/core";
 import { IconRefresh, IconTemplate } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 
-import { api, unwrap } from "../api/client";
 import type { JobRequest } from "../jobs/jobs";
 import { folderPlace } from "./patterns";
 import { type PatternPlace, SetPatternModal } from "./SetPatternModal";
+import { LIBRARIES_QUERY } from "../jobs/queries";
 
 export type FolderMenuAt = { x: number; y: number; folder: string };
 
@@ -18,7 +18,7 @@ export function FolderMenu({ at, onClose, queueJob, onSetPattern }: {
   /** *Set pattern…* for the folder (the page opens `FolderPatternModal`). */
   onSetPattern: (folder: string) => void;
 }) {
-  const libraries = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
+  const libraries = useQuery(LIBRARIES_QUERY);
   // None for a folder outside every library folder (above their roots, say).
   const here = at ? folderPlace(at.folder, libraries.data ?? []) : null;
   return (
@@ -61,7 +61,7 @@ export function FolderPatternModal({ folder, onClose, queueJob, onApply }: {
   queueJob: (body: JobRequest, what: string) => Promise<void>;
   onApply?: (ids: number[], pattern: string) => void;
 }) {
-  const libraries = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
+  const libraries = useQuery(LIBRARIES_QUERY);
   const here = folder != null ? folderPlace(folder, libraries.data ?? []) : null;
   if (!here) return null;
   const place: PatternPlace = { id: here.id, root: here.root, folders: [here.rel], pattern: here.own, fallback: here.library };
