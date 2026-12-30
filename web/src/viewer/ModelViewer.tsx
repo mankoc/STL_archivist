@@ -33,7 +33,8 @@ import {
 } from "./state";
 import { type FileStatus, ViewerCanvas, type ViewerHandle } from "./ViewerCanvas";
 import { showError } from "../notify";
-import { TreeGuides } from "../TreeGuides";
+import { TREE_STEP, TreeLines } from "../TreeLines";
+import { nodeTrails, TOP } from "../treeTrails";
 
 const leaf = (name: string) => name.split("/").pop() ?? name;
 
@@ -297,6 +298,7 @@ function FileTreePane({ tree, order, current, shown, status, styles, onShowOnly,
   onInfo: (name: string) => void;
   onOpen: ((name: string) => void) | null;
 }) {
+  const trails = useMemo(() => nodeTrails(tree.data), [tree]);
   // Small archives open fully; large ones at the first file's folder.
   const controller = useTree({
     initialExpandedState: getTreeExpandedState(tree.data, order.length <= 40 ? "*" : current ? foldersOf(tree, current) : []),
@@ -326,8 +328,8 @@ function FileTreePane({ tree, order, current, shown, status, styles, onShowOnly,
       <Tree
         data={tree.data}
         tree={controller}
-        levelOffset={16}
-        renderNode={({ node, level, expanded, hasChildren, elementProps }) => {
+        levelOffset={TREE_STEP}
+        renderNode={({ node, expanded, hasChildren, elementProps }) => {
           const info = tree.info.get(node.value)!;
           const onContextMenu = (e: React.MouseEvent) => {
             e.preventDefault();
@@ -337,7 +339,7 @@ function FileTreePane({ tree, order, current, shown, status, styles, onShowOnly,
             const state = folderState(shown, info.files!);
             return (
               <Group gap={4} wrap="nowrap" {...elementProps} onContextMenu={onContextMenu} style={{ ...elementProps.style, position: "relative", minHeight: 26 }}>
-                <TreeGuides depth={level - 1} step={16} start={7} />
+                <TreeLines trail={trails.get(node.value) ?? TOP} start={7} reach={0} />
                 <IconChevronRight size={14} style={{ flexShrink: 0, transform: expanded && hasChildren ? "rotate(90deg)" : undefined }} />
                 <Checkbox size="xs" checked={state === "all"} indeterminate={state === "some"} aria-label={`Show ${node.label}`}
                   onClick={(e) => e.stopPropagation()} onChange={() => onToggleFolder(info.files!)} />
@@ -365,7 +367,7 @@ function FileTreePane({ tree, order, current, shown, status, styles, onShowOnly,
               }}
               data-testid="viewer-file"
             >
-              <TreeGuides depth={level - 1} step={16} start={7} />
+              <TreeLines trail={trails.get(node.value) ?? TOP} start={7} reach={14} />
               <span style={{ width: 14, flexShrink: 0 }} />
               <Checkbox size="xs" checked={shown.includes(name)} aria-label={`Show ${name}`}
                 onClick={(e) => e.stopPropagation()} onChange={() => onToggle(name)} />

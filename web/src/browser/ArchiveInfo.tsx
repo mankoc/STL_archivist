@@ -15,7 +15,8 @@ import { reloadAfterWrite } from "../api/events";
 import { hasRole, useUser } from "../auth/user";
 import { formatSize } from "../format";
 import { showError } from "../notify";
-import { TreeGuides } from "../TreeGuides";
+import { TREE_STEP, TreeLines } from "../TreeLines";
+import { nodeTrails, TOP } from "../treeTrails";
 import { fileTree } from "./fileTree";
 import { useRemovable } from "./MarkFileItem";
 import { type DetectedFile, markLabel, type PresupportMark, presupportMark } from "./notPresupported";
@@ -120,6 +121,7 @@ function FileTreeView({ id, archive, removable, files, viewable, warnings, ticke
   onView: (file: string) => void;
 }) {
   const tree = useMemo(() => fileTree(files), [files]);
+  const trails = useMemo(() => nodeTrails(tree.data), [tree]);
   const controller = useTree({ initialExpandedState: getTreeExpandedState(tree.data, "*") });
   const [confirming, setConfirming] = useState(false);
   const chosen = useMemo(() => chosenFiles(files, ticked), [files, ticked]);
@@ -187,8 +189,8 @@ function FileTreeView({ id, archive, removable, files, viewable, warnings, ticke
       <Tree
         data={tree.data}
         tree={controller}
-        levelOffset={12}
-        renderNode={({ node, level, expanded, hasChildren, elementProps }) => {
+        levelOffset={TREE_STEP}
+        renderNode={({ node, expanded, hasChildren, elementProps }) => {
           const info = tree.info.get(node.value)!;
           const reasons = info.kind === "file" ? warnings.get(info.name!) : undefined;
           // A folder stands out too, so a closed one does not hide its files.
@@ -205,7 +207,7 @@ function FileTreeView({ id, archive, removable, files, viewable, warnings, ticke
                 e.preventDefault();
                 setMenu({ x: e.clientX, y: e.clientY, mark, about: info.name ?? String(node.label) });
               }}>
-              <TreeGuides depth={level - 1} step={12} start={7} />
+              <TreeLines trail={trails.get(node.value) ?? TOP} start={7} reach={hasChildren ? 0 : 16} />
               {hasChildren ? (
                 <IconChevronRight size={14} style={{ flexShrink: 0, transform: expanded ? "rotate(90deg)" : undefined }} />
               ) : (
