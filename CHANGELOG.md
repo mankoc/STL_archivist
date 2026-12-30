@@ -41,6 +41,10 @@ Notes up to 2026.53.2 were shortened on 2026-12-30. Their full text, with every 
 - **AI jobs can ask about several models at once** (*Settings → Library → AI tagger*, 1 to 8).
 - **Signed updates:** the desktop app installs only updates signed with StlArchivist's release key. Versions up to 2026.52.2
   open the release page instead: install this one by hand.
+- **Deleted files and settings are safer:** *Delete files* keeps the record of an archive it cannot find (its drive may be
+  away); a damaged `settings.json` is no longer replaced by the defaults on the next save; and crawls leave out a trash
+  folder inside a library, so deleted archives do not come back. With the trash folder on but none chosen, *Delete files*
+  asks for one instead of deleting for good.
 - **Security:**
   - A Windows server no longer opens network paths (`\\host\share\…`) named in a sidecar or by an editor, unless they lie
     in the library's folders.
@@ -54,10 +58,11 @@ Notes up to 2026.53.2 were shortened on 2026-12-30. Their full text, with every 
   `rar.ini` or `.rarrc` no longer affects what the server reads.
 - **Fixed:** a folder or archive renamed in letter case only got a second record on Windows (*Find duplicate entries* lists
   old ones); notifications covered *Save* and *Apply*; *Unreadable archive* showed 0 under a filter; stopping an AI job
-  listed the question cut short as an error. On Linux, folders that differ only in letter case are told apart.
+  listed the question cut short as an error; a job cancelled as it started could run on; a crawl names what an interrupted
+  removal of files left behind. On Linux, folders that differ only in letter case are told apart.
 - **API:** `/api/filter-tree` has a new `folders` (names, depths, counts per library folder), without `path_counts`,
   `scoped_path_counts`, `scoped_folders` and `new_folders`; a model's images carry `archive_file`; the job
-  `remove_archive_files`.
+  `remove_archive_files`. `PUT /api/settings/library` is gone: use `PATCH`.
 - **Development:** faster tests, Docker and installer builds; stricter Rust lints; long components, files and functions
   split; every shared item documented; a critical advisory in the build tools stops a release. Finished plans and reviews
   are removed: the rules still in force are in `docs/data-format.md`, open work in `docs/notes/`.

@@ -15,10 +15,6 @@ use crate::Library;
 use crate::jobs::{JobInfo, JobRequest, JobState};
 use crate::library_settings::LibrarySettings;
 
-struct MonitoredFolder {
-    path: String,
-}
-
 /// Who the monitor's crawl jobs are from.
 pub const USER: &str = "monitor";
 const TICK: Duration = Duration::from_secs(60);
@@ -58,27 +54,27 @@ pub fn check(lib: &Arc<Library>, force: bool) -> Vec<JobInfo> {
     };
     let mut queued = Vec::new();
     for f in folders.into_iter().filter(|f| f.monitored && !f.root.is_empty()) {
-        let f = MonitoredFolder { path: f.root };
+        let folder = f.root;
         {
             let mut checked = lib.monitor.checked.lock().unwrap_or_else(|e| e.into_inner());
-            if !force && checked.get(&f.path).is_some_and(|t| t.elapsed() < every) {
+            if !force && checked.get(&folder).is_some_and(|t| t.elapsed() < every) {
                 continue;
             }
-            checked.insert(f.path.clone(), Instant::now());
+            checked.insert(folder.clone(), Instant::now());
         }
-        if busy(&lib.jobs.list(), &f.path) {
+        if busy(&lib.jobs.list(), &folder) {
             continue;
         }
-        let changes = match lib.db.with(|c| stl_core::monitor::changes(c, &f.path, settings.recurse_subdirs(), settings.detect_changes_by_size())) {
+        let changes = match lib.db.with(|c| stl_core::monitor::changes(c, &folder, settings.recurse_subdirs(), settings.detect_changes_by_size(), &settings.trash_folder_path())) {
             Ok(c) => c,
             Err(e) => {
-                tracing::warn!(folder = %f.path, "monitored folder: {e}");
+                tracing::warn!(folder = %folder, "monitored folder: {e}");
                 continue;
             }
         };
         if changes.any() {
-            tracing::info!(folder = %f.path, new = changes.new, modified = changes.modified, gone = changes.gone, back = changes.back, "monitored folder changed: crawling");
-            let request = JobRequest::Crawl { folder: f.path.clone(), pattern: None, force_rescan: false, recurse: None, keep_missing: true, in_library: false };
+            tracing::info!(folder = %folder, new = changes.new, modified = changes.modified, gone = changes.gone, back = changes.back, "monitored folder changed: crawling");
+            let request = JobRequest::Crawl { folder: folder.clone(), pattern: None, force_rescan: false, recurse: None, keep_missing: true, in_library: false };
             queued.push(lib.submit_job(request, USER));
         }
     }

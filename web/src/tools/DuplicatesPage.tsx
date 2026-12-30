@@ -20,7 +20,7 @@ import { type JobRequest, isActive, percent, progressText } from "../jobs/jobs";
 import { SETTINGS_QUERY } from "../settings/librarySettings";
 import { type GroupRemover, ResolveGroups } from "./ResolveGroups";
 import {
-  type Deletion, deletion, deletionLabel, type Finder, groupsOfPairs, latestJob, matches, METADATA_COLUMNS, pageCount, pageOf, type PairSort, percentLabel,
+  type Deletion, deletion, deletionBlocked, deletionLabel, type Finder, groupsOfPairs, latestJob, matches, METADATA_COLUMNS, pageCount, pageOf, type PairSort, percentLabel,
   scoreLabel, sortPairs,
 } from "./duplicates";
 import { count } from "../plural";
@@ -107,7 +107,7 @@ function useRemover(): { remover: Remover; confirm: ReactNode } {
   };
   const remover: Remover = {
     shown: editor,
-    blocked: s && !s.allow_file_delete ? "Deleting files is off: turn on “Allow Delete files” in Settings → Archive files" : null,
+    blocked: s ? deletionBlocked(s) : null,
     trash,
     state: (id) => {
       const job = queued.get(id);
@@ -125,7 +125,7 @@ function useRemover(): { remover: Remover; confirm: ReactNode } {
       <Text size="sm">Delete the archive file of “{asking?.title || "(untitled)"}” and remove the model from the library?</Text>
       {asking?.path && <PathText size="xs" c="dimmed" mt={4} path={asking.path} />}
       <Text size="sm" mt="sm">
-        {trash ? `The file is moved to the trash folder (${trash}).` : "The file is deleted for good: no trash folder is set in Settings → Archive files."}
+        {trash ? `The file is moved to the trash folder (${trash}).` : "The file is deleted for good: the trash folder is turned off in Settings → Archive files."}
       </Text>
       <Group justify="flex-end" mt="md">
         <Button variant="default" onClick={() => setAsking(null)}>Cancel</Button>

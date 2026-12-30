@@ -13,6 +13,10 @@ use std::path::Path;
 use super::{ArchiveError, ArchiveMember, extension, list_as, rar, sevenz, zip};
 use crate::control::Control;
 
+/// What the name of a new archive ends in until it takes the old one's place: no archive's
+/// suffix, so that a crawl does not add it.
+pub const UNFINISHED: &str = ".stlarchivist-tmp";
+
 /// Progress is told in megabytes of the archive read.
 const MB: u64 = 1 << 20;
 

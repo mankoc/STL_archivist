@@ -302,6 +302,12 @@ async fn delete_files_to_the_trash() {
     assert_eq!(v["job"]["state"], "failed", "{v}");
     assert!(root.join("Studio").join("Dragon.zip").is_file());
 
+    // The trash folder is to be used, and none is set.
+    std::fs::write(lib.dir.path().join("settings.json"), json!({"allow_file_delete": true}).to_string()).unwrap();
+    let v = finish(&lib, &ed, json!({"kind": "delete_files", "ids": [dragon]})).await;
+    assert!(v["job"]["message"].as_str().unwrap().contains("no trash folder is set"), "{v}");
+    assert!(root.join("Studio").join("Dragon.zip").is_file());
+
     let trash = lib.dir.path().join("trash");
     let settings = json!({"allow_file_delete": true, "use_trash_folder": true, "trash_folder_path": trash.to_string_lossy()});
     std::fs::write(lib.dir.path().join("settings.json"), settings.to_string()).unwrap();
@@ -329,11 +335,67 @@ async fn delete_files_to_the_trash() {
     let knight: i64 = scalar(&lib, "SELECT id FROM models");
     std::fs::remove_file(root.join("Studio").join("Knight.zip")).unwrap();
     std::fs::create_dir(root.join("Studio").join("Knight.zip")).unwrap();
-    std::fs::write(lib.dir.path().join("settings.json"), json!({"allow_file_delete": true}).to_string()).unwrap();
+    std::fs::write(lib.dir.path().join("settings.json"), json!({"allow_file_delete": true, "use_trash_folder": false}).to_string()).unwrap();
     let v = finish(&lib, &ed, json!({"kind": "delete_files", "ids": [knight]})).await;
     assert_eq!(v["job"]["state"], "failed", "{v}");
     assert!(v["job"]["message"].as_str().unwrap().starts_with("could not delete "), "{v}");
     assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM models"), 1);
+}
+
+/// An archive that is not there may be on a drive that is away: its record stays.
+#[tokio::test(flavor = "multi_thread")]
+async fn delete_files_keeps_the_record_of_an_archive_out_of_reach() {
+    let lib = empty_library();
+    let ed = lib.user("ed", Role::Editor);
+    let root = lib.dir.path().join("archives");
+    write_zip(&root.join("Dragon.zip"), &[("dragon.stl", b"solid d\nendsolid\n")]);
+    std::fs::write(lib.dir.path().join("settings.json"), json!({"allow_file_delete": true, "use_trash_folder": false}).to_string()).unwrap();
+    run(&lib, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy()})).await;
+    let dragon: i64 = scalar(&lib, "SELECT id FROM models");
+
+    let away = lib.dir.path().join("away");
+    std::fs::rename(&root, &away).unwrap();
+    let v = finish(&lib, &ed, json!({"kind": "delete_files", "ids": [dragon]})).await;
+    assert_eq!(v["job"]["state"], "failed", "{v}");
+    assert!(v["job"]["message"].as_str().unwrap().contains("not on disk"), "{v}");
+    assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM models"), 1);
+
+    std::fs::rename(&away, &root).unwrap();
+    run(&lib, &ed, json!({"kind": "delete_files", "ids": [dragon]})).await;
+    assert!(!root.join("Dragon.zip").exists());
+    assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM models"), 0);
+}
+
+/// Crawls and the check of monitored folders leave out a trash folder inside the library:
+/// what was deleted stays so. A record already in it is not judged gone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_trash_folder_inside_the_library_is_not_crawled() {
+    let lib = empty_library();
+    let ed = lib.user("ed", Role::Editor);
+    let root = lib.dir.path().join("archives");
+    let trash = root.join("Trash");
+    write_zip(&root.join("Dragon.zip"), &[("dragon.stl", b"solid d\nendsolid\n")]);
+    write_zip(&root.join("Knight.zip"), &[("knight.stl", b"solid k\nendsolid\n")]);
+    write_zip(&trash.join("Old.zip"), &[("old.stl", b"solid o\nendsolid\n")]);
+    let crawl = json!({"kind": "crawl", "folder": root.to_string_lossy()});
+    run(&lib, &ed, crawl.clone()).await;
+    assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM models"), 3, "no trash folder is set yet");
+
+    // In another spelling than the listing's.
+    let named = format!("{}/", trash.to_string_lossy().replace('\\', "/"));
+    std::fs::write(lib.dir.path().join("settings.json"), json!({"allow_file_delete": true, "trash_folder_path": named}).to_string()).unwrap();
+    let dragon: i64 = scalar(&lib, "SELECT id FROM models WHERE rel_path = 'Dragon.zip'");
+    run(&lib, &ed, json!({"kind": "delete_files", "ids": [dragon]})).await;
+    assert!(trash.join("Dragon.zip").is_file());
+
+    lib.state.db.with(|c| c.execute("UPDATE libraries SET monitored = 1", [])).unwrap();
+    let state = lib.state.clone();
+    let queued = tokio::task::spawn_blocking(move || stl_server::monitor::check(&state, true)).await.unwrap();
+    assert!(queued.is_empty(), "nothing new to crawl");
+    let v = run(&lib, &ed, crawl).await;
+    assert_eq!(v["job"]["message"], "0 new, 0 updated, 1 unchanged", "{v}");
+    let left: String = scalar(&lib, "SELECT group_concat(rel_path || is_missing) FROM (SELECT * FROM models ORDER BY rel_path)");
+    assert_eq!(left, "Knight.zip0,Trash/Old.zip0");
 }
 
 #[tokio::test(flavor = "multi_thread")]

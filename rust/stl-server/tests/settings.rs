@@ -25,8 +25,8 @@ async fn settings_round_trip() {
     v["pdf_thumbnails"] = false.into();
     v["allow_file_delete"] = true.into();
     v["trash_folder_path"] = "D:/Trash".into();
-    assert_eq!(call(s, "PUT", "/api/settings/library", Some(&ed), Some(v.clone())).await.status, StatusCode::FORBIDDEN);
-    let r = call(s, "PUT", "/api/settings/library", Some(&admin), Some(v.clone())).await;
+    assert_eq!(call(s, "PATCH", "/api/settings/library", Some(&ed), Some(v.clone())).await.status, StatusCode::FORBIDDEN);
+    let r = call(s, "PATCH", "/api/settings/library", Some(&admin), Some(v.clone())).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
     assert_eq!(r.json()["max_thumbnails"], 8);
     let file: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(lib.dir.path().join("settings.json")).unwrap()).unwrap();
@@ -36,25 +36,25 @@ async fn settings_round_trip() {
     assert_eq!((file["allow_file_delete"].clone(), file["trash_folder_path"].clone()), (true.into(), "D:/Trash".into()));
     let mut bad = v.clone();
     bad["ai_temperature"] = 3.0.into();
-    assert_eq!(call(s, "PUT", "/api/settings/library", Some(&admin), Some(bad)).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(call(s, "PATCH", "/api/settings/library", Some(&admin), Some(bad)).await.status, StatusCode::BAD_REQUEST);
 
     // Invalid values are refused, nothing is written.
     let mut bad = v.clone();
     bad["presupport_patterns"] = serde_json::json!(["(unclosed"]);
-    assert_eq!(call(s, "PUT", "/api/settings/library", Some(&admin), Some(bad)).await.status, StatusCode::BAD_REQUEST, "invalid pattern");
+    assert_eq!(call(s, "PATCH", "/api/settings/library", Some(&admin), Some(bad)).await.status, StatusCode::BAD_REQUEST, "invalid pattern");
     assert_eq!(v["ai_at_once"], 1, "one question after the other unless set");
     let mut bad = v.clone();
     bad["ai_at_once"] = 9.into();
-    assert_eq!(call(s, "PUT", "/api/settings/library", Some(&admin), Some(bad)).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(call(s, "PATCH", "/api/settings/library", Some(&admin), Some(bad)).await.status, StatusCode::BAD_REQUEST);
     let mut bad = v.clone();
     bad["max_workers"] = 0.into();
-    assert_eq!(call(s, "PUT", "/api/settings/library", Some(&admin), Some(bad)).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(call(s, "PATCH", "/api/settings/library", Some(&admin), Some(bad)).await.status, StatusCode::BAD_REQUEST);
     let mut bad = v.clone();
     bad["view_thumb_size"] = 0.into();
-    assert_eq!(call(s, "PUT", "/api/settings/library", Some(&admin), Some(bad)).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(call(s, "PATCH", "/api/settings/library", Some(&admin), Some(bad)).await.status, StatusCode::BAD_REQUEST);
     let mut bad = v.clone();
     bad["surprise"] = 1.into();
-    assert!(call(s, "PUT", "/api/settings/library", Some(&admin), Some(bad)).await.status.is_client_error());
+    assert!(call(s, "PATCH", "/api/settings/library", Some(&admin), Some(bad)).await.status.is_client_error());
     assert_eq!(call(s, "GET", "/api/settings/library", Some(&ed), None).await.json()["max_thumbnails"], 8);
 }
 
@@ -110,4 +110,26 @@ async fn settings_patch_with_revisions() {
     assert_eq!((r.json()["max_workers"].clone(), r.json()["pdf_thumbnails"].clone()), (5.into(), false.into()));
     assert_ne!(tag(&r), third, "the last change made a new revision");
     assert_eq!(patch(&admin, json!({"max_workers": 6}), Some(&tag(&r))).await.status, StatusCode::OK);
+}
+
+/// A settings file that is damaged is not written over: its other settings would be lost.
+#[tokio::test]
+async fn a_damaged_settings_file_is_left_alone() {
+    let lib = empty_library();
+    let admin = lib.user("admin", Role::Admin);
+    let file = lib.dir.path().join("settings.json");
+    let typo = r#"{"trash_folder_path": "D:/Trash" "max_workers": 3}"#;
+    std::fs::write(&file, typo).unwrap();
+    let save = || call(&lib.state, "PATCH", "/api/settings/library", Some(&admin), Some(serde_json::json!({"max_thumbnails": 9})));
+    let r = save().await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert!(r.json()["error"].as_str().unwrap().contains("settings.json"), "{:?}", r.json());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), typo);
+
+    // An empty file and none are no settings yet.
+    std::fs::write(&file, "").unwrap();
+    assert_eq!(save().await.status, StatusCode::OK);
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(save().await.status, StatusCode::OK);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "{\n  \"max_thumbnails\": 9\n}");
 }

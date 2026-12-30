@@ -443,6 +443,21 @@ async fn jobs_queue_and_cancel() {
     assert!(r.json()["error"].as_str().unwrap().contains("does not exist"));
 }
 
+/// A job cancelled at the moment it starts is either never run or told to stop.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_cancelled_before_it_started_never_runs() {
+    let lib = empty_library();
+    let ed = lib.user("ed", Role::Editor);
+    for _ in 0..60 {
+        let id = submit(&lib, &ed, json!({"kind": "verify_archives"})).await;
+        call(&lib.state, "DELETE", &format!("/api/jobs/{id}"), Some(&ed), None).await;
+        let job = wait(&lib, &ed, id).await["job"].clone();
+        if job["message"] == "cancelled before it started" {
+            assert!(job["started_at"].is_null(), "{job}");
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn websocket_streams_events() {
     use futures_util::StreamExt;

@@ -207,7 +207,7 @@ pub enum JobRequest {
         fix_case: bool,
     },
     /// Move the models' archive files to the trash folder (or delete them,
-    /// without one) and remove the records. Needs *allow file delete*.
+    /// when that is turned off) and remove the records. Needs *allow file delete*.
     DeleteFiles { ids: Vec<i64> },
     /// Remove files (`names`, as `/api/models/{id}/archive-files` lists them) from inside a
     /// model's archive (administrators). The archive is written anew without them and replaced;

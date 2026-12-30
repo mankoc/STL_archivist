@@ -4,7 +4,7 @@
 //! redirects and DNS answers that change between lookups are covered), bounded in size
 //! and time.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
 use ureq::ResponseExt;
@@ -51,7 +51,6 @@ fn is_public(ip: IpAddr) -> bool {
                 || (s[0] == 0x2001 && s[1] == 0x0db8) // documentation
                 || (s[0] == 0x0064 && s[1] == 0xff9b) // NAT64: an IPv4 address inside
                 || (s[0] == 0x2002) // 6to4: likewise
-                || v6 == Ipv6Addr::from([0, 0, 0, 0, 0, 0, 0, 1])
                 || s[..6] == [0, 0, 0, 0, 0, 0]) // IPv4-compatible (deprecated)
         }
     }

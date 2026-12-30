@@ -97,8 +97,8 @@ export function BrowserOverlays({ overlays, active, editor, actions, selection, 
         onCancel={close("confirmDelete")}
         onConfirm={() => { close("confirmDelete")(); void queueJob({ kind: "delete_files", ids: selected }, "Deleting files"); }}
       >
-        Delete the archive files of {count(selection.ids.size, "model")} and remove them from the library? With a trash folder set in
-        the library settings the files are moved there; otherwise they are deleted. Needs “Allow Delete files” in Settings → Archive files.
+        Delete the archive files of {count(selection.ids.size, "model")} and remove them from the library? The files are
+        moved to the trash folder, or deleted for good when that is turned off in Settings → Archive files. Needs “Allow Delete files” there.
       </ConfirmModal>
       <ConfirmModal
         opened={overlay?.kind === "confirmRemove"}

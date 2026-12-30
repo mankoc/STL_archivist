@@ -88,7 +88,7 @@ Version: 2026.53.6
 - **Duplicates** — archives sharing STL files (with their sizes, sorted by most shared or by size), archives with similar images (perceptual hash
   or AI embedding, skipping banners shared by many archives), models with equal or similar
   metadata (exact, Levenshtein, Soundex), with side-by-side comparison and a button
-  before each archive that deletes its file (to the trash folder when one is set); *Resolve*
+  before each archive that deletes its file (to the trash folder, unless that is turned off); *Resolve*
   groups them and keeps one archive per group (largest, newest, most images or in a library),
   for one group or all of them at once after a review
 - **Find by Image** — drop a picture to find models whose thumbnails look like it
@@ -348,8 +348,7 @@ Library settings (thumbnails per model and size, crawler warnings, sidecars, fil
 and sorting, AI temperature, …) live in `<data dir>/settings.json` and are edited on the
 **Settings** page by administrators. A save changes only the settings it names
 (`PATCH /api/settings/library`), and is refused when the file changed since the page read
-it (`If-Match` with the `ETag` the settings came with); `PUT`, which replaces every setting,
-stays for one release.
+it (`If-Match` with the `ETag` the settings came with) or is damaged.
 
 ### AI features
 

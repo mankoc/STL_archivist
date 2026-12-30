@@ -334,11 +334,11 @@ async fn openrouter_provider() {
     let mut settings = call(&lib.state, "GET", "/api/settings/library", Some(&admin), None).await.json();
     assert_eq!(settings["ai_provider"], "local");
     settings["ai_provider"] = json!("cloud");
-    let r = call(&lib.state, "PUT", "/api/settings/library", Some(&admin), Some(settings.clone())).await;
+    let r = call(&lib.state, "PATCH", "/api/settings/library", Some(&admin), Some(settings.clone())).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
     settings["ai_provider"] = json!("openrouter");
     settings["openrouter_model"] = json!("vendor/vision:free");
-    let r = call(&lib.state, "PUT", "/api/settings/library", Some(&admin), Some(settings)).await;
+    let r = call(&lib.state, "PATCH", "/api/settings/library", Some(&admin), Some(settings)).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
 
     let status = call(&lib.state, "GET", "/api/ai/status", Some(&ed), None).await.json();
@@ -541,10 +541,10 @@ async fn openai_compatible_endpoint() {
     assert_eq!(settings["openai_model"], "gemini-flash-lite-latest");
     settings["ai_provider"] = json!("openai");
     settings["openai_model"] = json!("bad model");
-    let r = call(&lib.state, "PUT", "/api/settings/library", Some(&admin), Some(settings.clone())).await;
+    let r = call(&lib.state, "PATCH", "/api/settings/library", Some(&admin), Some(settings.clone())).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
     settings["openai_model"] = json!("vision-lite");
-    let r = call(&lib.state, "PUT", "/api/settings/library", Some(&admin), Some(settings)).await;
+    let r = call(&lib.state, "PATCH", "/api/settings/library", Some(&admin), Some(settings)).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
 
     let state = call(&lib.state, "GET", "/api/ai/openai", Some(&ed), None).await.json();

@@ -136,7 +136,7 @@ async fn monitored_folders_are_crawled_when_they_change() {
     assert_eq!(settings["monitor_interval_minutes"], 30);
     let admin = lib.user("ad", Role::Admin);
     settings["monitor_interval_minutes"] = json!(0);
-    assert_eq!(call(&lib.state, "PUT", "/api/settings/library", Some(&admin), Some(settings.clone())).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(call(&lib.state, "PATCH", "/api/settings/library", Some(&admin), Some(settings.clone())).await.status, StatusCode::BAD_REQUEST);
     settings["monitor_interval_minutes"] = json!(5);
-    assert_eq!(call(&lib.state, "PUT", "/api/settings/library", Some(&admin), Some(settings)).await.json()["monitor_interval_minutes"], 5);
+    assert_eq!(call(&lib.state, "PATCH", "/api/settings/library", Some(&admin), Some(settings)).await.json()["monitor_interval_minutes"], 5);
 }

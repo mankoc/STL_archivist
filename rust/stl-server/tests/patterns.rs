@@ -296,7 +296,7 @@ async fn the_name_check_is_tried_and_turned_off() {
     assert_eq!(settings["warn_file_names"], true);
     for (on, expected) in [(false, ""), (true, NEEDS_DATE)] {
         settings["warn_file_names"] = json!(on);
-        let r = call(&lib.state, "PUT", "/api/settings/library", Some(&admin), Some(settings.clone())).await;
+        let r = call(&lib.state, "PATCH", "/api/settings/library", Some(&admin), Some(settings.clone())).await;
         assert_eq!(r.status, axum::http::StatusCode::OK);
         assert_eq!(warning(&lib, "model a.zip"), expected);
     }
