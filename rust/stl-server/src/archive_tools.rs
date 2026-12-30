@@ -222,11 +222,11 @@ fn put_in_place(new: &Path, file: &Path, kept: PathBuf) -> Result<(), String> {
 pub fn remove_archive_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), id: i64, names: &[String]) -> Result<(String, String), String> {
     let settings = LibrarySettings::load(&lib.config.data_dir);
     if !settings.allow_archive_edit() {
-        return Err("removing files from archives is disabled in the library settings (allow archive edit)".into());
+        return Err("removing files from archives is not allowed in Settings → Archive files".into());
     }
     let trash = PathBuf::from(settings.trash_folder_path().trim());
     if trash.as_os_str().is_empty() {
-        return Err("no trash folder is set in the library settings: the archive as it is now is kept there".into());
+        return Err("no trash folder is set in Settings → Archive files: the archive as it is now is kept there".into());
     }
     std::fs::create_dir_all(&trash).map_err(|e| format!("trash folder {}: {e}", trash.display()))?;
     let opts = options(lib, &settings)?;
@@ -285,7 +285,7 @@ pub fn remove_archive_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), 
 pub fn delete_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), ids: &[i64]) -> Result<(usize, Vec<String>, Vec<String>), String> {
     let settings = LibrarySettings::load(&lib.config.data_dir);
     if !settings.allow_file_delete() {
-        return Err("deleting archive files is disabled in the library settings (allow file delete)".into());
+        return Err("deleting archive files is not allowed in Settings → Archive files".into());
     }
     let trash = trash(&settings);
     if let Some(t) = &trash {

@@ -157,7 +157,7 @@ export function ResolveGroups({ groups, remover, onCompare }: { groups: number[]
               </Table>
             </ScrollArea.Autosize>
             <Text size="sm">
-              {remover.trash ? `The files are moved to the trash folder (${remover.trash}).` : "The files are deleted for good: no trash folder is set in the library settings."}
+              {remover.trash ? `The files are moved to the trash folder (${remover.trash}).` : "The files are deleted for good: no trash folder is set in Settings → Archive files."}
             </Text>
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setAsking(null)}>Cancel</Button>

@@ -46,7 +46,7 @@ export function RemoveFilesModal({ id, archive, files, size, onClose, onRemoved 
           <Text size="xs">
             {trash
               ? <>The whole archive as it is now is kept in the trash folder, <b>{trash}</b>. </>
-              : settings.data && "Set a trash folder first (Settings → Library → Archive files): the whole archive as it is now is kept there. "}
+              : settings.data && "Set a trash folder first (Settings → Archive files): the whole archive as it is now is kept there. "}
             Images made from these files are removed from the model too.
             {archive.toLowerCase().endsWith(".7z") && " What is left of a .7z archive may have to be compressed again, which can take minutes."}
           </Text>

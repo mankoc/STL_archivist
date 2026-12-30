@@ -270,7 +270,7 @@ pages are in one menu at the top (Alt+4 opens it).
   without a list gets it from *Rescan* or *Settings → Maintenance → Read missing file
   lists*). The cube beside a model file opens it in the model viewer.
   Administrators can **remove files from the archive** here (presupported copies, wrong images…), once
-  *Allow administrators to remove files from inside archives* is on in the library settings: tick files,
+  *Allow administrators to remove files from inside archives* is on in *Settings → Archive files*: tick files,
   or a folder for all its files, then **Remove…**. A thumbnail can do the ticking: right-click it (in
   *Images*, or the cover) → **Mark its file for removal** ticks the file it was made from and opens *Files* on
   it. Ticks stay while you mark more, and marked thumbnails have a red outline. The menu names
@@ -436,7 +436,7 @@ Select models, then open **Archives** above the table (or right-click a row or i
   (*COLLISION* means a file of that name exists or another move goes there, and a numbered name
   is used; *MISS* means the archive is not on disk). **Move** moves all of them or none: if one move fails, the others
   are put back, and the folders made for them go. No move replaces a file: one that appears at a target
-  while the files move stays, and the archive takes a numbered name. The menus show it only with *Allow Sort files and Rename to match pattern* on in the library settings. A folder with a [path pattern](#path-patterns)
+  while the files move stays, and the archive takes a numbered name. The menus show it only with *Allow Sort files and Rename to match pattern* on in *Settings → Archive files*. A folder with a [path pattern](#path-patterns)
   of its own names the files sorted into it by that pattern's last part, whatever you typed (the preview
   says so); the other folders keep the pattern you typed for later crawls and the file name check, or
   only its file name part when crawls would read other values from the folders (`{creator:1}`). The
@@ -448,8 +448,8 @@ Select models, then open **Archives** above the table (or right-click a row or i
   of a multi-part archive (`.part1.rar`). Names that fit already are left alone, and a number is added to a
   name that is taken. All files are renamed, or none. Shown with the same setting as *Sort files*.
 - **Delete files…** deletes the archive files and removes their records. With a trash folder
-  set in the library settings, the files are moved there with a small note (`.json`) for
-  recovery; a file of the same name already there stays, and a number is added to the new one. Shown only with *allow file delete* on in the library settings.
+  set in *Settings → Archive files*, the files are moved there with a small note (`.json`) for
+  recovery; a file of the same name already there stays, and a number is added to the new one. Shown only with *Allow Delete files* on in *Settings → Archive files*.
 
 These run as jobs: follow them on the Jobs page.
 
@@ -479,7 +479,7 @@ largest archive, the newest, the one with the most images, or the one in a libra
 an archive on disk always wins over a missing one). Mark another one to change it.
 **Keep the chosen one, delete N others** deletes the rest of that group in one job; **Apply to
 all groups** first lists what every group keeps and deletes. Files go to the trash folder when
-one is set, and deleting needs *Allow Delete files* in the library settings.
+one is set, and deleting needs *Allow Delete files* in *Settings → Archive files*.
 
 ## AI tagger
 
@@ -647,13 +647,14 @@ at the bottom of the page.
     many archives it would mark), the low-compression threshold, and the file name patterns that
     mark presupported STLs (regular expressions: one too complex for a file name skips that name,
     and the crawl or job log says which pattern gave up and how often);
-  - *Archive files* — allow *Sort files* and *Rename to match pattern*, allow *Delete files*, allow
-    administrators to remove files from inside archives (the details pane's **Files** tab), and the trash
-    folder that deleted archives, and archives as they were before files were removed, go to
-    (**Choose…** picks or makes one on the server; keep it outside your libraries, or a crawl adds what lies there);
   - *AI tagger* — where its model runs, the temperature (lower keeps suggestions literal), and how
     many models jobs ask about at once (more is faster with a hosted model that allows it, or a
     graphics card with about 1 GB to spare for each).
+- **Archive files** (administrators change, everyone sees) — what may be done to the archives themselves:
+  allow *Sort files* and *Rename to match pattern*, allow *Delete files*, allow administrators to remove
+  files from inside archives (the details pane's **Files** tab), and the trash folder that deleted
+  archives, and archives as they were before files were removed, go to (**Choose…** picks or makes one
+  on the server; keep it outside your libraries, or a crawl adds what lies there).
 - **Users** (administrators) — add users with a role, change roles, set a new password,
   disable or delete accounts.
 

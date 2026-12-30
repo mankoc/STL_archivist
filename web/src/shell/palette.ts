@@ -47,6 +47,7 @@ function pages(role: Role): PaletteItem[] {
     ...page("settings", "Settings", "#/settings", ["preferences"]),
     ...page("settings/account", "Settings: account", "#/settings/account", ["password", "theme", "colour"]),
     ...page("settings/library", "Settings: library", "#/settings/library", ["thumbnails", "warnings", "ai"]),
+    ...page("settings/archives", "Settings: archive files", "#/settings/archives", ["trash", "delete", "sort", "rename"]),
     ...page("settings/tags", "Settings: tags and lookups", "#/settings/tags", ["creators", "collections", "merge"]),
     ...page("settings/maintenance", "Settings: maintenance", "#/settings/maintenance", ["missing", "removed", "restore"]),
     ...page("settings/backups", "Settings: backups", "#/settings/backups", ["export", "import", "restore"], "admin"),
