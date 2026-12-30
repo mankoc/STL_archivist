@@ -217,7 +217,8 @@ conveniences (wrap it in try/catch). Pages are hash routes (`shell/route.ts`).
 
 ## Desktop shell (`rust/stl-desktop`)
 
-No library logic and no data commands. New commands go into `build.rs`'s app manifest; the
+No library logic and no data commands. `main.rs` has the window, the servers and the local server; `worker.rs`, `programs.rs`
+(MeshPeek, the archive program) and `update.rs` the rest. New commands go into `build.rs`'s app manifest; the
 launcher capability (`capabilities/launcher.json`) lists what the bundled page may call (the
 About window, `capabilities/about.json`, only reads the version), and
 server origins get only `SERVER_PERMISSIONS` (`open_folder`, the MeshPeek commands

@@ -9,7 +9,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use super::Result;
 use super::writes::{
     EditError, Row, assign_scales_ext, assign_tags_ext, clean, load_row, lookup, py_strip, set_collection,
-    set_subcollection, split_list, store_row, subcollection, tag,
+    set_subcollection, split_list, store_row, subcollection, subcollection_for, tag,
 };
 use crate::pyunicode::py_int;
 use crate::path_pattern::{format_release_date, parse_release_date};
@@ -636,17 +636,11 @@ fn apply_extracted(tx: &Transaction, row: &mut Row, extracted: &[(String, String
             "collection_name" if should(row.collection_id.is_none_or(|i| i == 0)) => {
                 row.collection_id = Some(lookup(tx, "collections", value)?);
             }
-            "subcollection_name" if should(row.subcollection_id.is_none_or(|i| i == 0)) => match row.collection_id {
-                Some(col) => row.subcollection_id = Some(subcollection(tx, value, col)?),
-                None => {
-                    let sc: Option<i64> = tx
-                        .query_row("SELECT id FROM subcollections WHERE name = ?1 ORDER BY id LIMIT 1", [value], |r| r.get(0))
-                        .optional()?;
-                    if sc.is_some() {
-                        row.subcollection_id = sc;
-                    }
+            "subcollection_name" if should(row.subcollection_id.is_none_or(|i| i == 0)) => {
+                if let Some(id) = subcollection_for(tx, value, row.collection_id)? {
+                    row.subcollection_id = Some(id);
                 }
-            },
+            }
             "sequence" if should(row.sequence.is_none_or(|s| s == 0)) => {
                 if let Some(n) = py_int(value) {
                     row.sequence = Some(n);

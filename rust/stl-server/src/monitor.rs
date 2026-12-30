@@ -95,13 +95,21 @@ pub fn start(lib: &Arc<Library>) {
 /// worker. (From a thread of its own, the first job queued since the server started
 /// panicked, which ended the monitor and left the crawl waiting.)
 pub fn start_every(lib: &Arc<Library>, tick: Duration) {
+    repeat(lib, tick, "the check of monitored folders", |lib| {
+        check(lib, false);
+    });
+}
+
+/// Run `pass` every `tick` on the blocking pool until the library is dropped. A pass that
+/// panics is logged as `what` and does not end the loop.
+pub(crate) fn repeat(lib: &Arc<Library>, tick: Duration, what: &'static str, pass: fn(&Arc<Library>)) {
     let weak = Arc::downgrade(lib);
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(tick).await;
             let Some(lib) = weak.upgrade() else { return };
-            if tokio::task::spawn_blocking(move || check(&lib, false)).await.is_err() {
-                tracing::error!("the check of monitored folders failed");
+            if tokio::task::spawn_blocking(move || pass(&lib)).await.is_err() {
+                tracing::error!("{what} failed");
             }
         }
     });

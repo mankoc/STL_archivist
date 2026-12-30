@@ -1,7 +1,9 @@
 //! Jobs on sidecars, and backups.
 
 use super::*;
+use std::collections::{BTreeSet, HashMap};
 use std::ops::ControlFlow;
+use std::path::Path;
 use storage::sidecar::Exported;
 
 // ── sidecars and backups ─────────────────────────────────────────────────────
@@ -116,11 +118,10 @@ fn folders_with_sidecars(roots: &[String], job: &Job) -> Vec<std::path::PathBuf>
 
 pub(super) fn clean_sidecars(lib: &Library, job: &Job) -> Result<String, String> {
     let settings = LibrarySettings::load(&lib.config.data_dir);
-    let thumbs = settings.sidecar_thumbnails();
     // Folders with records, by their case-folded spelling: the stored spelling and
     // the (case-folded) archive names catalogued there.
     let paths = lib.db.with(duplicates::all_archive_paths).map_err(db_err)?;
-    let mut catalogued: std::collections::HashMap<String, (String, std::collections::BTreeSet<String>)> = Default::default();
+    let mut catalogued: HashMap<String, Catalogued> = HashMap::new();
     for p in &paths {
         let Some(f) = crate::sidecars::folder_of(p) else { continue };
         let name = p[f.len()..].trim_start_matches(['/', '\\']).to_lowercase();
@@ -151,65 +152,16 @@ pub(super) fn clean_sidecars(lib: &Library, job: &Job) -> Result<String, String>
             job.ctl.advance(1);
             continue;
         }
-        let listed = storage::sidecar::listed_archives(&path);
-        let gone = match &listed {
-            Ok(names) => names.iter().filter(|a| !dir.join(a).exists()).count(),
-            Err(_) => 0,
-        };
-        let present = listed.as_ref().map(|v| v.len() - gone).unwrap_or(0);
         let entry = catalogued.get(&dir.to_string_lossy().to_lowercase());
-        // A catalogued folder's sidecar is stale when it lists other archives than the records.
-        let stale = match (&listed, entry) {
-            (Ok(names), Some((_, records))) => names.iter().map(|a| a.to_lowercase()).collect::<std::collections::BTreeSet<_>>() != *records,
-            _ => true,
-        };
-        let action = match (&listed, entry.map(|(f, _)| f)) {
-            // Catalogued folder: rewrite from the database when stale or unreadable.
-            (_, Some(f)) if stale => {
-                if !settings.sidecars_enabled() {
-                    kept += 1;
-                    format!("Kept (out of date, but sidecars are disabled): {}", path.display())
-                } else {
-                    match lib.db.with(|c| Ok::<_, rusqlite::Error>(storage::sidecar::export(c, Some(&lib.thumbs), f, thumbs))).map_err(db_err)? {
-                        Ok(_) => {
-                            rewritten += 1;
-                            match &listed {
-                                Ok(_) => format!("Rewritten (out of date): {}", path.display()),
-                                Err(_) => format!("Rewritten (unreadable): {}", path.display()),
-                            }
-                        }
-                        Err(e) => {
-                            failed += 1;
-                            format!("ERROR rewriting {}: {e:?}", path.display())
-                        }
-                    }
-                }
+        if let Some((outcome, what)) = clean_sidecar(lib, &settings, dir, &path, entry)? {
+            match outcome {
+                Cleaned::Rewritten => rewritten += 1,
+                Cleaned::Removed => removed += 1,
+                Cleaned::Kept => kept += 1,
+                Cleaned::Failed => failed += 1,
             }
-            (_, Some(_)) => {
-                job.ctl.advance(1);
-                continue; // up to date as far as its archives go
-            }
-            (Err(e), None) => {
-                kept += 1;
-                format!("Kept (cannot read it: {e:?}): {}", path.display())
-            }
-            // Not catalogued: useless once none of its archives exist; otherwise a crawl imports them.
-            (Ok(_), None) if present == 0 => match std::fs::remove_file(&path) {
-                Ok(()) => {
-                    removed += 1;
-                    format!("Removed (none of its archives exist): {}", path.display())
-                }
-                Err(e) => {
-                    failed += 1;
-                    format!("ERROR removing {}: {e}", path.display())
-                }
-            },
-            (Ok(_), None) => {
-                kept += 1;
-                format!("Kept ({present} archive(s) not in the library; crawl the folder to import them): {}", path.display())
-            }
-        };
-        lib.job_log(job, format!("{n} {action}"));
+            lib.job_log(job, format!("{n} {what}"));
+        }
         job.ctl.advance(1);
     }
     let mut msg = format!("{} sidecar folder(s): {rewritten} rewritten, {removed} removed, {kept} kept", folders.len());
@@ -217,6 +169,54 @@ pub(super) fn clean_sidecars(lib: &Library, job: &Job) -> Result<String, String>
         msg.push_str(&format!(", {failed} failed"));
     }
     Ok(msg)
+}
+
+/// A folder with records: its stored spelling, and the case-folded names of its archives.
+type Catalogued = (String, BTreeSet<String>);
+
+/// What *Clean sidecars* did with a sidecar.
+enum Cleaned {
+    Rewritten,
+    Removed,
+    Kept,
+    Failed,
+}
+
+/// Clean the sidecar at `path` in `dir`, whose records (if any) are `entry`: what was done and
+/// its line for the log, or `None` when it is up to date as far as its archives go.
+fn clean_sidecar(lib: &Library, settings: &LibrarySettings, dir: &Path, path: &Path, entry: Option<&Catalogued>) -> Result<Option<(Cleaned, String)>, String> {
+    let at = path.display();
+    let listed = storage::sidecar::listed_archives(path);
+    let Some((folder, records)) = entry else {
+        // Not catalogued: useless once none of its archives exist; otherwise a crawl imports them.
+        let names = match listed {
+            Ok(names) => names,
+            Err(e) => return Ok(Some((Cleaned::Kept, format!("Kept (cannot read it: {e:?}): {at}")))),
+        };
+        let present = names.iter().filter(|a| dir.join(a).exists()).count();
+        if present > 0 {
+            return Ok(Some((Cleaned::Kept, format!("Kept ({present} archive(s) not in the library; crawl the folder to import them): {at}"))));
+        }
+        return Ok(Some(match std::fs::remove_file(path) {
+            Ok(()) => (Cleaned::Removed, format!("Removed (none of its archives exist): {at}")),
+            Err(e) => (Cleaned::Failed, format!("ERROR removing {at}: {e}")),
+        }));
+    };
+    // A catalogued folder's sidecar is rewritten from the database when it cannot be read or
+    // lists other archives than the records.
+    let why = match &listed {
+        Ok(names) if names.iter().map(|a| a.to_lowercase()).collect::<BTreeSet<_>>() == *records => return Ok(None),
+        Ok(_) => "out of date",
+        Err(_) => "unreadable",
+    };
+    if !settings.sidecars_enabled() {
+        return Ok(Some((Cleaned::Kept, format!("Kept (out of date, but sidecars are disabled): {at}"))));
+    }
+    let export = |c: &rusqlite::Connection| Ok::<_, rusqlite::Error>(storage::sidecar::export(c, Some(&lib.thumbs), folder, settings.sidecar_thumbnails()));
+    Ok(Some(match lib.db.with(export).map_err(db_err)? {
+        Ok(_) => (Cleaned::Rewritten, format!("Rewritten ({why}): {at}")),
+        Err(e) => (Cleaned::Failed, format!("ERROR rewriting {at}: {e:?}")),
+    }))
 }
 
 pub(super) fn backup(lib: &Library, job: &Job, scheduled: bool) -> Result<String, String> {

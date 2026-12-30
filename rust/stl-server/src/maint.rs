@@ -293,33 +293,7 @@ pub fn recheck_warnings(lib: &Library, ctl: &Control, log: &dyn Fn(String), whic
         ctl.advance(chunk.len() as u64);
         let mut pending = Vec::new();
         for ((id, path, warning), verdict) in chunk.iter().zip(verdicts) {
-            let mut lines: Vec<String> =
-                warning.as_deref().unwrap_or("").split('\n').filter(|l| !l.trim().is_empty()).map(str::to_string).collect();
-            let before = lines.len();
-            lines.retain(|l| !which.retired().contains(&l.as_str()));
-            let retired = before - lines.len();
-            out.cleared += retired;
-            match verdict {
-                None => {
-                    out.skipped += 1;
-                    if retired == 0 {
-                        continue;
-                    }
-                }
-                Some(should) => {
-                    let flagged = lines.iter().any(|l| l == which.line());
-                    if !should && flagged {
-                        lines.retain(|l| l != which.line());
-                        out.cleared += 1;
-                    } else if should && !flagged && may_add {
-                        lines.push(which.line().to_string());
-                        out.added += 1;
-                    } else if retired == 0 {
-                        continue;
-                    }
-                }
-            }
-            sort_warning_lines(&mut lines);
+            let Some(lines) = rechecked_lines(warning.as_deref(), verdict, which, may_add, &mut out) else { continue };
             pending.push((*id, if lines.is_empty() { None } else { Some(lines.join("\n")) }));
             out.touched.extend(path.clone());
         }
@@ -333,6 +307,34 @@ pub fn recheck_warnings(lib: &Library, ctl: &Control, log: &dyn Fn(String), whic
     ));
     patterns.gave_up().into_iter().for_each(log);
     Ok(out)
+}
+
+/// The warning lines of a record after its re-check (`verdict`: whether it should have the
+/// line, `None` when its archive could not be read), or `None` when they stay as they are.
+/// Counts what it does in `out`.
+fn rechecked_lines(warning: Option<&str>, verdict: Option<bool>, which: Recheck, may_add: bool, out: &mut Rechecked) -> Option<Vec<String>> {
+    let mut lines: Vec<String> = warning.unwrap_or("").split('\n').filter(|l| !l.trim().is_empty()).map(str::to_string).collect();
+    let before = lines.len();
+    lines.retain(|l| !which.retired().contains(&l.as_str()));
+    let mut changed = lines.len() < before;
+    out.cleared += before - lines.len();
+    let flagged = lines.iter().any(|l| l == which.line());
+    match verdict {
+        None => out.skipped += 1,
+        Some(false) if flagged => {
+            lines.retain(|l| l != which.line());
+            out.cleared += 1;
+            changed = true;
+        }
+        Some(true) if !flagged && may_add => {
+            lines.push(which.line().to_string());
+            out.added += 1;
+            changed = true;
+        }
+        Some(_) => {}
+    }
+    sort_warning_lines(&mut lines);
+    changed.then_some(lines)
 }
 
 #[cfg(test)]

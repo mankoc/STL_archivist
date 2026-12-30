@@ -13,7 +13,7 @@ use std::sync::Mutex;
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
-use super::writes::{lookup, py_strip, relocate, subcollection, tag, utc_now_text};
+use super::writes::{lookup, py_strip, relocate, subcollection_for, tag, utc_now_text};
 use super::libraries::{self, Roots};
 use super::{schema_sql, vectors};
 use crate::relpath::{self, CASE_INSENSITIVE, RelPath, path_key};
@@ -424,17 +424,11 @@ fn apply_pattern(tx: &Transaction, row: &mut ModelRow, ex: &Extracted) -> Result
             "collection_name" if falsy_id(row.collection_id) => {
                 row.collection_id = Some(lookup(tx, "collections", value)?);
             }
-            "subcollection_name" if falsy_id(row.subcollection_id) => match row.collection_id {
-                Some(col) => row.subcollection_id = Some(subcollection(tx, value, col)?),
-                None => {
-                    let sc: Option<i64> = tx
-                        .query_row("SELECT id FROM subcollections WHERE name = ?1 ORDER BY id LIMIT 1", [value], |r| r.get(0))
-                        .optional()?;
-                    if sc.is_some() {
-                        row.subcollection_id = sc;
-                    }
+            "subcollection_name" if falsy_id(row.subcollection_id) => {
+                if let Some(id) = subcollection_for(tx, value, row.collection_id)? {
+                    row.subcollection_id = Some(id);
                 }
-            },
+            }
             "sequence" if falsy_id(row.sequence) => {
                 if let Some(n) = ex.sequence {
                     row.sequence = Some(n);
