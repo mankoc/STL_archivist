@@ -24,6 +24,7 @@ Notes up to 2026.53.2 were shortened on 2026-12-30. Their full text, with every 
   multi-part `.rar` archives are refused.
 - **Settings → Archive files** is a new tab: sorting and renaming, deleting, removing files from archives, and the trash
   folder, now chosen in the folder dialog.
+- **Lines in the trees** (files, folders, filters, model viewer) show which folder each row is in.
 - **Details pane:** the tabs no longer cover the text above them; drag the edge between the two parts (or ↑ / ↓).
 - **Faster crawls**, 1.2 to 4.4 times in tests, most on SSDs and for archives that hold only models: archives are read
   ahead in fewer, larger requests, JPEGs are decoded at a reduced size, UnRAR starts faster, and pictures of models are

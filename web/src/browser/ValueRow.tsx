@@ -4,6 +4,7 @@ import { ActionIcon, Box, Group, Text, UnstyledButton } from "@mantine/core";
 import { IconChevronDown, IconChevronRight, IconFilter, IconMinus, IconPlus } from "@tabler/icons-react";
 import type { MouseEvent, ReactNode } from "react";
 
+import { TreeGuides } from "../TreeGuides";
 import { type markOf, rowClick } from "./filters";
 import classes from "./FilterPane.module.css";
 
@@ -36,6 +37,10 @@ function MarkIcon({ mark, expandable, onClick }: { mark: ReturnType<typeof markO
   );
 }
 
+/** The indent of a level, and of a row that has none, in pixels. */
+const LEVEL = 14;
+const EDGE = 8;
+
 export function ValueRow(props: {
   label: ReactNode;
   count: number | undefined;
@@ -50,7 +55,7 @@ export function ValueRow(props: {
   onChoose?: () => void;
   chosen?: boolean;
 }) {
-  const { expand } = props;
+  const { expand, depth = 0 } = props;
   return (
     <UnstyledButton
       className={classes.value}
@@ -67,9 +72,14 @@ export function ValueRow(props: {
         e.preventDefault();
         props.onContextMenu?.(e);
       })}
-      style={{ paddingLeft: 8 + (props.depth ?? 0) * 14, background: props.chosen ? "var(--mantine-primary-color-light)" : undefined }}
+      style={{
+        position: "relative",
+        paddingLeft: EDGE + depth * LEVEL,
+        background: props.chosen ? "var(--mantine-primary-color-light)" : undefined,
+      }}
       aria-current={props.chosen || undefined}
     >
+      <TreeGuides depth={depth} step={LEVEL} start={EDGE + 8 /* half the arrow */} />
       <Group gap={6} wrap="nowrap">
         {expand ? <Toggle open={expand.open} onClick={expand.onToggle} /> : <Box w={16} />}
         {!props.onChoose && <MarkIcon mark={props.mark} expandable={expand != null && props.onClick != null} onClick={props.onClick} />}

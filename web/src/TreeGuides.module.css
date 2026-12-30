@@ -1,0 +1,7 @@
+/* A border and no background: the browser puts it on whole pixels, at any scaling of the screen. */
+.guide {
+  position: absolute;
+  inset-block: 0;
+  border-left: 1px solid light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-3));
+  pointer-events: none;
+}
