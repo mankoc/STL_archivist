@@ -225,7 +225,7 @@ async fn files_are_removed_from_inside_an_archive() {
     assert_eq!(r.status, StatusCode::FORBIDDEN);
     let v = finish(&lib, &admin, body.clone()).await;
     assert_eq!(v["job"]["state"], "failed", "{v}");
-    assert!(v["job"]["message"].as_str().unwrap().contains("disabled in the library settings"), "{v}");
+    assert!(v["job"]["message"].as_str().unwrap().contains("not allowed in Settings"), "{v}");
     let none = json!({"kind": "remove_archive_files", "id": dragon, "names": []});
     assert_eq!(call(&lib.state, "POST", "/api/jobs", Some(&admin), Some(none)).await.status, StatusCode::BAD_REQUEST);
     assert!(std::fs::read(&archive).unwrap() == original);

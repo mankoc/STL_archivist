@@ -284,6 +284,11 @@ test("save a library setting", async () => {
 
 test("choose the trash folder in the folder dialog", async () => {
   await page.goto("/#/settings/library");
+  await expect(page.getByRole("textbox", { name: "Thumbnails per archive" })).toBeVisible();
+  await expect(page.getByTestId("trash-folder")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Archive files" }).click();
+  await expect(page).toHaveURL(/#\/settings\/archives$/);
+  await expect(page.getByRole("textbox", { name: "Thumbnails per archive" })).toHaveCount(0);
   const field = page.getByTestId("trash-folder");
   await expect(field).toHaveValue("");
   await page.getByTestId("choose-trash-folder").click();

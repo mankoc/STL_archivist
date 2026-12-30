@@ -1,5 +1,6 @@
 // Settings: this user's preferences (and, in the desktop app, this computer's
-// MeshPeek), the library's settings (administrators change them), the tags and
+// MeshPeek), the library's settings and what may be done to the archive files
+// (administrators change them), the tags and
 // names (the lookup editors), maintenance,
 // sidecars (their settings and jobs), backups, compute workers, the
 // downloadable components, and user administration. A tab is addressed as
@@ -26,7 +27,7 @@ export function SettingsPage() {
   const editor = hasRole(user, "editor");
   const components = admin || inDesktopShell();
   const tabs = [
-    "account", "library", "tags", "maintenance", "sidecars", ...(admin ? ["backups"] : []), "workers",
+    "account", "library", "archives", "tags", "maintenance", "sidecars", ...(admin ? ["backups"] : []), "workers",
     ...(components ? ["components"] : []), ...(admin ? ["users"] : []),
   ];
   const [tab, setTab] = useState(() => settingsTab(location.hash, tabs));
@@ -54,6 +55,7 @@ export function SettingsPage() {
       <Tabs.List mb="md">
         <Tabs.Tab value="account">Account</Tabs.Tab>
         <Tabs.Tab value="library">Library</Tabs.Tab>
+        <Tabs.Tab value="archives">Archive files</Tabs.Tab>
         <Tabs.Tab value="tags">Tags &amp; names</Tabs.Tab>
         <Tabs.Tab value="maintenance">Maintenance</Tabs.Tab>
         <Tabs.Tab value="sidecars">Sidecars</Tabs.Tab>
@@ -71,7 +73,10 @@ export function SettingsPage() {
         </Stack>
       </Tabs.Panel>
       <Tabs.Panel value="library">
-        <LibrarySettingsForm editable={admin} />
+        <LibrarySettingsForm editable={admin} part="library" />
+      </Tabs.Panel>
+      <Tabs.Panel value="archives">
+        <LibrarySettingsForm editable={admin} part="archives" />
       </Tabs.Panel>
       <Tabs.Panel value="tags">
         <Suspense fallback={null}>

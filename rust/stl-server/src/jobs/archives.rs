@@ -125,7 +125,7 @@ pub(super) fn relocate_library(lib: &Library, job: &Job, id: i64, root: &str, ap
 /// Move the models' archives into folders built from `pattern`.
 pub(super) fn sort_files(lib: &Library, job: &Job, ids: &[i64], target_dir: &str, pattern: &str, missing: &str) -> Result<String, String> {
     if !LibrarySettings::load(&lib.config.data_dir).file_sorting_enabled() {
-        return Err("sorting files is disabled in the library settings (file sorting)".into());
+        return Err("sorting files is not allowed in Settings → Archive files".into());
     }
     let (sources, own) = lib
         .db
@@ -171,7 +171,7 @@ pub(super) fn sort_files(lib: &Library, job: &Job, ids: &[i64], target_dir: &str
 /// *Rename to match pattern*: plan, rename every archive or none, then update the records.
 pub(super) fn rename_files(lib: &Library, job: &Job, ids: &[i64]) -> Result<String, String> {
     if !LibrarySettings::load(&lib.config.data_dir).file_sorting_enabled() {
-        return Err("renaming files is disabled in the library settings (file sorting)".into());
+        return Err("renaming files is not allowed in Settings → Archive files".into());
     }
     let (sources, patterns) = lib
         .db

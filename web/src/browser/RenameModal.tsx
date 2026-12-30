@@ -87,7 +87,7 @@ export function RenameModal({ ids, onClose }: { ids: number[]; onClose: () => vo
         )}
         <Text size="xs" c="dimmed">
           Archives stay in their folders. Every file is renamed, or none: if one fails, the others get their old names back. Needs
-          “Allow Sort files” in the library settings.
+          “Allow Sort files” in Settings → Archive files.
         </Text>
       </Stack>
     </Modal>
