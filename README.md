@@ -483,13 +483,13 @@ stl_database/
 ├── resources/               # Application icon (the dragon; copies in rust/stl-desktop/icons, rust/stl-desktop/ui and web/public) and logo.png (the README's)
 ├── tools/api_doc.py         # Writes docs/api.md (the API reference) from web/openapi.json
 ├── tools/version.py         # Raises the version everywhere and adds its changelog section
-└── docs/                    # Migration plan and design notes
+└── docs/                    # Guides, API reference, data format, open work (notes/)
 ```
 
 For users: [docs/user-guide.md](docs/user-guide.md). For installing a server (Linux,
 Docker, Windows, HTTPS, configuration, backups): [docs/deployment.md](docs/deployment.md).
-Developer notes are in [CLAUDE.md](CLAUDE.md) and
-[docs/rust-migration-plan.md](docs/rust-migration-plan.md).
+Developer notes are in [CLAUDE.md](CLAUDE.md), the rules of the data directory in
+[docs/data-format.md](docs/data-format.md), and open work in [docs/notes/PENDING.md](docs/notes/PENDING.md).
 
 ## Development and releases
 

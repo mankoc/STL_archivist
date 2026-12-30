@@ -1,7 +1,7 @@
 //! Perceptual hash, format 2: a 128-bit difference hash (dHash).
 //!
 //! Replaces the Pillow hash in `app.utils.image_hash._dhash` (compatibility rule 2
-//! in `docs/rust-migration-plan.md`: a new format, recomputed once, computed only
+//! in `docs/data-format.md`: a new format, recomputed once, computed only
 //! here). The bit layout is unchanged, so stored hashes still split into the same
 //! `hi`/`lo` words for the Hamming scans:
 //!

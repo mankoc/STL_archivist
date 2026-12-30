@@ -5,7 +5,7 @@
 //! `app.crawler.archive.archive_hash` in the Python app: the stored value
 //! decides whether the crawler re-extracts an archive, so any difference makes
 //! every affected archive look changed (compatibility rule 1 in
-//! `docs/rust-migration-plan.md`).
+//! `docs/data-format.md`).
 
 use xxhash_rust::xxh64::Xxh64;
 
