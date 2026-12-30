@@ -229,7 +229,7 @@ fn crawl_folder(
         skip_pdfs: !settings.pdf_thumbnails(),
         slicer_previews: settings.slicer_previews(),
         render_previews: settings.render_previews(),
-        max_workers: settings.max_workers(),
+        max_workers: lib.job_workers(&settings),
         unrar,
         sidecars: settings.sidecars_enabled(),
         sidecar_thumbnails: settings.sidecar_thumbnails(),
