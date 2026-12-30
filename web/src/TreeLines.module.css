@@ -5,9 +5,14 @@
   top: 0;
   border: 0 solid;
   /* The colour alone: light-dark() becomes a rule after this one, where `border` would undo the widths. */
-  border-color: light-dark(var(--mantine-color-gray-5), var(--mantine-color-dark-2));
+  border-color: light-dark(var(--mantine-color-gray-6), var(--mantine-color-dark-1));
   border-left-width: 1px;
   pointer-events: none;
+  /* Dots cut out of the solid line: `dotted` borders are blurred at 125%. Every 4px is a whole number
+     of the screen's pixels at any quarter of scaling, so they are even; lines over each other start at
+     the same height, so theirs meet. */
+  --dots: #000 0 1.2px, transparent 1.2px 4px;
+  mask: repeating-linear-gradient(to bottom, var(--dots));
 }
 
 .down {
@@ -19,4 +24,7 @@
   height: 50%;
   border-bottom-width: 1px;
   border-bottom-left-radius: 3.5px;
+  mask:
+    repeating-linear-gradient(to bottom, var(--dots)) left / 3px 100% no-repeat,
+    repeating-linear-gradient(to right, var(--dots)) bottom / 100% 3px no-repeat;
 }
