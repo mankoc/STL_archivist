@@ -94,6 +94,74 @@ test("open the model viewer", async () => {
   await page.keyboard.press("Escape");
 });
 
+test("details: images, tabs and printing", async () => {
+  await rows().filter({ hasText: "Knight" }).first().click();
+  const pane = page.getByTestId("detail-pane");
+  // Two pictures of one colour each, dropped in: the second becomes the cover by its menu.
+  const picture = (colour: string) =>
+    page.evaluate((c) => {
+      const canvas = Object.assign(document.createElement("canvas"), { width: 64, height: 64 });
+      const g = canvas.getContext("2d")!;
+      g.fillStyle = c;
+      g.fillRect(0, 0, 64, 64);
+      return canvas.toDataURL("image/png").split(",")[1];
+    }, colour);
+  const images = pane.getByTestId("detail-image");
+  await pane.getByRole("tab", { name: /^Images/ }).click();
+  const before = await images.count();
+  for (const colour of ["red", "blue"]) {
+    const buffer = Buffer.from(await picture(colour), "base64");
+    await pane.getByTestId("image-drop").locator("input").setInputFiles({ name: `${colour}.png`, mimeType: "image/png", buffer });
+  }
+  await expect(images).toHaveCount(before + 2);
+  const last = (await images.last().locator("img").getAttribute("src"))!;
+  await images.last().click({ button: "right" });
+  await page.getByTestId("image-menu").getByRole("menuitem", { name: "Set as cover" }).click();
+  await expect(images.first().locator("img")).toHaveAttribute("src", last);
+  await expect(pane.getByTestId("detail-cover").locator("img")).toHaveAttribute("src", last);
+
+  await pane.getByRole("tab", { name: "Details" }).click();
+  await expect(pane.getByTestId("detail-facts")).toContainText("Ann");
+  await pane.getByTestId("detail-print-queue").click();
+  await expect(pane.getByTestId("detail-print-queue")).toHaveText("In the print queue");
+  await pane.getByTestId("detail-print-queue").click();
+  await expect(pane.getByTestId("detail-print-queue")).toHaveText("Add to print queue");
+});
+
+test("keys, menus and dialogs of the Library page", async () => {
+  const knight = rows().filter({ hasText: "Knight" }).first();
+  // The keys: select all, clear, the shortcuts, and the editor on the open model.
+  await knight.click();
+  await page.keyboard.press("Control+a");
+  await expect(page.getByTestId("selection-summary")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("detail-rail")).toBeVisible();
+  await page.keyboard.press("Shift+?");
+  await expect(page.getByRole("dialog", { name: /shortcuts/i })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: /shortcuts/i })).toBeHidden();
+  await knight.click();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: /edit/i })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: /edit/i })).toBeHidden();
+  // A row's right-click menu, and the export dialog it opens.
+  await knight.click({ button: "right" });
+  await page.getByTestId("row-menu").getByRole("menuitem", { name: /^Export/ }).click();
+  await expect(page.getByTestId("row-menu")).toBeHidden();
+  await expect(page.getByRole("dialog", { name: /export/i })).toBeVisible();
+  await page.keyboard.press("Escape");
+  // The images view and back; the Folders tab with a folder's menu.
+  await page.getByTestId("view-toggle").getByText("Images").click({ force: true });
+  await expect(rows()).toHaveCount(0);
+  await page.getByTestId("view-toggle").getByText("Table").click({ force: true });
+  await expect(rows()).toHaveCount(MODELS.length);
+  await page.getByTestId("pane-tab").getByText("Folders").click();
+  await expect(page.getByTestId("folders-to-check")).toBeVisible();
+  await page.getByTestId("pane-tab").getByText("Filters", { exact: true }).click();
+  await expect(rows()).toHaveCount(MODELS.length);
+});
+
 test("save a library setting", async () => {
   await page.goto("/#/settings/library");
   const toggle = page.getByLabel(/^Draw a picture of the largest model file/);
