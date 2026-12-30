@@ -183,13 +183,13 @@ fn decodable(archive: &Archive, block: usize, streams: usize) -> bool {
 }
 
 /// What each thread packs on its own of a larger file: more packs better and takes more memory.
-const CHUNK: u64 = 32 << 20;
-/// The most threads that pack: each takes some 100 MB.
+const CHUNK: u64 = 16 << 20;
+/// The most threads that pack: each takes up to 200 MB with what it works on.
 const MOST_THREADS: usize = 16;
 /// The most bytes of unpacked files held while `threads` threads pack them. A larger file goes
-/// from the old archive to the new one as it is read.
+/// from the old archive to the new one as it is read. It also bounds the pieces packed at once.
 fn most_held(threads: usize) -> u64 {
-    (2 * CHUNK * threads as u64).min(512 << 20)
+    2 * CHUNK * threads as u64
 }
 
 /// How a file of `size` bytes is packed, by at most `threads` threads.
