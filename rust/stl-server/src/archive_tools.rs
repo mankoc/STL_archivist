@@ -164,10 +164,20 @@ pub fn generate_thumbnails(lib: &Library, ctl: &Control, log: &dyn Fn(String), i
     Ok(out)
 }
 
-/// The most the check for supports holds of an archive at once, in bytes unpacked.
+/// The most the check for supports holds of an archive at once, in bytes unpacked; a larger file
+/// is read alone.
 const CHECK_BYTES: u64 = 512 << 20;
-/// The largest file it looks at.
-const CHECK_FILE_BYTES: u64 = 256 << 20;
+
+/// How many of the files of these sizes the check for supports reads at once: at least one. One of
+/// unknown size counts as a large one.
+fn check_batch(sizes: impl Iterator<Item = Option<u64>>) -> usize {
+    let mut bytes = 0u64;
+    let fits = |size: &Option<u64>| {
+        bytes = bytes.saturating_add(size.unwrap_or(CHECK_BYTES));
+        bytes <= CHECK_BYTES
+    };
+    sizes.take_while(fits).count().max(1)
+}
 
 /// What a check for supports found.
 #[derive(Default)]
@@ -241,12 +251,10 @@ fn look_for_supports(path: &str, ctl: &Control, pool: &rayon::ThreadPool, opts: 
     let (mut checked, mut unread) = (Vec::new(), 0);
     let mut rest = wanted.as_slice();
     while !rest.is_empty() && !ctl.is_stopped() {
-        let mut bytes = 0;
-        let n = rest.iter().take_while(|m| { bytes += m.size.unwrap_or(CHECK_FILE_BYTES); bytes <= CHECK_BYTES }).count().max(1);
-        let (now, later) = rest.split_at(n);
+        let (now, later) = rest.split_at(check_batch(rest.iter().map(|m| m.size)));
         rest = later;
-        let names: Vec<String> = now.iter().filter(|m| m.size.is_none_or(|s| s <= CHECK_FILE_BYTES)).map(|m| m.name.clone()).collect();
-        let read = if names.is_empty() { Vec::new() } else { stl_core::archive::read_members_with(path, &names, &opts.unrar).unwrap_or_default() };
+        let names: Vec<String> = now.iter().map(|m| m.name.clone()).collect();
+        let read = stl_core::archive::read_members_with(path, &names, &opts.unrar).unwrap_or_default();
         let seen: Vec<(String, bool)> = pool.install(|| {
             read.into_par_iter().filter_map(|(name, bytes)| stl_core::render::outlines_of(&name, bytes).map(|o| (name, o.supports()))).collect()
         });
@@ -520,4 +528,20 @@ pub fn warning_details(lib: &Library, id: i64, path: Option<&str>, warning: Opti
         })
         .collect();
     WarningDetails { sections, error }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_check_for_supports_reads_files_of_any_size() {
+        let of = |sizes: &[Option<u64>]| check_batch(sizes.iter().copied());
+        assert_eq!(of(&[Some(1), Some(2), Some(3)]), 3);
+        assert_eq!(of(&[Some(CHECK_BYTES), Some(1)]), 1);
+        assert_eq!(of(&[Some(3 * CHECK_BYTES), Some(1)]), 1, "a large one alone");
+        assert_eq!(of(&[Some(1), Some(CHECK_BYTES)]), 1);
+        assert_eq!(of(&[None, Some(1)]), 1);
+        assert_eq!(of(&[Some(1), Some(u64::MAX)]), 1);
+    }
 }

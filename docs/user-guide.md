@@ -437,7 +437,7 @@ Select models, then open **Archives** above the table (or right-click a row or i
   supports are. Files that have them count as presupported from then on, whatever their names (*supports
   found* in the **Files** tab), until the file in the archive changes; *Not presupported* there overrules it. The
   job's log names the files called supported in which none were seen, and leaves them as they are. It reads
-  whole archives, so many models take a while; files over 256 MB are skipped, and sizes are taken to be in millimetres.
+  whole archives, so many models take a while. Sizes are taken to be in millimetres.
 - **Generate thumbnails** replaces the models' images with new ones from their archives, up
   to the library's *thumbnails per archive*.
 - **Sort files…** moves the archives into a folder tree built from a pattern, for example
