@@ -5,6 +5,7 @@
 //! Each answer carries the file's revision as its `ETag`; a change sent with it
 //! in `If-Match` is refused (412) once the file changed meanwhile.
 
+use std::path::Path;
 use std::sync::Mutex;
 
 use axum::Json;
@@ -64,7 +65,7 @@ pub struct Settings {
     pub allow_file_delete: bool,
     /// Administrators may remove files from inside archives (`remove_archive_files`).
     pub allow_archive_edit: bool,
-    /// Deleted archives go to `trash_folder_path` (when set) instead of being deleted.
+    /// Deleted archives go to `trash_folder_path` instead of being deleted; without that set, none are deleted.
     pub use_trash_folder: bool,
     /// Where they go. Archives as they were before files were removed from them always go there,
     /// and without it no files are removed.
@@ -304,6 +305,41 @@ fn read_file(lib: &Library) -> Vec<u8> {
     std::fs::read(lib.config.data_dir.join(FILE)).unwrap_or_default()
 }
 
+/// The settings file, to write changes into: its bytes and what they say. A file that is there
+/// but cannot be read, or is damaged, is an error: written over, its other settings were lost.
+pub(crate) fn read_to_change(data_dir: &Path) -> Result<(Vec<u8>, Map<String, Value>), String> {
+    let path = data_dir.join(FILE);
+    let refused = |e: String| format!("{} cannot be read ({e}): nothing was changed. Correct the file, or remove it to start from the defaults", path.display());
+    let bytes = match std::fs::read(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        read => read.map_err(|e| refused(e.to_string()))?,
+    };
+    if bytes.trim_ascii().is_empty() {
+        return Ok((bytes, Map::new()));
+    }
+    let doc = serde_json::from_slice(&bytes).map_err(|e| refused(e.to_string()))?;
+    Ok((bytes, doc))
+}
+
+/// Write `fields` into the settings `doc` and those to the file: its new text.
+fn write_file(data_dir: &Path, mut doc: Map<String, Value>, fields: Map<String, Value>) -> Result<String, String> {
+    let path = data_dir.join(FILE);
+    doc.extend(fields);
+    // Write beside, then replace: a crash never leaves half a file.
+    let tmp = path.with_extension("json.tmp");
+    let text = serde_json::to_string_pretty(&doc).expect("json serialises");
+    std::fs::write(&tmp, &text).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| e.to_string())?;
+    Ok(text)
+}
+
+/// Write a package's settings ([`imported`]) over this server's; the rest of its file stays.
+pub(crate) fn import(data_dir: &Path, package: &[u8]) -> Result<(), String> {
+    let fields = imported(package)?;
+    let _one = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+    let (_, doc) = read_to_change(data_dir)?;
+    write_file(data_dir, doc, fields).map(|_| ())
+}
+
 /// The revision of the settings file's `bytes`, as an `ETag`.
 fn revision(bytes: &[u8]) -> String {
     use sha2::Digest;
@@ -319,21 +355,20 @@ fn matches(headers: &HeaderMap, current: &str) -> bool {
 }
 
 /// Write `fields` (checked settings fields) into `settings.json` over what it
-/// has, its other keys kept: the settings saved, their revision, and whether
+/// has (`before`, read as `doc`), its other keys kept: the settings saved, their revision, and whether
 /// the file name check's warnings changed with them. Under [`WRITE`].
-fn store(lib: &Library, before: &[u8], fields: Map<String, Value>) -> Result<(Settings, String, bool), ApiError> {
-    let path = lib.config.data_dir.join(FILE);
+fn store(lib: &Library, before: &[u8], doc: Map<String, Value>, fields: Map<String, Value>) -> Result<(Settings, String, bool), ApiError> {
     let checked_names = LibrarySettings::parse(before).warn_file_names();
-    let mut doc: Map<String, Value> = serde_json::from_slice(before).unwrap_or_default();
-    doc.extend(fields);
-    // Write beside, then replace: a crash never leaves half a file.
-    let tmp = path.with_extension("json.tmp");
-    let text = serde_json::to_string_pretty(&doc).expect("json serialises");
-    std::fs::write(&tmp, &text).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| ApiError::internal(e.to_string()))?;
+    let text = write_file(&lib.config.data_dir, doc, fields).map_err(ApiError::internal)?;
     let saved = Settings::current(&LibrarySettings::parse(text.as_bytes()));
     // The file name check turned on or off: its warnings come or go at once.
     let changed = saved.warn_file_names != checked_names && lib.refresh_names(&stl_core::storage::names::Scope::All);
     Ok((saved, revision(text.as_bytes()), changed))
+}
+
+/// The answer to a change that [`read_to_change`] refuses.
+fn damaged(message: String) -> ApiError {
+    ApiError::new(StatusCode::CONFLICT, message)
 }
 
 /// The library settings, with their revision as the `ETag`.
@@ -356,6 +391,7 @@ pub async fn get(State(lib): State<AppState>, _me: CurrentUser) -> Result<Revise
     params(("If-Match" = Option<String>, Header, description = "The `ETag` the settings were read with")),
     responses((status = 200, body = Settings, headers(("ETag" = String, description = "The new revision"))),
               (status = 400, body = crate::error::ErrorBody), (status = 403, body = crate::error::ErrorBody),
+              (status = 409, description = "The settings file is damaged or cannot be read", body = crate::error::ErrorBody),
               (status = 412, description = "The settings changed since they were read", body = crate::error::ErrorBody)))]
 pub async fn patch(State(lib): State<AppState>, me: CurrentUser, headers: HeaderMap, Json(change): Json<SettingsPatch>) -> Result<Revised, ApiError> {
     me.require(Role::Admin)?;
@@ -365,7 +401,7 @@ pub async fn patch(State(lib): State<AppState>, me: CurrentUser, headers: Header
     let (saved, rev, warnings_changed) = lib
         .run(move |lib| {
             let _one = WRITE.lock().unwrap_or_else(|e| e.into_inner());
-            let before = read_file(lib);
+            let (before, doc) = read_to_change(&lib.config.data_dir).map_err(damaged)?;
             if !matches(&headers, &revision(&before)) {
                 return Err(ApiError::new(StatusCode::PRECONDITION_FAILED, "the library settings were changed since they were read: load them again"));
             }
@@ -376,31 +412,7 @@ pub async fn patch(State(lib): State<AppState>, me: CurrentUser, headers: Header
             next.extend(fields.clone());
             let next: Settings = serde_json::from_value(Value::Object(next)).map_err(|e| ApiError::bad_request(e.to_string()))?;
             next.validate()?;
-            store(lib, &before, fields)
-        })
-        .await?;
-    if warnings_changed {
-        lib.changed("models");
-    }
-    tracing::info!(by = %me.user.name, "library settings changed");
-    Ok(([(header::ETAG, rev)], Json(saved)))
-}
-
-/// Replace the library settings (administrators): every field. Deprecated: use
-/// `PATCH`, which sends only what changed; this goes in a later release.
-#[utoipa::path(put, path = "/api/settings/library", tag = "settings", request_body = Settings,
-    responses((status = 200, body = Settings, headers(("ETag" = String, description = "The new revision"))),
-              (status = 400, body = crate::error::ErrorBody), (status = 403, body = crate::error::ErrorBody)))]
-pub async fn put(State(lib): State<AppState>, me: CurrentUser, Json(new): Json<Settings>) -> Result<Revised, ApiError> {
-    me.require(Role::Admin)?;
-    new.validate()?;
-    let Value::Object(fields) = serde_json::to_value(&new).expect("settings serialise") else {
-        unreachable!("a struct serialises to an object")
-    };
-    let (saved, rev, warnings_changed) = lib
-        .run(move |lib| {
-            let _one = WRITE.lock().unwrap_or_else(|e| e.into_inner());
-            store(lib, &read_file(lib), fields)
+            store(lib, &before, doc, fields)
         })
         .await?;
     if warnings_changed {

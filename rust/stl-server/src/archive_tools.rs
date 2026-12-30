@@ -271,9 +271,15 @@ fn look_for_supports(path: &str, which: &dyn Fn(&str) -> bool, ctl: &Control, po
 }
 
 /// Where Delete Files puts archives: the trash folder, or nowhere (deleted).
-fn trash(settings: &LibrarySettings) -> Option<PathBuf> {
+fn trash(settings: &LibrarySettings) -> Result<Option<PathBuf>, String> {
+    if !settings.use_trash_folder() {
+        return Ok(None);
+    }
     let path = settings.trash_folder_path();
-    (settings.use_trash_folder() && !path.is_empty()).then(|| PathBuf::from(path))
+    if path.trim().is_empty() {
+        return Err("no trash folder is set in Settings → Archive files: choose one, or turn the trash folder off there to delete files for good".into());
+    }
+    Ok(Some(PathBuf::from(path.trim())))
 }
 
 /// `_move_to_trash`: move the archive into the trash folder (a free name: a file
@@ -395,7 +401,7 @@ pub fn remove_archive_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), 
     // Beside the archive, so that taking its place is a rename; no archive by its name, so
     // that a crawl passes it over. One left by a server that was killed is overwritten.
     let mut new = file.clone().into_os_string();
-    new.push(".stlarchivist-tmp");
+    new.push(stl_core::archive::edit::UNFINISHED);
     let new = PathBuf::from(new);
     log(format!("Writing {} without {} file(s)…", file_name(&path), names.len()));
     let files = stl_core::archive::edit::remove_members(&file, &names, &new, ctl).map_err(|e| if ctl.is_stopped() { "nothing was removed".to_string() } else { e })?;
@@ -439,7 +445,7 @@ pub fn delete_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), ids: &[i
     if !settings.allow_file_delete() {
         return Err("deleting archive files is not allowed in Settings → Archive files".into());
     }
-    let trash = trash(&settings);
+    let trash = trash(&settings)?;
     if let Some(t) = &trash {
         std::fs::create_dir_all(t).map_err(|e| format!("trash folder {}: {e}", t.display()))?;
     }
@@ -454,7 +460,8 @@ pub fn delete_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), ids: &[i
         let path = path.unwrap_or_default();
         let file = Path::new(&path);
         let step = if !file.exists() {
-            Ok(())
+            // Its drive or share may only be away: the record is all there is of it then.
+            Err("the archive is not on disk, so its record stays (Remove from library removes it)".to_string())
         } else if let Some(t) = &trash {
             move_to_trash(file, t, title.as_deref(), creator.as_deref(), hash.as_deref()).map(|_| ())
         } else {

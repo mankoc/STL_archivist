@@ -99,9 +99,11 @@ pub(super) fn import_library(
     let src = crate::api::backups::package(&lib.config.data_dir, name).map_err(|e| e.message)?;
     let dir = stage_package(lib, job, &src, name)?;
     let db = dir.join(backup::DB_FILE);
-    // Its settings are checked as the settings route checks them, before anything changes.
+    // Its settings are checked as the settings route checks them, and this server's file, which
+    // takes them, is readable: before anything changes.
     if let Ok(bytes) = std::fs::read(dir.join(backup::SETTINGS_FILE)) {
         crate::api::settings::imported(&bytes)?;
+        crate::api::settings::read_to_change(&lib.config.data_dir)?;
     }
     let mut conn = storage::open(&db).map_err(db_err)?;
     // A crafted package (or a remote's) could point records anywhere on this server.
@@ -447,16 +449,6 @@ fn prune_pre_import(data_dir: &std::path::Path) {
 /// The package's library settings (when it has them), keeping this server's
 /// trash folder, a path here.
 fn import_settings(data_dir: &std::path::Path, staged: &std::path::Path) -> Result<(), String> {
-    use serde_json::{Map, Value};
-    let file = stl_core::backup::SETTINGS_FILE;
-    let Ok(bytes) = std::fs::read(staged.join(file)) else { return Ok(()) };
-    // Only the settings this server knows, checked; the rest of this server's file stays.
-    let fields = crate::api::settings::imported(&bytes)?;
-    let path = data_dir.join(file);
-    let mut doc = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Map<String, Value>>(&t).ok()).unwrap_or_default();
-    doc.extend(fields);
-    // Write beside, then replace: a crash never leaves half a file.
-    let tmp = path.with_extension("json.tmp");
-    let text = serde_json::to_string_pretty(&doc).expect("json serialises");
-    std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| e.to_string())
+    let Ok(bytes) = std::fs::read(staged.join(stl_core::backup::SETTINGS_FILE)) else { return Ok(()) };
+    crate::api::settings::import(data_dir, &bytes)
 }

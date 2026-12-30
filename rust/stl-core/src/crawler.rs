@@ -49,6 +49,8 @@ pub struct CrawlConfig {
     pub library_root: Option<String>,
     pub pattern: String,
     pub recurse: bool,
+    /// The trash folder (`""`: none): not entered when it is inside `source_dir`.
+    pub trash: String,
     pub force_rescan: bool,
     /// An archive of the stored size is unchanged whatever its modification time.
     pub size_only: bool,
@@ -196,6 +198,15 @@ pub struct Listing {
     /// Folders that could not be read (in full): whether their archives
     /// still exist is unknown, so no record below them may be judged gone.
     pub unreadable: Vec<String>,
+    /// New archives of removals of files that were cut short ([`crate::archive::edit::UNFINISHED`]).
+    pub unfinished: Vec<String>,
+}
+
+/// The trash folder `trash` when it is inside `folder`: a crawl does not enter it, or the
+/// archives deleted would come back as new models. Records in it are not judged gone.
+pub(crate) fn trash_inside(folder: &str, trash: &str) -> Option<String> {
+    let rel = crate::relpath::RelPath::from_abs(folder, trash)?;
+    (!rel.as_str().is_empty()).then(|| rel.resolve(folder))
 }
 
 /// [`list_archives`] with each archive's `(size, mtime_ns)` as the directory
@@ -205,6 +216,7 @@ pub fn list_archives_stat(root: &str, recurse: bool, skip: &[String]) -> Listing
     let skip: Vec<String> = skip.iter().map(|s| crate::relpath::path_key(s)).collect();
     let mut out = Vec::new();
     let mut unreadable = Vec::new();
+    let mut unfinished = Vec::new();
     let join = crate::winpath::join;
     let mut stack = vec![root.to_string()];
     while let Some(dir) = stack.pop() {
@@ -222,6 +234,9 @@ pub fn list_archives_stat(root: &str, recurse: bool, skip: &[String]) -> Listing
             let path = join(&dir, &name);
             let ft = e.file_type().ok();
             let is_dir = ft.is_some_and(|t| t.is_dir());
+            if name.ends_with(crate::archive::edit::UNFINISHED) {
+                unfinished.push(path.clone());
+            }
             let archive_name = is_archive_suffix(&name) && name != sidecar::METADATA_FILENAME;
             if recurse {
                 // A link to a file counts (its target's size and time).
@@ -249,7 +264,7 @@ pub fn list_archives_stat(root: &str, recurse: bool, skip: &[String]) -> Listing
         }
     }
     out.sort_by_cached_key(|(p, _)| sort_key(p));
-    Listing { files: out, unreadable }
+    Listing { files: out, unreadable, unfinished }
 }
 
 // ── phase 1 ──────────────────────────────────────────────────────────────────
@@ -1299,17 +1314,26 @@ impl Run<'_> {
         Ok(library)
     }
 
-    /// The archives found, and the folders that could not be read.
+    /// The archives found, and the folders not looked into: unreadable ones and the trash.
     fn list(&mut self) -> (Vec<String>, Vec<String>) {
         let (cfg, host) = (self.cfg, self.host);
         // One listing of the folder gives the archives with their sizes and times: the
         // comparisons with the records below happen in memory.
         host.emit(Event::Phase("Retrieving file list…".into()));
-        let Listing { files, unreadable } = list_archives_stat(&cfg.source_dir, cfg.recurse, &self.inner_roots);
+        let trash = trash_inside(&cfg.source_dir, &cfg.trash);
+        let skip: Vec<String> = self.inner_roots.iter().chain(&trash).cloned().collect();
+        let Listing { files, mut unreadable, unfinished } = list_archives_stat(&cfg.source_dir, cfg.recurse, &skip);
+        for left in &unfinished {
+            // (No removal is at work here: jobs on the same archives wait for one another.)
+            let archive = left.strip_suffix(crate::archive::edit::UNFINISHED).unwrap_or(left);
+            let what = if Path::new(archive).exists() { "the archive is as it was" } else { "the archive as it was is in the trash folder" };
+            host.emit(Event::Warning(format!("{left} is left from removing files from an archive, which was cut short: {what}, and this file can be deleted")));
+        }
         for dir in &unreadable {
             host.emit(Event::Warning(format!("cannot read the folder {dir}: its records stay as they are")));
         }
         self.summary.listing_incomplete = !unreadable.is_empty();
+        unreadable.extend(trash);
         let archives: Vec<String> = files.iter().map(|(p, _)| p.clone()).collect();
         self.listed = files.into_iter().filter_map(|(p, s)| s.map(|s| (p, s))).collect();
         (archives, unreadable)
@@ -2042,6 +2066,21 @@ endsolid
         let s = crawl(&db, None, &cfg, &Recorder::default()).unwrap();
         assert_eq!(s.deleted, 1);
         assert_eq!(records(&db).iter().map(|r| r.1.as_str()).collect::<Vec<_>>(), ["a.zip"]);
+    }
+
+    /// What a removal of files that was cut short left is named, and is no archive.
+    #[test]
+    fn an_unfinished_removal_is_reported() {
+        let (_dir, folder, db, cfg) = crawl_setup();
+        zip_with(&folder.join("a.zip"), "a");
+        zip_with(&folder.join("a.zip.stlarchivist-tmp"), "a");
+        zip_with(&folder.join("b.zip.stlarchivist-tmp"), "b");
+        let host = Recorder::default();
+        assert_eq!(crawl(&db, None, &cfg, &host).unwrap().new, 1);
+        let warnings = host.warnings.lock().unwrap();
+        let of = |name: &str| warnings.iter().find(|w| w.contains(name)).unwrap_or_else(|| panic!("{warnings:?}"));
+        assert!(of("a.zip.stlarchivist-tmp").contains("the archive is as it was"));
+        assert!(of("b.zip.stlarchivist-tmp").contains("in the trash folder"));
     }
 
     /// A library folder that lists no archive while records say it had some (a share not

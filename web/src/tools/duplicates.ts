@@ -174,3 +174,10 @@ export function resolve(groups: number[][], members: ReadonlyMap<number, Member>
   }
   return out;
 }
+
+/** Why the settings let no archive file be deleted; null: they do. */
+export function deletionBlocked(s: { allow_file_delete: boolean; use_trash_folder: boolean; trash_folder_path: string }): string | null {
+  if (!s.allow_file_delete) return "Deleting files is off: turn on “Allow Delete files” in Settings → Archive files";
+  if (s.use_trash_folder && !s.trash_folder_path.trim()) return "No trash folder is set: choose one in Settings → Archive files, or turn it off there";
+  return null;
+}

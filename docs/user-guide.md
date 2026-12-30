@@ -472,9 +472,11 @@ Select models, then open **Archives** above the table (or right-click a row or i
   model lacks a field the name needs, the folder has no pattern that names files, or the archive is one part
   of a multi-part archive (`.part1.rar`). Names that fit already are left alone, and a number is added to a
   name that is taken. All files are renamed, or none. Shown with the same setting as *Sort files*.
-- **Delete files…** deletes the archive files and removes their records. With a trash folder
-  set in *Settings → Archive files*, the files are moved there with a small note (`.json`) for
-  recovery; a file of the same name already there stays, and a number is added to the new one. Shown only with *Allow Delete files* on in *Settings → Archive files*.
+- **Delete files…** deletes the archive files and removes their records. The files are
+  moved to the trash folder chosen in *Settings → Archive files*, with a small note (`.json`) for
+  recovery (or deleted for good, when the trash folder is turned off there); a file of the same name already there stays, and a number is added to the new one.
+  A trash folder inside a library folder is left out of crawls. An archive that is not found (its drive may be
+  away) keeps its record: *Remove from library* removes that. Shown only with *Allow Delete files* on in *Settings → Archive files*.
 
 These run as jobs: follow them on the Jobs page.
 
@@ -503,8 +505,8 @@ are one group. In each, one archive is marked to keep, by the rule chosen in **K
 largest archive, the newest, the one with the most images, or the one in a library you pick;
 an archive on disk always wins over a missing one). Mark another one to change it.
 **Keep the chosen one, delete N others** deletes the rest of that group in one job; **Apply to
-all groups** first lists what every group keeps and deletes. Files go to the trash folder when
-one is set, and deleting needs *Allow Delete files* in *Settings → Archive files*.
+all groups** first lists what every group keeps and deletes. Files go to the trash folder unless
+that is turned off, and deleting needs *Allow Delete files* in *Settings → Archive files*.
 
 ## AI tagger
 

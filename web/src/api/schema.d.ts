@@ -1489,11 +1489,7 @@ export interface paths {
         };
         /** The library settings, with their revision as the `ETag`. */
         get: operations["get_settings_library"];
-        /**
-         * Replace the library settings (administrators): every field. Deprecated: use
-         *     `PATCH`, which sends only what changed; this goes in a later release.
-         */
-        put: operations["put_settings_library"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -3949,7 +3945,7 @@ export interface components {
              *     and without it no files are removed.
              */
             trash_folder_path: string;
-            /** @description Deleted archives go to `trash_folder_path` (when set) instead of being deleted. */
+            /** @description Deleted archives go to `trash_folder_path` instead of being deleted; without that set, none are deleted. */
             use_trash_folder: boolean;
             /**
              * Format: int32
@@ -7268,47 +7264,6 @@ export interface operations {
             };
         };
     };
-    put_settings_library: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Settings"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    /** @description The new revision */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Settings"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
     patch_settings_library: {
         parameters: {
             query?: never;
@@ -7344,6 +7299,15 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The settings file is damaged or cannot be read */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

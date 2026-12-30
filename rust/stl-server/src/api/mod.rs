@@ -125,7 +125,6 @@ pub const DOWNLOAD_CHUNK: usize = 256 * 1024;
         files::download,
         settings::get,
         settings::patch,
-        settings::put,
         archive::files,
         archive::archive_files,
         archive::not_presupported,
@@ -276,7 +275,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/files/browse", get(files::browse))
         .route("/api/files/folder", post(files::create_folder))
         .route("/api/models/{id}/archive", get(files::download))
-        .route("/api/settings/library", get(settings::get).patch(settings::patch).put(settings::put))
+        .route("/api/settings/library", get(settings::get).patch(settings::patch))
         .route("/api/models/{id}/files", get(archive::files))
         .route("/api/models/{id}/archive-files", get(archive::archive_files))
         .route("/api/models/{id}/not-presupported", post(archive::not_presupported))
@@ -351,8 +350,12 @@ async fn announce_changes(State(lib): State<AppState>, req: Request, next: Next)
     if what.is_some() && lib.importing.load(std::sync::atomic::Ordering::SeqCst) {
         return crate::ApiError::new(StatusCode::CONFLICT, "a library is being imported; try again when it is done").into_response();
     }
+    let folders = req.uri().path().starts_with("/api/libraries");
     let resp = next.run(req).await;
     if let Some(what) = what.filter(|_| resp.status().is_success()) {
+        if folders {
+            lib.jobs.forget_needs();
+        }
         lib.changed(resp.extensions().get::<Announce>().map_or(what, |a| a.0));
     }
     resp

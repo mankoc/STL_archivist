@@ -1,4 +1,4 @@
-import { deletion, deletionLabel, groupsOfPairs, keeper, latestJob, matches, type Member, pageCount, pageOf, percentLabel, resolve, scoreLabel, sortPairs, type Job } from "./duplicates";
+import { deletion, deletionBlocked, deletionLabel, groupsOfPairs, keeper, latestJob, matches, type Member, pageCount, pageOf, percentLabel, resolve, scoreLabel, sortPairs, type Job } from "./duplicates";
 
 const job = (id: number, kind: string): Job =>
   ({ id, kind, request: { kind }, state: "done", user: "ed", done: 0, total: 0, created_at: id }) as Job;
@@ -88,5 +88,13 @@ describe("resolving groups", () => {
     const members = new Map([1, 2, 3, 4].map((id) => [id, m(id, { archive_size: id * 10 })]));
     const groups = [[1, 2], [3, 4], [5, 6]];
     expect(resolve(groups, members, "largest", null, new Map([[3, 3]]))).toEqual([{ keep: 2, remove: [1] }, { keep: 3, remove: [4] }]);
+  });
+
+  it("deletes only when allowed, and to a trash folder that is set", () => {
+    const s = { allow_file_delete: true, use_trash_folder: true, trash_folder_path: "D:/Trash" };
+    expect(deletionBlocked(s)).toBeNull();
+    expect(deletionBlocked({ ...s, allow_file_delete: false })).toContain("Allow Delete files");
+    expect(deletionBlocked({ ...s, trash_folder_path: " " })).toContain("No trash folder is set");
+    expect(deletionBlocked({ ...s, use_trash_folder: false, trash_folder_path: "" })).toBeNull();
   });
 });

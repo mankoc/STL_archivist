@@ -37,8 +37,8 @@ fn under(folder: &str) -> String {
     format!("{}/%", escaped.trim_end_matches('/'))
 }
 
-/// What a crawl of `folder` (`recurse` and `size_only` as the crawl would) would find.
-pub fn changes(conn: &Connection, folder: &str, recurse: bool, size_only: bool) -> Result<Changes> {
+/// What a crawl of `folder` (`recurse`, `size_only` and the `trash` folder as the crawl would) would find.
+pub fn changes(conn: &Connection, folder: &str, recurse: bool, size_only: bool, trash: &str) -> Result<Changes> {
     let roots = crate::storage::libraries::Roots::load(conn)?;
     let mut inner: Vec<String> = Vec::new();
     if let Some(id) = roots.locate_root(folder) {
@@ -46,7 +46,10 @@ pub fn changes(conn: &Connection, folder: &str, recurse: bool, size_only: bool) 
         inner.extend(crate::storage::libraries::excluded_roots(conn, id)?);
     }
     // One listing gives the archives with their sizes and times; the rest is compared in memory.
-    let crate::crawler::Listing { files: listing, unreadable } = crate::crawler::list_archives_stat(folder, recurse, &inner);
+    let trash = crate::crawler::trash_inside(folder, trash);
+    inner.extend(trash.clone());
+    let crate::crawler::Listing { files: listing, mut unreadable, .. } = crate::crawler::list_archives_stat(folder, recurse, &inner);
+    unreadable.extend(trash);
     let files: Vec<String> = listing.iter().map(|(p, _)| p.clone()).collect();
     let mut out = Changes::default();
     let known: HashMap<String, (Option<i64>, Option<i64>)> =
@@ -108,7 +111,7 @@ mod tests {
         migrate(&db, &Vectors::default()).unwrap();
         let conn = open(&db).unwrap();
         let folder = crate::winpath::native(&root.to_string_lossy());
-        assert_eq!(changes(&conn, &folder, true, false).unwrap(), Changes { new: 2, ..Default::default() });
+        assert_eq!(changes(&conn, &folder, true, false, "").unwrap(), Changes { new: 2, ..Default::default() });
 
         // Recorded as they are: nothing to do.
         // The monitored folder is a library; a path outside it gets its own.
@@ -132,37 +135,37 @@ mod tests {
             let (s, m) = crawl::stat(&p).unwrap();
             insert(&p, s, m);
         }
-        assert!(!changes(&conn, &folder, true, false).unwrap().any());
-        assert_eq!(changes(&conn, &folder, false, false).unwrap(), Changes::default(), "a non-recursive check sees a.zip only");
+        assert!(!changes(&conn, &folder, true, false, "").unwrap().any());
+        assert_eq!(changes(&conn, &folder, false, false, "").unwrap(), Changes::default(), "a non-recursive check sees a.zip only");
 
         // A rewritten archive, a deleted one, a new one.
         std::fs::write(root.join("a.zip"), b"aaaa-longer").unwrap();
         std::fs::remove_file(root.join("sub").join("b.zip")).unwrap();
         std::fs::write(root.join("c.7z"), b"c").unwrap();
-        assert_eq!(changes(&conn, &folder, true, false).unwrap(), Changes { new: 1, modified: 1, gone: 1, back: 0 });
+        assert_eq!(changes(&conn, &folder, true, false, "").unwrap(), Changes { new: 1, modified: 1, gone: 1, back: 0 });
 
         // Records elsewhere, or already missing, are not this folder's business.
         insert(&crate::winpath::native(&dir.path().join("other").join("x.zip").to_string_lossy()), 1, 1);
         conn.execute("UPDATE models SET is_missing = 1 WHERE rel_path LIKE '%b.zip'", []).unwrap();
-        assert_eq!(changes(&conn, &folder, true, false).unwrap(), Changes { new: 1, modified: 1, ..Default::default() });
+        assert_eq!(changes(&conn, &folder, true, false, "").unwrap(), Changes { new: 1, modified: 1, ..Default::default() });
 
         // A flagged archive that is back: a crawl clears the flag.
         std::fs::write(root.join("sub").join("b.zip"), b"bbbb").unwrap();
-        assert_eq!(changes(&conn, &folder, true, false).unwrap().back, 1);
+        assert_eq!(changes(&conn, &folder, true, false, "").unwrap().back, 1);
         std::fs::remove_file(root.join("sub").join("b.zip")).unwrap();
 
         // Only a time that differs: changed, unless sizes alone count.
         let a = path("a.zip");
         let (s, m) = crawl::stat(&a).unwrap();
         conn.execute("UPDATE models SET archive_size = ?1, archive_mtime_ns = ?2 WHERE rel_path = 'a.zip'", [s, m - 1]).unwrap();
-        assert_eq!(changes(&conn, &folder, true, false).unwrap().modified, 1);
-        assert_eq!(changes(&conn, &folder, true, true).unwrap().modified, 0);
+        assert_eq!(changes(&conn, &folder, true, false, "").unwrap().modified, 1);
+        assert_eq!(changes(&conn, &folder, true, true, "").unwrap().modified, 0);
 
         // Every archive gone at once: an unmounted share, not a reason to crawl.
         conn.execute("UPDATE models SET is_missing = 0", []).unwrap();
         for f in ["a.zip", "c.7z"] {
             std::fs::remove_file(root.join(f)).unwrap();
         }
-        assert_eq!(changes(&conn, &folder, true, false).unwrap().gone, 0);
+        assert_eq!(changes(&conn, &folder, true, false, "").unwrap().gone, 0);
     }
 }

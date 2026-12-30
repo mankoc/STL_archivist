@@ -18,7 +18,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
   or `GET /api/jobs/{id}`.
 - Writes that change the library are announced on `/api/events` as `library_changed`.
 
-## Endpoints (125)
+## Endpoints (124)
 
 - [Sign-in and sessions](#sign-in-and-sessions) (7)
 - [Users and preferences](#users-and-preferences) (7)
@@ -34,7 +34,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 - [Backups](#backups) (4)
 - [Search](#search) (1)
 - [Statistics](#statistics) (2)
-- [Library settings](#library-settings) (3)
+- [Library settings](#library-settings) (2)
 - [AI tagger](#ai-tagger) (6)
 - [Compute workers](#compute-workers) (5)
 - [Optional components](#optional-components) (1)
@@ -215,8 +215,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 | Endpoint | Description | Request | Response | Errors |
 |---|---|---|---|---|
 | `GET /api/settings/library` | The library settings, with their revision as the `ETag`. |  | 200 [Settings](#settings) |  |
-| `PUT /api/settings/library` | Replace the library settings (administrators): every field. Deprecated: use `PATCH`, which sends only what changed; this goes in a later release. | body: [Settings](#settings) | 200 [Settings](#settings) | 400, 403 |
-| `PATCH /api/settings/library` | Change some library settings (administrators): the fields given, checked together with the others; the rest of the file stays. With `If-Match` (the `ETag` they were read with), refused once the settings changed meanwhile. | header `If-Match`?: string \| null<br>body: [SettingsPatch](#settingspatch) | 200 [Settings](#settings) | 400, 403, 412 |
+| `PATCH /api/settings/library` | Change some library settings (administrators): the fields given, checked together with the others; the rest of the file stays. With `If-Match` (the `ETag` they were read with), refused once the settings changed meanwhile. | header `If-Match`?: string \| null<br>body: [SettingsPatch](#settingspatch) | 200 [Settings](#settings) | 400, 403, 409, 412 |
 
 ### AI tagger
 
@@ -1017,7 +1016,7 @@ One of:
 - `kind: "sort_files"` — `ids`, `missing`, `pattern`, `target_dir`: Move the models' archives into a folder tree under `target_dir` built from `pattern` (Sort Files), fields without a value becoming `missing` (default `_unknown`; `""` leaves them empty). Needs *file sorting* in the settings.
 - `kind: "rename_files"` — `ids`: Rename the models' archives, each in its folder, to the name the folder's path pattern gives (`POST /api/sort/rename-preview` shows them). Needs *file sorting* in the settings.
 - `kind: "relocate_library"` — `apply`, `fix_case`, `id`, `root`: Move a library's folder to a new root: check every archive there and, with `apply`, set the root (and those of the folders inside it). With `fix_case`, paths found only with another letter case take the spelling on disk. Nothing is re-read.
-- `kind: "delete_files"` — `ids`: Move the models' archive files to the trash folder (or delete them, without one) and remove the records. Needs *allow file delete*.
+- `kind: "delete_files"` — `ids`: Move the models' archive files to the trash folder (or delete them, when that is turned off) and remove the records. Needs *allow file delete*.
 - `kind: "remove_archive_files"` — `check_supports`, `id`, `names`: Remove files (`names`, as `/api/models/{id}/archive-files` lists them) from inside a model's archive (administrators). The archive is written anew without them and replaced; the whole one before always goes to the trash folder. Images made from the files go too. Needs *allow archive edit* and a trash folder. Solid `.rar` archives are refused. With `check_supports`, the shape of the `.stl` files among them that count as presupported is looked at first, and those without supports, or that cannot be read, stay in the archive.
 - `kind: "ai_suggest"` — `collections`, `id`, `ignore_meta`, `max_tags`: Ask the AI tagger for one model's tags and metadata; nothing is saved (save the reviewed result with `/api/ai/commit/{id}`).
 - `kind: "ai_fields"` — `id`: "AI data": ask the model for as many of one model's editor fields as it can infer; nothing is saved (the editor shows them for review).
@@ -1812,7 +1811,7 @@ The settings, with their effective values (defaults filled in).
 | `render_previews` | boolean | An archive still without images gets a picture of its largest model file (STL, OBJ, 3MF…), drawn on the server. |
 | `slicer_previews` | boolean | An archive without images gets the picture its first 3MF or sliced file (G-code, binary G-code) carries. |
 | `trash_folder_path` | string | Where they go. Archives as they were before files were removed from them always go there, and without it no files are removed. |
-| `use_trash_folder` | boolean | Deleted archives go to `trash_folder_path` (when set) instead of being deleted. |
+| `use_trash_folder` | boolean | Deleted archives go to `trash_folder_path` instead of being deleted; without that set, none are deleted. |
 | `view_thumb_size` | integer | Longest edge of a thumbnail made from a model viewer capture (default: `max_thumb_size`). |
 | `warn_file_names` | boolean | Warn when an archive's name is not the one its folder's path pattern gives. |
 | `warn_low_compression` | boolean |  |

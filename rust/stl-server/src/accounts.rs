@@ -267,7 +267,6 @@ pub fn delete_user(conn: &Connection, id: i64) -> Result<()> {
     Ok(())
 }
 
-/// Check a user's own password change: the current password must match.
 /// What [`change_own_password`] answers to a wrong current password.
 pub const WRONG_CURRENT: &str = "the current password is wrong";
 

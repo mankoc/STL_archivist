@@ -222,6 +222,7 @@ fn crawl_folder(
         library_root,
         pattern,
         recurse: recurse.unwrap_or_else(|| settings.recurse_subdirs()),
+        trash: settings.trash_folder_path(),
         force_rescan,
         size_only: settings.detect_changes_by_size(),
         max_thumbnails: settings.max_thumbnails(),

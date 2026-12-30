@@ -206,12 +206,13 @@ impl Job {
         self.log.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
     }
 
-    /// A checkpoint: whether to stop; while paused, it waits until resumed or cancelled.
+    /// What the job touches, looked up once ([`Jobs::forget_needs`]).
     fn needs(&self, lib: &Library) -> Arc<Needs> {
         let mut needs = self.needs.lock().unwrap_or_else(|e| e.into_inner());
         Arc::clone(needs.get_or_insert_with(|| Arc::new(Needs::of(lib, &self.info().request))))
     }
 
+    /// A checkpoint: whether to stop; while paused, it waits until resumed or cancelled.
     fn stopped(&self) -> bool {
         self.ctl.is_stopped() || self.stop.load(Ordering::Relaxed)
     }
@@ -293,9 +294,9 @@ impl Jobs {
         next
     }
 
-    /// A job may have moved archives or changed libraries: what the queued ones touch is looked
-    /// up again.
-    fn forget_needs(&self) {
+    /// A job may have moved archives, or a job or a request changed the libraries: what the
+    /// queued jobs touch is looked up again.
+    pub(crate) fn forget_needs(&self) {
         for job in self.list.lock().unwrap_or_else(|e| e.into_inner()).iter() {
             if job.info().state == JobState::Queued {
                 *job.needs.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -333,20 +334,29 @@ impl Jobs {
     /// Cancel a job: a queued one at once, a running one at its next checkpoint.
     /// `false` when it has already finished.
     pub fn cancel(&self, job: &Job) -> bool {
-        let state = job.info().state;
-        match state {
-            JobState::Queued => {
-                finish(job, JobState::Cancelled, Some("cancelled before it started".into()));
-                self.publish(job);
-                true
+        self.stop(job, "cancelled before it started")
+    }
+
+    /// End a job still queued, with the message `unstarted`, or ask a running one to stop.
+    /// `false` when it has already finished.
+    fn stop(&self, job: &Job, unstarted: &str) -> bool {
+        // Looked at and ended in one step: the worker may be starting it.
+        let mut was = JobState::Queued;
+        update(job, |i| {
+            was = i.state;
+            if was == JobState::Queued {
+                end(i, JobState::Cancelled, Some(unstarted.into()));
             }
+        });
+        match was {
+            JobState::Queued => self.publish(job),
             JobState::Running => {
                 job.stop.store(true, Ordering::Relaxed);
                 job.ctl.request_stop();
-                true
             }
-            _ => false,
+            _ => return false,
         }
+        true
     }
 
     /// The server is stopping: no job starts any more, the queued ones are cancelled
@@ -355,17 +365,7 @@ impl Jobs {
         self.closed.store(true, Ordering::SeqCst);
         let jobs: Vec<Arc<Job>> = self.list.lock().unwrap_or_else(|e| e.into_inner()).clone();
         for job in jobs {
-            match job.info().state {
-                JobState::Queued => {
-                    finish(&job, JobState::Cancelled, Some("the server stopped before it started".into()));
-                    self.publish(&job);
-                }
-                JobState::Running => {
-                    job.stop.store(true, Ordering::Relaxed);
-                    job.ctl.request_stop();
-                }
-                _ => {}
-            }
+            self.stop(&job, "the server stopped before it started");
         }
     }
 
@@ -399,12 +399,14 @@ fn update(job: &Job, f: impl FnOnce(&mut JobInfo)) {
 }
 
 fn finish(job: &Job, state: JobState, message: Option<String>) {
-    update(job, |i| {
-        i.state = state;
-        i.paused = false;
-        i.message = message;
-        i.finished_at = Some(accounts::now());
-    });
+    update(job, |i| end(i, state, message));
+}
+
+fn end(i: &mut JobInfo, state: JobState, message: Option<String>) {
+    i.state = state;
+    i.paused = false;
+    i.message = message;
+    i.finished_at = Some(accounts::now());
 }
 
 impl Library {
