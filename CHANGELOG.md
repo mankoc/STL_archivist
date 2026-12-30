@@ -6,6 +6,8 @@ Notes up to 2026.53.2 were shortened on 2026-12-30. Their full text, with every 
 
 ## Unreleased
 
+- **Jobs run beside each other**, up to three at once, when they touch different archives: removing files from an archive
+  no longer waits for the crawl of another folder, and folders on different drives are crawled at the same time.
 - **Check for supports** (*Actions*, or right-click models): a job that unpacks their STL files and finds those with
   print supports by their shape, whatever their names. They count as presupported from then on.
 - **More presupported files are recognised by name**: *supported* and *sup* anywhere in a file's name and in many

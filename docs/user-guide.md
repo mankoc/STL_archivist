@@ -88,9 +88,20 @@ scales and presupports, and takes metadata from the folder names when you give a
 4. Click **Crawl**.
 
 The crawl runs on the server as a **job**: its progress and log appear on the right of the
-Jobs page, and you can leave the page, close the browser or use the app meanwhile. Jobs run
-one at a time; new ones wait their turn. The stop button stops a job at its next safe point,
-keeping the work already done.
+Jobs page, and you can leave the page, close the browser or use the app meanwhile. The stop
+button stops a job at its next safe point, keeping the work already done.
+
+Up to three jobs run at once when they touch different archives: removing files from an archive or a
+rescan of some models does not wait for the crawl of another folder. These take turns:
+
+- jobs on the same archives, and a crawl with jobs on archives in its folder;
+- crawls of folders on one drive or network share, which two at once would only slow down (two
+  partitions of one disk count as two drives);
+- AI jobs, since there is one AI model.
+
+Jobs on the whole library (backups, compacting, sync, sorting and renaming files, sidecars, clean-ups)
+run alone, and the jobs queued after one wait for it. Jobs that start beside others share the
+*Parallel workers* with them.
 
 A crawl uses every processor of the server, at a low priority: other programs and the pages go
 first (*Settings → Library → Parallel workers* sets another number). The last line of its log

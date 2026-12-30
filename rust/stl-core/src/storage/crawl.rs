@@ -925,7 +925,7 @@ pub fn reconcile(
 /// Whether record `id` is there and still that of the archive at `path`: since a crawl found that
 /// gone, another job may have matched the record to the place the archive was moved to.
 fn still_at(tx: &Transaction, id: i64, path: &str) -> Result<bool> {
-    Ok(super::archive_path(tx, id)?.is_some_and(|now| now == path))
+    Ok(super::archive_path(tx, id)?.is_some_and(|now| path_key(&now) == path_key(path)))
 }
 
 /// `_mark_records_missing`: in-scope records are deleted (or, with `defer`,

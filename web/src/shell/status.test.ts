@@ -20,6 +20,13 @@ describe("status bar", () => {
     expect(s.queued).toBe(2);
   });
 
+  it("counts the jobs running beside the one shown, which is not a paused one", () => {
+    const jobs = [1, 2, 3].map((id) => job({ id, paused: id !== 2, request: { kind: "crawl", folder: `D:/${id}` } as Job["request"] }));
+    const s = status(jobs, [], 102);
+    expect([s.job?.label, s.others, s.queued]).toEqual(["Crawl D:/2", 2, 0]);
+    expect(status(jobs.slice(0, 1), [], 102)).toMatchObject({ job: { label: "Crawl D:/1 (paused)" }, others: 0 });
+  });
+
   it("is quiet without a running job", () => {
     const s = status([job({ state: "failed" }), job({ id: 2, state: "queued" })], undefined, 0);
     expect(s.job).toBeNull();

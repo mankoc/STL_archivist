@@ -96,7 +96,7 @@ export const TOPICS: Topic[] = [
         ["**Settings** (the gear)", "Your account, the library's settings, **Tags & names** (tags, categories, collections, subcollections, scales, sculptors, releases and creators), and tabs for maintenance, sidecars, backups, compute workers, components and users"],
       ] } },
       { p: "The top bar has **Library**, **Libraries**, **Jobs** and the **Tools** menu (**Alt+4** opens it; it shows the tool that is open). The gear at the top right opens **Settings**. The menu under your name has **Settings**, **Help**, **About**, **Change password** and **Sign out**. The **?** button opens this help, and the **ⓘ** beside it **About**: the server's version (also in the window's title) and who made StlArchivist." },
-      { p: "The **status bar** at the bottom of every page shows the running [job](jobs) with its progress and how many wait behind it (click it to open **Jobs**), and how many archives all [libraries](libraries) hold. Editors find **Update all** at its left: every library crawled again for new, changed and removed archives." },
+      { p: "The **status bar** at the bottom of every page shows a running [job](jobs) with its progress, how many more run and how many wait (click it to open **Jobs**), and how many archives all [libraries](libraries) hold. Editors find **Update all** at its left: every library crawled again for new, changed and removed archives." },
     ],
   },
 
@@ -506,7 +506,7 @@ export const TOPICS: Topic[] = [
     blocks: [
       { p: "Crawls, rescans, maintenance, duplicate searches, the AI tagger's batches and downloads run on the server as **jobs**. You can leave the page, close the browser or keep working." },
       { list: [
-        "Jobs run **one at a time**; new ones wait their turn. Every open page sees their progress live.",
+        "Up to **three jobs run at once** when they touch different archives: removing files from an archive or a rescan of some models does not wait for the crawl of another folder. Jobs on the same archives, crawls of one drive or network share, and AI jobs take turns. Jobs on the whole library (backups, compacting, sorting and renaming files, sidecars, clean-ups) run alone, and those queued after one wait for it. Every open page sees their progress live.",
         "**Jobs** lists them with who started them (`monitor` for [monitored folders](monitored-folders)); click one for its log.",
         "The **pause** button holds a job at its next safe point until you press **continue**; a paused job that has not started yet lets the jobs behind it go first.",
         "The **stop** button stops a job at its next safe point, keeping the work already done.",

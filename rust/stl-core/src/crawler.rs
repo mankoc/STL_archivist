@@ -1930,6 +1930,48 @@ endsolid
         assert_eq!((k.1.as_str(), k.2.as_deref(), k.3), ("Heroes/knight.zip", Some("Edited"), false));
     }
 
+    /// Two crawls at once: an archive moved from one's folder to the other's, whose crawl gives
+    /// the record its new place after the first saw it gone. The first leaves it alone then.
+    #[test]
+    fn a_record_another_crawl_moved_meanwhile_is_not_deleted() {
+        /// Lets the other crawl run when this one is about to judge what is gone.
+        struct Meanwhile<'a>(&'a Path, &'a CrawlConfig, Mutex<Option<Summary>>);
+        impl Host for Meanwhile<'_> {
+            fn pdf_thumbnail(&self, _: &[u8]) -> Option<Vec<u8>> {
+                None
+            }
+            fn embed(&self, _: &[Vec<u8>]) -> Option<Vec<Option<Vec<u8>>>> {
+                None
+            }
+            fn emit(&self, e: Event) {
+                if matches!(&e, Event::Phase(p) if p.starts_with("Looking for")) {
+                    *self.2.lock().unwrap() = Some(crawl(self.0, None, self.1, &Recorder::default()).unwrap());
+                }
+            }
+            fn should_stop(&self) -> bool {
+                false
+            }
+        }
+        let (dir, folder, db, cfg) = crawl_setup();
+        let other = dir.path().join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        zip_with(&folder.join("knight.zip"), "knight");
+        zip_with(&folder.join("orc.zip"), "orc");
+        crawl(&db, None, &cfg, &Recorder::default()).unwrap();
+        let knight = records(&db)[0].0;
+        storage::open(&db).unwrap().execute("UPDATE models SET title = 'Edited' WHERE id = ?1", [knight]).unwrap();
+        std::fs::rename(folder.join("knight.zip"), other.join("knight.zip")).unwrap();
+        let elsewhere = CrawlConfig { source_dir: crate::winpath::native(&other.to_string_lossy()), ..cfg.clone() };
+        let host = Meanwhile(&db, &elsewhere, Mutex::new(None));
+        let s = crawl(&db, None, &cfg, &host).unwrap();
+        assert_eq!(host.2.into_inner().unwrap().map(|s| s.moved), Some(1));
+        assert_eq!((s.moved, s.deleted, s.marked), (0, 0, 0));
+        let after = records(&db);
+        assert_eq!(after.len(), 2, "{after:?}");
+        let k = after.iter().find(|r| r.0 == knight).expect("the knight's record is still there");
+        assert_eq!((k.1.as_str(), k.2.as_deref(), k.3), ("knight.zip", Some("Edited"), false));
+    }
+
     /// A folder or an archive renamed in letter case only is the same one where the file system
     /// says so: the records follow, with their ids and edits, and get no second one.
     #[cfg(windows)]
