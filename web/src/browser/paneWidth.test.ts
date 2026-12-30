@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { BIG_STEP, clampWidth, DEFAULT_WIDTH, FILTER_PANE, keyedWidth, loadWidth, MASS_EDIT, MIN_WIDTH, saveWidth, separatorProps, STEP, startWidth } from "./paneWidth";
+import { BIG_STEP, clampHeight, clampWidth, DEFAULT_WIDTH, DETAIL_TOP, FILTER_PANE, keyedHeight, keyedWidth, loadWidth, MASS_EDIT, MIN_WIDTH, saveWidth, separatorProps, STEP, startWidth } from "./paneWidth";
 
 describe("detail pane width", () => {
   it("stays within limits", () => {
@@ -43,6 +43,22 @@ describe("detail pane width", () => {
   it("start narrower on a smaller screen", () => {
     expect(startWidth(1280, 320, 260, 1300)).toBe(260);
     expect(startWidth(1600, 320, 260, 1300)).toBe(320);
+  });
+});
+
+describe("the details pane's upper part", () => {
+  it("leaves room for the tabs and takes no more than it has to show", () => {
+    expect(clampHeight(300, 800, 600)).toBe(300);
+    expect(clampHeight(10, 800, 600)).toBe(DETAIL_TOP.min);
+    expect(clampHeight(900, 800, 2000)).toBe(800 - DETAIL_TOP.below);
+    expect(clampHeight(900, 800, 400)).toBe(400);
+    expect(clampHeight(300, 100, 600)).toBe(DETAIL_TOP.min); // a very low pane
+  });
+
+  it("is moved with the up and down arrows", () => {
+    expect(keyedHeight("ArrowDown", false, 300)).toBe(300 + STEP);
+    expect(keyedHeight("ArrowUp", true, 300)).toBe(300 - BIG_STEP);
+    expect(keyedHeight("ArrowLeft", false, 300)).toBeNull();
   });
 });
 

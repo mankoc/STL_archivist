@@ -1,7 +1,7 @@
 // The selected model: a header (cover, title, status), one row of actions on its
 // archive, and three tabs: its images (editors drag them into order; the first, or
 // one chosen with right-click > Set as cover, is the cover), its details, and the files in the archive.
-// Each part is a component of its own (Detail*.tsx).
+// The edge above the tabs moves up and down. Each part is a component of its own (Detail*.tsx).
 import { Alert, Anchor, Badge, Button, Center, Group, Image, Loader, Stack, Tabs, Text, Title, UnstyledButton } from "@mantine/core";
 import { useEffect, useState } from "react";
 import { IconAlertTriangle, IconCheck, IconEdit, IconListCheck } from "@tabler/icons-react";
@@ -20,6 +20,7 @@ import { DetailActions } from "./DetailActions";
 import { DetailFacts } from "./DetailFacts";
 import { DetailImages, uploadImages } from "./DetailImages";
 import { DetailPrinting } from "./DetailPrinting";
+import { DetailSplit } from "./DetailSplit";
 import classes from "./DetailPane.module.css";
 
 /** `viewRequest`: raised to open the model viewer (the V key). */
@@ -90,8 +91,8 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
   const cover = viewable[0];
   const local = d.client_path ?? null;
   const openImage = (imageId: number) => setViewing(viewable.findIndex((v) => v.id === imageId));
-  return (
-    <Stack gap="sm" p="sm" style={{ height: "100%", overflowY: "auto" }} data-testid="detail-pane">
+  const top = (
+    <Stack gap="sm" p="sm">
       {cover && (
         <UnstyledButton onClick={() => openImage(cover.id)} className={classes.cover} aria-label="View the cover image" data-testid="detail-cover">
           <Image src={cover.thumbnail} radius="md" alt="" />
@@ -142,7 +143,11 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
           </Stack>
         </Alert>
       )}
-      <Tabs value={tab} onChange={(t) => t && setTab(t as Tab)} keepMounted={false}>
+    </Stack>
+  );
+  return (
+    <DetailSplit top={top}>
+      <Tabs value={tab} onChange={(t) => t && setTab(t as Tab)} keepMounted={false} className={classes.tabs}>
         <Tabs.List>
           <Tabs.Tab value="images">Images{viewable.length ? ` ${viewable.length}` : ""}</Tabs.Tab>
           <Tabs.Tab value="details">Details</Tabs.Tab>
@@ -150,13 +155,13 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
             Files{fileCount ? ` ${fileCount}` : ""}
           </Tabs.Tab>
         </Tabs.List>
-        <Tabs.Panel value="images" pt="sm">
+        <Tabs.Panel value="images" p="sm" className={classes.panel}>
           <DetailImages key={id} id={id} images={d.images} editor={editor} onOpen={openImage} onChanged={refresh} />
         </Tabs.Panel>
-        <Tabs.Panel value="details" pt="sm">
+        <Tabs.Panel value="details" p="sm" className={classes.panel}>
           <DetailFacts fields={f} path={path} />
         </Tabs.Panel>
-        <Tabs.Panel value="files" pt="sm">
+        <Tabs.Panel value="files" p="sm" className={classes.panel}>
           <FileList id={id} warned={warnings.length > 0} onView={(file) => setModelView({ file })} />
         </Tabs.Panel>
       </Tabs>
@@ -179,6 +184,6 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
           onClose={() => setModelView(null)}
         />
       )}
-    </Stack>
+    </DetailSplit>
   );
 }
