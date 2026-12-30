@@ -22,6 +22,7 @@ use rav1d::include::dav1d::picture::Dav1dPicture;
 use rav1d::src::lib::{dav1d_close, dav1d_data_create, dav1d_data_unref, dav1d_default_settings, dav1d_get_picture};
 use rav1d::src::lib::{dav1d_open, dav1d_picture_unref, dav1d_send_data};
 
+/// Why an AVIF picture could not be decoded.
 #[derive(Debug)]
 pub enum Error {
     /// Corrupt or truncated data.
@@ -54,6 +55,7 @@ pub fn decode(data: &[u8]) -> Result<(u32, u32, Vec<u8>), Error> {
 /// longest side. A larger one is [`Error::Unsupported`], refused from its sequence header
 /// before anything is allocated, and by the decoder's own limit should the frame differ.
 const MAX_PIXELS: u32 = 8192 * 8192;
+/// The largest width or height decoded.
 pub const MAX_SIDE: u32 = 16384;
 
 /// [`decode`] in this process: may abort it on a damaged picture.

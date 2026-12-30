@@ -29,6 +29,7 @@ pub(super) fn asset_digest(release: &str, name: &str) -> Option<String> {
     Some(asset["digest"].as_str()?.strip_prefix("sha256:")?.to_lowercase())
 }
 
+/// The SHA-256 of a file, in hexadecimal.
 pub(super) fn sha256_of(path: &Path) -> std::io::Result<String> {
     use sha2::Digest as _;
     let mut hash = sha2::Sha256::new();

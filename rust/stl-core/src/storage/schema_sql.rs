@@ -7,12 +7,14 @@
 //! `ADD_COLUMNS`: the `ALTER TABLE ... ADD COLUMN` run for a column missing
 //! from an existing table.
 
+/// A table and its indexes, as SQL.
 pub struct TableDdl {
     pub name: &'static str,
     pub create: &'static str,
     pub indexes: &'static [&'static str],
 }
 
+/// The library database's tables, in the order they are made.
 pub const TABLES: &[TableDdl] = &[
     TableDdl {
         name: "categories",
@@ -477,10 +479,15 @@ pub fn archive_folder_sql(m: &str) -> String {
 
 /// `vectors`: the embedding model the stored vectors must come from.
 pub const EMBED_MODEL_ID: &str = r#"clip-vit-b32-onnx"#;
+/// The length of a CLIP vector.
 pub const EMBED_DIM: i64 = 512;
+/// The table of the images' CLIP vectors (a sqlite-vec virtual table).
 pub const VECTOR_TABLE: &str = r#"image_vec"#;
+/// The table that says which model made the vectors.
 pub const VECTOR_INFO: &str = r#"vector_store_info"#;
+/// The SQL that makes [`VECTOR_INFO`].
 pub const VECTOR_INFO_CREATE: &str = r#"CREATE TABLE IF NOT EXISTS vector_store_info (model TEXT NOT NULL, dim INTEGER NOT NULL)"#;
+/// The SQL that makes [`VECTOR_TABLE`].
 pub const VECTOR_TABLE_CREATE: &str = r#"CREATE VIRTUAL TABLE IF NOT EXISTS image_vec USING vec0(image_id INTEGER PRIMARY KEY, embedding float[512] distance_metric=cosine)"#;
 /// `vectors._CREATE_TRIGGER`: per connection, deletes a removed image's vector.
 pub const VECTOR_DELETE_TRIGGER: &str = r#"CREATE TEMP TRIGGER IF NOT EXISTS image_vec_image_deleted AFTER DELETE ON main.images BEGIN DELETE FROM image_vec WHERE image_id = OLD.id; END"#;

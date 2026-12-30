@@ -17,6 +17,7 @@ use super::model_files::{SORT_COLUMNS, SORT_JOINS, SortSource, sort_source};
 use crate::relpath::path_key;
 use crate::{path_pattern, sort_files};
 
+/// The warning line of the file name check.
 pub const WARNING_MISMATCH: &str = "File name does not match the pattern";
 /// Followed by the fields without a value ("date, creator"). The expected name is not in
 /// the warning: the filter pane lists every different text.
@@ -260,6 +261,7 @@ pub fn any(conn: &Connection) -> Result<bool> {
 /// the library folder's own).
 pub type Patterns = BTreeMap<(i64, String), String>;
 
+/// Every stored path pattern, by library folder and folder below it (`""` for its root).
 pub fn patterns(conn: &Connection) -> Result<Patterns> {
     let mut st = conn.prepare(
         "SELECT id, '', pattern FROM libraries WHERE coalesce(pattern, '') <> '' \
@@ -390,6 +392,7 @@ pub struct OwnPatterns {
 }
 
 impl OwnPatterns {
+    /// The patterns of every library folder.
     pub fn load(conn: &Connection) -> Result<OwnPatterns> {
         let mut st = conn.prepare("SELECT id FROM libraries")?;
         let ids: Vec<i64> = st.query_map([], |r| r.get(0))?.collect::<Result<_>>()?;

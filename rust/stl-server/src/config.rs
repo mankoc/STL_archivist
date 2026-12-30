@@ -14,8 +14,10 @@ pub const THUMB_DIR: &str = "thumbnails.lmdb";
 /// The optional settings file inside the data directory.
 pub const SETTINGS_FILE: &str = "server.json";
 
+/// The address served on unless another is given: this computer only.
 pub const DEFAULT_BIND: &str = "127.0.0.1:8770";
 
+/// How the server was started: arguments, environment and `server.json`.
 #[derive(Debug, Clone)]
 pub struct Config {
     pub data_dir: PathBuf,
@@ -103,10 +105,12 @@ struct FileSettings {
 }
 
 impl Config {
+    /// The library database.
     pub fn db_path(&self) -> PathBuf {
         self.data_dir.join(DB_FILE)
     }
 
+    /// The thumbnail store's folder.
     pub fn thumb_dir(&self) -> PathBuf {
         self.data_dir.join(THUMB_DIR)
     }
@@ -144,6 +148,7 @@ impl Config {
         Self::resolve(args, |k| std::env::var(k).ok())
     }
 
+    /// The configuration from the arguments, then `env`, then `server.json`, then the defaults.
     pub(crate) fn resolve(args: &[String], env: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
         let mut data_dir: Option<PathBuf> = env("STL_DATA_DIR").map(PathBuf::from);
         let mut bind_arg: Option<String> = None;

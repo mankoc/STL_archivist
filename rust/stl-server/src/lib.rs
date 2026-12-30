@@ -82,6 +82,7 @@ pub struct Library {
     _lock: LibraryLock,
 }
 
+/// What every handler gets.
 pub type AppState = Arc<Library>;
 
 /// The move to libraries is one-way: back the library up first (into

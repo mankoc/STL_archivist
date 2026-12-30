@@ -16,6 +16,7 @@ use crate::accounts::Role;
 use crate::auth::CurrentUser;
 use crate::{ApiError, AppState};
 
+/// Archives to sort into folders.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SortRequest {
@@ -30,6 +31,7 @@ pub struct SortRequest {
     pub missing: Option<String>,
 }
 
+/// What sorting would do with one archive.
 #[derive(Serialize, ToSchema)]
 pub struct SortRow {
     pub id: i64,
@@ -50,6 +52,7 @@ impl From<sort_files::PlanRow> for SortRow {
     }
 }
 
+/// Archives to rename after their models.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RenameRequest {

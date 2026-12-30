@@ -13,6 +13,7 @@ const RETRY: Duration = Duration::from_secs(60 * 60);
 const TIMEOUT: Duration = Duration::from_secs(10);
 const INSTALLER_SUFFIX: &str = "_x64-setup.exe";
 
+/// This version and the latest release.
 #[derive(Debug, Clone, Serialize, ToSchema, PartialEq)]
 pub struct UpdateInfo {
     pub current: String,
@@ -38,6 +39,7 @@ struct Asset {
     browser_download_url: String,
 }
 
+/// Asks GitHub for the latest release and keeps the answer for a while.
 #[derive(Default)]
 pub struct UpdateChecker {
     cached: Mutex<Option<(Instant, Duration, UpdateInfo)>>,

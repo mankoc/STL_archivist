@@ -37,6 +37,7 @@ pub struct ContentRow {
     pub similarity: f64,
 }
 
+/// Models with alike pictures.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ImageResult {
     /// `dhash` or `clip`.
@@ -83,6 +84,7 @@ pub struct MetadataGroup {
     pub models: Vec<MetadataModel>,
 }
 
+/// A model of a group with alike metadata.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct MetadataModel {
     pub id: i64,

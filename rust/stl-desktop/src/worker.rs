@@ -102,6 +102,7 @@ pub(super) fn worker_is_callers(app: &AppHandle, webview: &tauri::Webview) -> Re
     }
 }
 
+/// The compute worker as a server's page sees it.
 #[derive(Serialize)]
 pub(super) struct WorkerState {
     /// A worker runs for the calling server.

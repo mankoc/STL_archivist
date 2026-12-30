@@ -34,6 +34,7 @@ pub fn viewable_members(path: &Path) -> Result<Vec<ArchiveMember>, ArchiveError>
     Ok(members)
 }
 
+/// Why a model file cannot be shown.
 #[derive(Debug)]
 pub enum ViewError {
     /// The archive could not be read.

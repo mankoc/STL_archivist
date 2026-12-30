@@ -266,12 +266,16 @@ The request and response bodies named above.
 
 ### AddedImages
 
+The images added to a model.
+
 | Field | Type | Description |
 |---|---|---|
 | `added` | [ImageRef](#imageref)[] |  |
 | `failed` | string[] | File names that could not be read as images. |
 
 ### AiCommit
+
+Suggestions a user accepted for a model.
 
 | Field | Type | Description |
 |---|---|---|
@@ -343,6 +347,8 @@ A path pattern the model inferred for a folder (`ai_pattern`).
 
 ### AiSaved
 
+The answer to saving suggestions.
+
 | Field | Type | Description |
 |---|---|---|
 | `saved` | boolean |  |
@@ -383,6 +389,8 @@ One file inside a model's archive.
 
 ### AuthStatus
 
+What a client needs to know before signing in.
+
 | Field | Type | Description |
 |---|---|---|
 | `setup_required` | boolean | No user exists yet: the first administrator must be created (`POST /api/auth/setup`, from the server's own machine). |
@@ -391,12 +399,16 @@ One file inside a model's archive.
 
 ### Author
 
+A creator with their number of models.
+
 | Field | Type | Description |
 |---|---|---|
 | `models` | integer |  |
 | `name` | string |  |
 
 ### AuthorChange
+
+A change to a creator's name in all of their models.
 
 | Field | Type | Description |
 |---|---|---|
@@ -409,6 +421,8 @@ One file inside a model's archive.
 Type: map of map of integer
 
 ### BackupFile
+
+A backup on the server.
 
 | Field | Type | Description |
 |---|---|---|
@@ -436,6 +450,8 @@ One model as a thumbnail cell.
 
 ### CellEdit
 
+One value typed into the table.
+
 | Field | Type | Description |
 |---|---|---|
 | `field` | string | `title`, `creator`, `source`, `date`, `tags`, `sculptor`, `collection`, `subcollection`, `category`, `sequence`, `release`, `scale`, `presupports` or `to_print`. |
@@ -444,11 +460,15 @@ One model as a thumbnail cell.
 
 ### CellEdits
 
+Values typed into the table, saved together.
+
 | Field | Type | Description |
 |---|---|---|
 | `edits` | [CellEdit](#celledit)[] |  |
 
 ### Changed
+
+The answer to an edit.
 
 | Field | Type | Description |
 |---|---|---|
@@ -456,12 +476,16 @@ One model as a thumbnail cell.
 
 ### CheckRequest
 
+Models to mark as checked, or to be checked again.
+
 | Field | Type | Description |
 |---|---|---|
 | `ids` | integer[] |  |
 | `needs_check` (optional) | boolean | False: checked (the usual); true: to be checked again. |
 
 ### CollectionNode
+
+A collection with its subcollections.
 
 | Field | Type | Description |
 |---|---|---|
@@ -471,12 +495,16 @@ One model as a thumbnail cell.
 
 ### ColumnRow
 
+A value and how many models have it.
+
 | Field | Type | Description |
 |---|---|---|
 | `count` | integer |  |
 | `label` | string |  |
 
 ### ColumnStats
+
+How often each value of a column occurs.
 
 | Field | Type | Description |
 |---|---|---|
@@ -502,6 +530,8 @@ One component as the Maintenance page shows it.
 | `variants` | string[] | Its variants here (`cpu`, `cuda`, `directml`); empty when it has none. |
 
 ### ComponentsInfo
+
+The components, and what this computer can use.
 
 | Field | Type | Description |
 |---|---|---|
@@ -533,17 +563,23 @@ Two archives sharing STL files (name and size).
 
 ### Count
 
+A number of rows.
+
 | Field | Type | Description |
 |---|---|---|
 | `count` | integer |  |
 
 ### CreatedFolder
 
+The folder made.
+
 | Field | Type | Description |
 |---|---|---|
 | `path` | string | The new folder, spelled like the listing's entries. |
 
 ### Credentials
+
+A user name and password.
 
 | Field | Type | Description |
 |---|---|---|
@@ -552,12 +588,16 @@ Two archives sharing STL files (name and size).
 
 ### DateDto
 
+A release date: a year, or a month of it.
+
 | Field | Type | Description |
 |---|---|---|
 | `month` (optional) | integer \| null | Absent (or null) for the whole year. |
 | `year` | integer |  |
 
 ### DeleteInfo
+
+What deleting a named value would take with it.
 
 | Field | Type | Description |
 |---|---|---|
@@ -572,6 +612,8 @@ Which way a sync goes: `pull` makes this library a copy of the remote's, `push` 
 Type: `"pull"` \| `"push"`
 
 ### EditorModel
+
+A model's data as the editor shows it.
 
 | Field | Type | Description |
 |---|---|---|
@@ -619,6 +661,8 @@ The editor's form. Empty strings clear; lookups are created by name.
 
 ### Entry
 
+A folder or archive in a listing.
+
 | Field | Type | Description |
 |---|---|---|
 | `kind` | string | `folder` or `archive`. |
@@ -635,6 +679,8 @@ The body of every error response.
 | `error` | string |  |
 
 ### ExportRequest
+
+What to export, and how.
 
 | Field | Type | Description |
 |---|---|---|
@@ -656,6 +702,8 @@ Include/exclude values per facet (`creator`, `tag`, `path`, `date`, `sculptor`, 
 | `no_value` (optional) | string[] |  |
 
 ### FilterTree
+
+The values models can be filtered by, with their counts.
 
 | Field | Type | Description |
 |---|---|---|
@@ -679,6 +727,8 @@ Include/exclude values per facet (`creator`, `tag`, `path`, `date`, `sculptor`, 
 
 ### FilterTreeRequest
 
+What the filter tree should show.
+
 | Field | Type | Description |
 |---|---|---|
 | `counts` (optional) | boolean | Compute per-value counts. |
@@ -697,6 +747,8 @@ One of:
 
 ### FindReplace
 
+A replacement in a text field, over many models.
+
 | Field | Type | Description |
 |---|---|---|
 | `case` (optional) | boolean | Case-sensitive matching. |
@@ -706,6 +758,8 @@ One of:
 | `replace` | string |  |
 
 ### FolderChange
+
+Changes to a library folder; what is absent stays.
 
 | Field | Type | Description |
 |---|---|---|
@@ -743,6 +797,8 @@ A folder below a library folder's root that holds archives.
 
 ### FolderPatternsChange
 
+A path pattern for folders of a library folder.
+
 | Field | Type | Description |
 |---|---|---|
 | `below` (optional) | boolean | The folders below them that hold archives too. Below the root, they forget theirs and so use the root's. |
@@ -751,6 +807,8 @@ A folder below a library folder's root that holds archives.
 
 ### FolderRequest
 
+A folder whose models are wanted.
+
 | Field | Type | Description |
 |---|---|---|
 | `folder` | string | A folder from `/api/folders`. |
@@ -758,11 +816,15 @@ A folder below a library folder's root that holds archives.
 
 ### GridRequest
 
+The models whose cards are wanted.
+
 | Field | Type | Description |
 |---|---|---|
 | `ids` | integer[] | The models, in the order wanted (at most 500). |
 
 ### HaveId
+
+The list was kept, under this id.
 
 | Field | Type | Description |
 |---|---|---|
@@ -770,17 +832,23 @@ A folder below a library folder's root that holds archives.
 
 ### IdList
 
+The ids of the models found, in order.
+
 | Field | Type | Description |
 |---|---|---|
 | `ids` | integer[] |  |
 
 ### IdsRequest
 
+The models meant.
+
 | Field | Type | Description |
 |---|---|---|
 | `ids` | integer[] |  |
 
 ### ImageOrder
+
+A new order for a model's images.
 
 | Field | Type | Description |
 |---|---|---|
@@ -807,12 +875,16 @@ Two archives with matching images.
 
 ### ImageRef
 
+An image of a model.
+
 | Field | Type | Description |
 |---|---|---|
 | `id` | integer |  |
 | `thumbnail` (optional) | string \| null | Where the thumbnail is served; absent when the image has none. |
 
 ### ImageResult
+
+Models with alike pictures.
 
 | Field | Type | Description |
 |---|---|---|
@@ -866,6 +938,8 @@ The archives behind a job's [`JobCounts`] (at most 10,000 in each list).
 
 ### JobCounts
 
+The records a crawl changed so far.
+
 | Field | Type | Description |
 |---|---|---|
 | `deleted` | integer |  |
@@ -873,6 +947,8 @@ The archives behind a job's [`JobCounts`] (at most 10,000 in each list).
 | `updated` | integer |  |
 
 ### JobDetail
+
+A job with its log and result.
 
 | Field | Type | Description |
 |---|---|---|
@@ -882,6 +958,8 @@ The archives behind a job's [`JobCounts`] (at most 10,000 in each list).
 | `result` (optional) | null \| [JobResult](#jobresult) |  |
 
 ### JobInfo
+
+A job as lists and events show it.
 
 | Field | Type | Description |
 |---|---|---|
@@ -966,9 +1044,13 @@ One of:
 
 ### JobState
 
+Where a job is in its life.
+
 Type: `"queued"` \| `"running"` \| `"done"` \| `"failed"` \| `"cancelled"`
 
 ### LibraryChange
+
+A library's new name.
 
 | Field | Type | Description |
 |---|---|---|
@@ -996,6 +1078,8 @@ One folder of a library.
 
 ### LibraryInfo
 
+A library and its folders.
+
 | Field | Type | Description |
 |---|---|---|
 | `folders` | [LibraryFolder](#libraryfolder)[] | By root. |
@@ -1006,6 +1090,8 @@ One folder of a library.
 
 ### LibraryRemoved
 
+What removing a library folder did with its records.
+
 | Field | Type | Description |
 |---|---|---|
 | `deleted` | integer | Records deleted (no folder around it). The archive files stay. |
@@ -1014,12 +1100,16 @@ One folder of a library.
 
 ### LibraryStats
 
+The numbers of the Statistics page.
+
 | Field | Type | Description |
 |---|---|---|
 | `rankings` | map of [RankEntry](#rankentry)[] | `by_source`, `by_year`, `top_sculptors`, … each most frequent first. |
 | `scalars` | map of number | `total_models`, `total_images`, `total_archive_size`, `presupported`, … |
 
 ### Listing
+
+A server folder's content.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1030,6 +1120,8 @@ One folder of a library.
 
 ### LookupRow
 
+A tag, sculptor, collection or other named value.
+
 | Field | Type | Description |
 |---|---|---|
 | `collection` (optional) | string \| null |  |
@@ -1039,6 +1131,8 @@ One folder of a library.
 | `name` | string |  |
 
 ### MassEdit
+
+One change to many models.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1060,12 +1154,16 @@ One folder of a library.
 
 ### MassResult
 
+What a mass edit did.
+
 | Field | Type | Description |
 |---|---|---|
 | `models` | integer |  |
 | `pattern_matches` | integer | Models whose archive path matched `pattern`. |
 
 ### Match
+
+A model with a picture like the one sent.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1077,6 +1175,8 @@ One folder of a library.
 
 ### Merge
 
+Two named values to make one.
+
 | Field | Type | Description |
 |---|---|---|
 | `keep` | integer | The row that stays. |
@@ -1084,11 +1184,15 @@ One folder of a library.
 
 ### MergeMoved
 
+Moved archives whose two records become one.
+
 | Field | Type | Description |
 |---|---|---|
 | `items` | [MovedRecord](#movedrecord)[] |  |
 
 ### Merged
+
+What merging moved records did.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1107,6 +1211,8 @@ Models with equal or similar values in one column.
 
 ### MetadataModel
 
+A model of a group with alike metadata.
+
 | Field | Type | Description |
 |---|---|---|
 | `id` | integer |  |
@@ -1114,6 +1220,8 @@ Models with equal or similar values in one column.
 | `value` | string |  |
 
 ### ModelDetail
+
+Everything about one model.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1124,11 +1232,15 @@ Models with equal or similar values in one column.
 
 ### ModelIds
 
+Models, by id.
+
 | Field | Type | Description |
 |---|---|---|
 | `ids` | integer[] |  |
 
 ### ModelQuery
+
+Which models, in what order.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1139,6 +1251,8 @@ Models with equal or similar values in one column.
 | `sort` (optional) | null \| [Sort](#sort) |  |
 
 ### MovedRecord
+
+A missing record and the one crawled where its archive is now.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1168,6 +1282,8 @@ An archive whose name is not the one its pattern gives.
 
 ### NamedId
 
+A row of a lookup table.
+
 | Field | Type | Description |
 |---|---|---|
 | `id` | integer |  |
@@ -1175,12 +1291,16 @@ An archive whose name is not the one its pattern gives.
 
 ### NewFolder
 
+A folder to make on the server.
+
 | Field | Type | Description |
 |---|---|---|
 | `name` | string | The new folder's name: one level, no `\ / : * ? " < > \|`. |
 | `parent` | string | An existing folder the user may browse. |
 
 ### NewLibrary
+
+A folder to add, to a library or as a new one.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1191,12 +1311,16 @@ An archive whose name is not the one its pattern gives.
 
 ### NewLookup
 
+A named value to add.
+
 | Field | Type | Description |
 |---|---|---|
 | `collection` (optional) | string \| null | The parent collection's name (subcollections only). |
 | `name` | string |  |
 
 ### NewRemote
+
+Another server to sync with.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1207,6 +1331,8 @@ An archive whose name is not the one its pattern gives.
 | `user` | string | An administrator there; this server signs in once and keeps only the session. |
 
 ### NewUser
+
+A user to add.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1250,12 +1376,16 @@ Whether an OpenRouter API key is set (the key itself is never sent back).
 
 ### ParseRequest
 
+A path pattern to try on models.
+
 | Field | Type | Description |
 |---|---|---|
 | `ids` | integer[] |  |
 | `pattern` | string |  |
 
 ### Parsed
+
+What a path pattern reads from one model's archive path.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1265,6 +1395,8 @@ Whether an OpenRouter API key is set (the key itself is never sent back).
 | `id` | integer |  |
 
 ### PasswordChange
+
+A user's change of their own password.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1282,6 +1414,8 @@ A folder here and the same folder on the remote: a path-start rule, used both wa
 
 ### Paths
 
+Paths on the other server.
+
 | Field | Type | Description |
 |---|---|---|
 | `paths` | string[] |  |
@@ -1296,6 +1430,8 @@ One archive, and what the pattern reads from its path.
 | `path` | string | Below the library folder's root. |
 
 ### PatternScope
+
+The folders whose models are meant.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1318,12 +1454,16 @@ One outermost folder of the sending side, and where a sync puts it.
 
 ### PrintChanged
 
+What a print change did.
+
 | Field | Type | Description |
 |---|---|---|
 | `models` | integer | The models that changed. |
 | `to_print` (optional) | boolean \| null | Whether the queue change put them in the queue (a toggle's answer). |
 
 ### PrintRequest
+
+A change to the print queue or the prints of models.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1351,6 +1491,8 @@ A change to the print queue.
 Type: `"add"` \| `"remove"` \| `"toggle"`
 
 ### RankEntry
+
+A value and how many models have it.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1389,6 +1531,8 @@ The check (and move) of a library to a new root.
 
 ### RemoteChange
 
+Changes to a remote; what is absent stays.
+
 | Field | Type | Description |
 |---|---|---|
 | `backup_first` (optional) | boolean \| null |  |
@@ -1413,11 +1557,15 @@ A remote as the API shows it (without its token).
 
 ### RemoveRecords
 
+Records to delete.
+
 | Field | Type | Description |
 |---|---|---|
 | `ids` | integer[] |  |
 
 ### Removed
+
+What deleting records did.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1426,6 +1574,8 @@ A remote as the API shows it (without its token).
 | `restore` (optional) | string \| null | The restore package holding the removed records (`/api/maintenance/removed/{id}/restore`). |
 
 ### RemovedModels
+
+What removing models from the library did.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1446,17 +1596,23 @@ A restore package: records removed together.
 
 ### Rename
 
+The new name.
+
 | Field | Type | Description |
 |---|---|---|
 | `name` | string |  |
 
 ### RenameRequest
 
+Archives to rename after their models.
+
 | Field | Type | Description |
 |---|---|---|
 | `ids` | integer[] |  |
 
 ### RestoredModels
+
+What restoring a package did.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1522,11 +1678,15 @@ One table row.
 
 ### Rows
 
+Table rows, in the order asked for.
+
 | Field | Type | Description |
 |---|---|---|
 | `rows` | [Row](#row)[] |  |
 
 ### RowsRequest
+
+The models whose table rows are wanted.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1534,12 +1694,16 @@ One table row.
 
 ### SampleField
 
+A field a pattern read, and its value.
+
 | Field | Type | Description |
 |---|---|---|
 | `field` | string |  |
 | `value` | string |  |
 
 ### SearchResult
+
+The models found by a picture.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1562,6 +1726,8 @@ One of:
 
 ### ServerInfo
 
+What runs here.
+
 | Field | Type | Description |
 |---|---|---|
 | `build` (optional) | string \| null | Beside the version for a development build ("nightly 9940de4"); none for a release. |
@@ -1572,12 +1738,16 @@ One of:
 
 ### Session
 
+A new session.
+
 | Field | Type | Description |
 |---|---|---|
 | `token` | string | For `Authorization: Bearer`; browsers can rely on the cookie instead. |
 | `user` | [User](#user) |  |
 
 ### SessionsEnded
+
+The answer to signing out everywhere else.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1669,11 +1839,15 @@ Some of the settings (`PATCH`): the fields given change, the others stay. Each t
 
 ### SharedPattern
 
+The path pattern that several models have in common.
+
 | Field | Type | Description |
 |---|---|---|
 | `pattern` (optional) | string \| null | The path pattern the models' archives are read with (their folder's own, else their library folder's), when they all share one; null when they differ or have none. |
 
 ### SignIn
+
+An administrator's sign-in on the other server.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1681,6 +1855,8 @@ Some of the settings (`PATCH`): the fields given change, the others stay. Each t
 | `user` | string |  |
 
 ### SimilarName
+
+One name of a similar pair.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1690,12 +1866,16 @@ Some of the settings (`PATCH`): the fields given change, the others stay. Each t
 
 ### SimilarNames
 
+Names that may mean the same.
+
 | Field | Type | Description |
 |---|---|---|
 | `pairs` | [SimilarPair](#similarpair)[] | The closest first. |
 | `truncated` | boolean | More pairs exist than are returned. |
 
 ### SimilarPair
+
+Two names that may mean the same.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1705,12 +1885,16 @@ Some of the settings (`PATCH`): the fields given change, the others stay. Each t
 
 ### Sort
 
+The order of the models.
+
 | Field | Type | Description |
 |---|---|---|
 | `column` | string | One of `title`, `creator`, `source`, `sculptor_name`, `collection_name`, `subcollection_name`, `sequence`, `release_name`, `archive_path`, `presupports`, `created_at`, `archive_size`, `compression_rate`, `category_name`, `library_name`, `release_date` (the release year, then its month), `rating`, `printed_count`, `last_printed`. |
 | `descending` (optional) | boolean |  |
 
 ### SortRequest
+
+Archives to sort into folders.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1721,6 +1905,8 @@ Some of the settings (`PATCH`): the fields given change, the others stay. Each t
 
 ### SortRow
 
+What sorting would do with one archive.
+
 | Field | Type | Description |
 |---|---|---|
 | `from` | string |  |
@@ -1730,6 +1916,8 @@ Some of the settings (`PATCH`): the fields given change, the others stay. Each t
 | `to` | string |  |
 
 ### StlFile
+
+A model file in an archive.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1760,12 +1948,16 @@ What a sync would do, before it runs.
 
 ### TagMerge
 
+Tags to make one.
+
 | Field | Type | Description |
 |---|---|---|
 | `ids` | integer[] |  |
 | `target` | string | The resulting tag's name (an existing tag, matched case-insensitively, or a new one). |
 
 ### UpdateInfo
+
+This version and the latest release.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1776,6 +1968,8 @@ What a sync would do, before it runs.
 
 ### User
 
+A user, without the password.
+
 | Field | Type | Description |
 |---|---|---|
 | `disabled` | boolean |  |
@@ -1785,6 +1979,8 @@ What a sync would do, before it runs.
 
 ### UserChange
 
+Changes to a user; what is absent stays.
+
 | Field | Type | Description |
 |---|---|---|
 | `disabled` (optional) | boolean \| null |  |
@@ -1793,12 +1989,16 @@ What a sync would do, before it runs.
 
 ### VariantSize
 
+A component's variant and its download size.
+
 | Field | Type | Description |
 |---|---|---|
 | `bytes` | integer |  |
 | `variant` | string |  |
 
 ### ViewRequest
+
+The model files to show together.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1815,12 +2015,16 @@ A model file inside an archive that the viewer can show.
 
 ### WarningDetails
 
+Why a model has its warnings.
+
 | Field | Type | Description |
 |---|---|---|
 | `error` (optional) | string \| null | Why the archive's files could not be listed, or which presupport pattern gave up on some of them (they were checked without it). |
 | `sections` | [WarningSection](#warningsection)[] |  |
 
 ### WarningMember
+
+A file of an archive that causes a warning.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1829,6 +2033,8 @@ A model file inside an archive that the viewer can show.
 
 ### WarningSection
 
+One warning of a model and what causes it.
+
 | Field | Type | Description |
 |---|---|---|
 | `members` | [WarningMember](#warningmember)[] | The members that trigger it now (empty for warnings raised by an absence, or ones that no longer reproduce). |
@@ -1836,6 +2042,8 @@ A model file inside an archive that the viewer can show.
 | `warning` | string |  |
 
 ### WebImages
+
+Pictures of a model page to add to a model.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1857,12 +2065,16 @@ What a page says about its model; empty fields: the page did not say.
 
 ### WebPageRequest
 
+A model page to read metadata from.
+
 | Field | Type | Description |
 |---|---|---|
 | `html` (optional) | string \| null | The page's source, when the browser has it (a site that refuses the server): read instead of fetching the address. |
 | `url` | string | The model page's address. |
 
 ### WebPicture
+
+A picture of a model page.
 
 | Field | Type | Description |
 |---|---|---|
@@ -1898,11 +2110,15 @@ A compute worker's session, as listed (never its token).
 
 ### WorkerToken
 
+A new worker's session.
+
 | Field | Type | Description |
 |---|---|---|
 | `token` | string | A new compute worker session of the signed-in user, for `stl-server worker` (`STL_WORKER_TOKEN`): it opens `/api/workers/connect` and no other route. Signing out (here or everywhere else) does not end it; `DELETE /api/workers/tokens/{id}` or a password change does. |
 
 ### WorkersStatus
+
+The compute workers connected.
 
 | Field | Type | Description |
 |---|---|---|

@@ -60,6 +60,7 @@ fn path_of(lib: &AppState, name: &str) -> Result<PathBuf, ApiError> {
     package(&lib.config.data_dir, name)
 }
 
+/// A backup on the server.
 #[derive(Serialize, ToSchema)]
 pub struct BackupFile {
     pub name: String,

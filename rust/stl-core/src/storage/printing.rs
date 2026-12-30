@@ -27,6 +27,7 @@ pub struct Change {
     pub rating: Option<Option<i64>>,
 }
 
+/// What a change to the print queue or the prints did.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Outcome {
     /// The models that changed.

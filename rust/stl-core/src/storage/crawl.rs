@@ -20,7 +20,9 @@ use crate::relpath::{self, CASE_INSENSITIVE, RelPath, path_key};
 use crate::thumbstore::ThumbStore;
 use crate::winpath::WinPath;
 
+/// The warning line of an archive no reader could open.
 pub const WARNING_UNREADABLE: &str = "Unreadable archive";
+/// The warning line of an archive hardly smaller than its files.
 pub const WARNING_LOW_COMPRESSION: &str = "Archive with low compression rate";
 
 type Result<T> = rusqlite::Result<T>;
@@ -70,6 +72,7 @@ pub fn existing(conn: &Connection, paths: &[String]) -> Result<Vec<(String, Stri
 
 // ── Phase 2 ──────────────────────────────────────────────────────────────────
 
+/// What a batch of listed archives means for the records.
 #[derive(Debug, Default)]
 pub struct Diff {
     pub to_extract: Vec<String>,
@@ -249,6 +252,7 @@ pub struct Changed {
     pub stl_info: Vec<(String, Option<i64>)>,
 }
 
+/// One archive to record.
 #[derive(Debug, Clone)]
 pub struct UpsertInput {
     pub path: String,
@@ -259,6 +263,7 @@ pub struct UpsertInput {
     pub changed: Option<Changed>,
 }
 
+/// How many pictures an archive's record got.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Upserted {
     pub thumbnails: usize,

@@ -186,6 +186,7 @@ pub enum Recheck {
 }
 
 impl Recheck {
+    /// The warning a client names.
     pub fn parse(s: &str) -> Option<Self> {
         match s {
             "no_images" => Some(Recheck::NoImages),

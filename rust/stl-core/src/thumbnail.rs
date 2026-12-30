@@ -43,6 +43,7 @@ const THUMBNAIL_GAP: u32 = 5;
 /// is decoded at the full screen size, and a tiny file may declare 65535×65535.
 const GIF_MAX_SIDE: u32 = 4096;
 
+/// Why no thumbnail could be made of a picture.
 #[derive(Debug)]
 pub enum ThumbError {
     /// Corrupt or truncated image data.

@@ -77,6 +77,7 @@ fn stage_package(lib: &Library, job: &Job, src: &std::path::Path, name: &str) ->
 /// Pre-import backups kept: older ones go after each import.
 const KEEP_PRE_IMPORT: usize = 3;
 
+/// The default of a setting that is on.
 pub(super) fn yes() -> bool {
     true
 }

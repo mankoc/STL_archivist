@@ -43,6 +43,7 @@ fn packed(archive: &Archive, block: usize, len: u64) -> Option<(u64, u64)> {
     (after == first + 1).then_some((start, start.saturating_add(len.min(*sizes.get(first)?))))
 }
 
+/// The files and folders in the archive's catalog, in its order.
 pub(super) fn list_members(path: &Path) -> Result<Vec<ArchiveMember>, ArchiveError> {
     let Some(archive) = catalog(&mut Source::open(path)?)? else { return Ok(Vec::new()) };
     Ok(archive

@@ -19,6 +19,7 @@ pub fn present_images(conn: &Connection) -> Result<Vec<(i64, i64, Option<String>
     st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect()
 }
 
+/// A model in a finder's result: `(id, title, archive path, the value compared)`.
 pub type ModelInfo = (i64, Option<String>, Option<String>, Value);
 
 /// `(id, title, archive_path, archive_size)` of every model.

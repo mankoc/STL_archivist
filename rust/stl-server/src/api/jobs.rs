@@ -83,6 +83,7 @@ pub async fn submit(
     Ok((StatusCode::ACCEPTED, Json(info)))
 }
 
+/// A job with its log and result.
 #[derive(Serialize, ToSchema)]
 pub struct JobDetail {
     pub job: JobInfo,

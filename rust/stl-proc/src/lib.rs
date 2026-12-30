@@ -114,18 +114,21 @@ mod imp {
         .as_ref()
     }
 
+    /// See [`crate::in_background`].
     pub(crate) fn in_background() {
         use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
         // SAFETY: a plain call on this thread's own pseudo handle.
         unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
     }
 
+    /// Put the child in the job that ends with this process.
     pub(crate) fn attach(child: &Child) -> bool {
         let Some(job) = job() else { return false };
         // SAFETY: both handles are valid for the duration of the call.
         unsafe { AssignProcessToJobObject(job.0, child.as_raw_handle() as HANDLE) != 0 }
     }
 
+    /// See [`crate::limit_memory`].
     pub(crate) fn limit_memory(bytes: u64) -> bool {
         use windows_sys::Win32::System::JobObjects::JOB_OBJECT_LIMIT_PROCESS_MEMORY;
         use windows_sys::Win32::System::Threading::GetCurrentProcess;
@@ -152,6 +155,7 @@ mod imp {
 
 #[cfg(not(windows))]
 mod imp {
+    /// See [`crate::in_background`].
     pub fn in_background() {
         // The kernel's threads have nice values of their own, and pass them on to the programs
         // they start. (On macOS the value is the whole process's.)
@@ -162,10 +166,12 @@ mod imp {
         }
     }
 
+    /// Not possible here: nothing ties the child to this process.
     pub fn attach(_child: &std::process::Child) -> bool {
         false
     }
 
+    /// See [`crate::limit_memory`].
     pub fn limit_memory(bytes: u64) -> bool {
         let limit = libc::rlimit { rlim_cur: bytes, rlim_max: bytes }; // rlim_t is u64 on Linux and macOS
         // SAFETY: a plain system call with a valid struct.

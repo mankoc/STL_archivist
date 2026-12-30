@@ -9,6 +9,7 @@ use super::Result;
 /// `(value, count)` ranking rows.
 pub type Ranking = Vec<(Value, i64)>;
 
+/// The numbers of the Statistics page.
 pub struct LibraryStats {
     /// `(key, value)` for the scalar statistics, in a fixed order.
     pub scalars: Vec<(&'static str, Value)>,
@@ -34,6 +35,7 @@ fn ranking(conn: &Connection, sql: &str, limit: Option<i64>) -> Result<Ranking> 
     st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
 }
 
+/// Compute the statistics of the whole library.
 pub fn library(conn: &Connection) -> Result<LibraryStats> {
     let scalars_sql: [(&str, &str); 14] = [
         ("total_models", "SELECT count(id) FROM models"),

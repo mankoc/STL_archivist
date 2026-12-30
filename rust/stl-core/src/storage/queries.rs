@@ -91,6 +91,7 @@ impl FilterSpec {
         self.include.contains_key(facet) || self.exclude.contains_key(facet)
     }
 
+    /// It lets every model through.
     pub fn is_empty(&self) -> bool {
         self.include.is_empty()
             && self.exclude.is_empty()
@@ -722,6 +723,7 @@ pub enum Key {
     Group(&'static str),
 }
 
+/// How many models have each filter value.
 pub type Counts = HashMap<Key, i64>;
 
 /// A collection with its subcollections: `(name, id, [(sub name, sub id)])`.

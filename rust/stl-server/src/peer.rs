@@ -45,6 +45,7 @@ impl TryFrom<String> for IpRange {
 }
 
 impl IpRange {
+    /// `ip` is in this network (an IPv4 address in IPv6 form counts as IPv4).
     pub fn contains(&self, ip: IpAddr) -> bool {
         let ip = canonical(ip);
         ip.is_ipv4() == self.net.is_ipv4() && mask(ip, self.bits) == self.net

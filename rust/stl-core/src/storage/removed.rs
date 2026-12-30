@@ -20,6 +20,7 @@ const KEEP_DAYS: u64 = 30;
 pub const FOLDER: &str = "removed";
 const FORMAT: i64 = 1;
 
+/// Why a restore package could not be written, read or restored.
 #[derive(Debug)]
 pub enum Error {
     Db(rusqlite::Error),
@@ -49,6 +50,7 @@ impl std::fmt::Display for Error {
 }
 impl std::error::Error for Error {}
 
+/// A restore package operation's result.
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// A package, as listed.

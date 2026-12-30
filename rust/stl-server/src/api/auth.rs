@@ -13,6 +13,7 @@ use crate::accounts::{self, Role, User};
 use crate::auth::{self, CurrentUser};
 use crate::{ApiError, AppState};
 
+/// What a client needs to know before signing in.
 #[derive(Serialize, ToSchema)]
 pub struct AuthStatus {
     pub version: &'static str,
@@ -41,6 +42,7 @@ pub async fn status(State(lib): State<AppState>, headers: HeaderMap) -> Result<J
     Ok(Json(AuthStatus { version: stl_core::VERSION, setup_required: count == 0, user }))
 }
 
+/// A user name and password.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Credentials {
@@ -48,6 +50,7 @@ pub struct Credentials {
     pub password: String,
 }
 
+/// A new session.
 #[derive(Serialize, ToSchema)]
 pub struct Session {
     /// For `Authorization: Bearer`; browsers can rely on the cookie instead.
@@ -100,6 +103,7 @@ pub async fn setup(
     Ok(signed_in(token, user, &headers))
 }
 
+/// The desktop app's sign-in to the server it started.
 #[derive(Deserialize, utoipa::IntoParams)]
 #[serde(deny_unknown_fields)]
 pub struct LocalSignIn {
@@ -241,6 +245,7 @@ pub async fn logout(State(lib): State<AppState>, me: CurrentUser) -> Result<Resp
     Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, auth::clear_cookie())]).into_response())
 }
 
+/// A user's change of their own password.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PasswordChange {
@@ -276,6 +281,7 @@ pub async fn change_password(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
+/// The answer to signing out everywhere else.
 #[derive(Serialize, ToSchema)]
 pub struct SessionsEnded {
     /// How many sessions ended.

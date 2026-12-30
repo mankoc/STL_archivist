@@ -20,6 +20,7 @@ use crate::{ApiError, AppState};
 /// Most rows one `/api/models/rows` request may ask for.
 pub const MAX_ROWS: usize = 2000;
 
+/// The order of the models.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Sort {
@@ -33,6 +34,7 @@ pub struct Sort {
     pub descending: bool,
 }
 
+/// Which models, in what order.
 #[derive(Debug, Default, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct ModelQuery {
@@ -53,6 +55,7 @@ pub struct ModelQuery {
     pub sort: Option<Sort>,
 }
 
+/// The ids of the models found, in order.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct IdList {
     pub ids: Vec<i64>,
@@ -81,6 +84,7 @@ pub async fn ids(State(lib): State<AppState>, _me: CurrentUser, Json(q): Json<Mo
     Ok(Json(IdList { ids }))
 }
 
+/// The models whose table rows are wanted.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RowsRequest {
@@ -179,6 +183,7 @@ impl From<queries::PageRow> for Row {
     }
 }
 
+/// Table rows, in the order asked for.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Rows {
     pub rows: Vec<Row>,
@@ -195,6 +200,7 @@ pub async fn rows(State(lib): State<AppState>, _me: CurrentUser, Json(req): Json
     Ok(Json(Rows { rows: rows.into_iter().map(Row::from).collect() }))
 }
 
+/// An image of a model.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ImageRef {
     pub id: i64,
@@ -202,6 +208,7 @@ pub struct ImageRef {
     pub thumbnail: Option<String>,
 }
 
+/// Everything about one model.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ModelDetail {
     pub id: i64,

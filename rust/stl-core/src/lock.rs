@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 const LOCK_FILE: &str = "library.lock";
 const OWNER_FILE: &str = "library.owner";
 
+/// Why the library could not be locked.
 #[derive(Debug)]
 pub enum LockError {
     /// Another process holds the lock; its description (may be empty).
@@ -69,6 +70,7 @@ impl LibraryLock {
         std::fs::read_to_string(data_dir.join(OWNER_FILE)).ok().map(|s| s.trim().to_string())
     }
 
+    /// The locked data directory.
     pub fn dir(&self) -> &Path {
         &self.dir
     }

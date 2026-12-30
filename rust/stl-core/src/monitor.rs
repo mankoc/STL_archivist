@@ -13,6 +13,7 @@ use rusqlite::{Connection, Result};
 use crate::storage::crawl;
 use crate::winpath::WinPath;
 
+/// What a crawl of a folder would find, as counts of archives.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Changes {
     pub new: usize,
@@ -23,6 +24,7 @@ pub struct Changes {
 }
 
 impl Changes {
+    /// A crawl would change something.
     pub fn any(&self) -> bool {
         self.new + self.modified + self.gone + self.back > 0
     }

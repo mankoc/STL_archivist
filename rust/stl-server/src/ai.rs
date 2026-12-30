@@ -139,6 +139,7 @@ pub struct Endpoint {
     pub key: Option<String>,
 }
 
+/// The OpenAI-compatible service to ask: its address and key.
 pub fn openai_endpoint(conn: &rusqlite::Connection) -> rusqlite::Result<Endpoint> {
     let url = secret(conn, OPENAI_URL_KEY)?.unwrap_or_else(|| OPENAI_URL_DEFAULT.into());
     Ok(Endpoint { url, key: secret(conn, OPENAI_KEY)? })
@@ -176,6 +177,7 @@ pub enum Provider {
 }
 
 impl Provider {
+    /// The provider chosen in the library settings.
     pub fn of(lib: &Library) -> Provider {
         let s = LibrarySettings::load(&lib.config.data_dir);
         match s.ai_provider().as_str() {
@@ -268,6 +270,7 @@ impl Drop for Running {
 /// Where to ask: the base URL of a model server, and its key when it was started here.
 type Ready = (String, Option<String>);
 
+/// The local model server (`llama-server`), started when needed.
 #[derive(Default)]
 pub struct AiRuntime {
     running: Mutex<Option<Running>>,
@@ -358,6 +361,7 @@ fn free_port() -> Result<u16, String> {
 }
 
 impl AiRuntime {
+    /// Whether the local AI can be used, and why not.
     pub fn status(&self, config: &Config) -> AiStatus {
         let running = self.running.lock().unwrap_or_else(|e| e.into_inner()).is_some();
         let model = model_label(config);

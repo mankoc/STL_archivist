@@ -154,6 +154,7 @@ struct Entry {
     end_offset: u64,
 }
 
+/// The members of the central directory, in its order.
 pub(super) fn list_members(path: &Path) -> Result<Vec<ArchiveMember>, ArchiveError> {
     Ok(entries(&mut Source::open(path)?)?.into_iter().map(|e| e.member).collect())
 }

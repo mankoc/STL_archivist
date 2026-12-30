@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
+/// The accounts' database, in the data directory.
 pub const DB_FILE: &str = "server.db";
 
 /// A session lasts this long after its last use.
@@ -25,6 +26,7 @@ const SESSION_MAX_SECS: i64 = 90 * 24 * 3600;
 const TOUCH_SECS: i64 = 60;
 
 const MIN_PASSWORD: usize = 8;
+/// The longest user name, in characters.
 pub const MAX_NAME: usize = 64;
 const MAX_SETTING_BYTES: usize = 64 * 1024;
 /// The settings one user may keep: so many keys, of so many bytes in all (keys
@@ -87,6 +89,7 @@ impl Role {
     }
 }
 
+/// A user, without the password.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct User {
     pub id: i64,
@@ -95,6 +98,7 @@ pub struct User {
     pub disabled: bool,
 }
 
+/// Why an account operation was refused.
 #[derive(Debug, PartialEq, Eq)]
 pub enum AccountError {
     Invalid(String),
@@ -118,8 +122,10 @@ impl From<rusqlite::Error> for AccountError {
     }
 }
 
+/// An account operation's result.
 pub type Result<T> = std::result::Result<T, AccountError>;
 
+/// The time now, in Unix seconds.
 pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
@@ -168,10 +174,12 @@ fn verify_password(password: &str, hash: &str) -> bool {
     PasswordHash::new(hash).is_ok_and(|h| Argon2::default().verify_password(password.as_bytes(), &h).is_ok())
 }
 
+/// The number of users, disabled ones too.
 pub fn user_count(conn: &Connection) -> Result<i64> {
     Ok(conn.query_row("SELECT count(*) FROM users", [], |r| r.get(0))?)
 }
 
+/// Every user, by name.
 pub fn list_users(conn: &Connection) -> Result<Vec<User>> {
     let mut st = conn.prepare(&format!("SELECT {USER_COLS} FROM users ORDER BY name COLLATE NOCASE"))?;
     Ok(st.query_map([], user_from_row)?.collect::<rusqlite::Result<_>>()?)
@@ -183,6 +191,7 @@ fn get_user(conn: &Connection, id: i64) -> Result<User> {
         .ok_or(AccountError::NotFound)
 }
 
+/// Add a user. The name must be free (letter case aside).
 pub fn create_user(conn: &Connection, name: &str, password: &str, role: Role) -> Result<User> {
     let name = clean_name(name)?;
     check_password(password)?;
@@ -248,6 +257,7 @@ pub fn update_user(conn: &Connection, id: i64, role: Option<Role>, disabled: Opt
     get_user(conn, id)
 }
 
+/// Delete a user with their sessions and settings; the last administrator stays.
 pub fn delete_user(conn: &Connection, id: i64) -> Result<()> {
     let user = get_user(conn, id)?;
     if user.role == Role::Admin && !user.disabled && active_admins_other_than(conn, id)? == 0 {
@@ -380,6 +390,7 @@ fn live_session(conn: &Connection, token: &str, worker_ok: bool) -> Result<Optio
     Ok(Some(user))
 }
 
+/// Sign a session out.
 pub fn end_session(conn: &Connection, token: &str) -> Result<()> {
     conn.execute("DELETE FROM sessions WHERE token_hash = ?1", [token_hash(token)])?;
     Ok(())
@@ -438,6 +449,7 @@ pub fn settings(conn: &Connection, user_id: i64) -> Result<serde_json::Map<Strin
     Ok(out)
 }
 
+/// Store one of a user's settings.
 pub fn set_setting(conn: &Connection, user_id: i64, key: &str, value: &serde_json::Value) -> Result<()> {
     check_key(key)?;
     let text = value.to_string();
@@ -468,6 +480,7 @@ pub fn set_setting(conn: &Connection, user_id: i64, key: &str, value: &serde_jso
     }))
 }
 
+/// Forget one of a user's settings.
 pub fn delete_setting(conn: &Connection, user_id: i64, key: &str) -> Result<()> {
     check_key(key)?;
     conn.execute("DELETE FROM user_settings WHERE user_id = ?1 AND key = ?2", params![user_id, key])?;

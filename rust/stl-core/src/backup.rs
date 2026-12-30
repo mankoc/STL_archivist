@@ -24,12 +24,15 @@ use crate::thumbstore::ThumbStore;
 pub const DB_FILE: &str = "models.db";
 /// A sync's database changes, in place of `models.db` (see `storage::delta`).
 pub const DELTA_FILE: &str = "delta.db";
+/// The thumbnail store's folder, in the data directory and in a backup.
 pub const THUMB_DIR: &str = "thumbnails.lmdb";
+/// The library settings, in the data directory and in a backup.
 pub const SETTINGS_FILE: &str = "settings.json";
 const LMDB_DATA: &str = "data.mdb";
 /// The thumbnail store's entry in a backup.
 const THUMBS: &str = "thumbnails.lmdb/data.mdb";
 
+/// Why a backup could not be made or restored.
 #[derive(Debug)]
 pub enum BackupError {
     Io(io::Error),
@@ -74,6 +77,7 @@ impl From<sevenz_rust2::Error> for BackupError {
     }
 }
 
+/// A backup operation's result.
 pub type Result<T> = std::result::Result<T, BackupError>;
 
 /// Removes its path (file or folder) when dropped: temporary snapshots.

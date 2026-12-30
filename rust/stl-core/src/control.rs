@@ -57,6 +57,7 @@ impl Control {
         (self.done.load(Ordering::Relaxed).min(total), total)
     }
 
+    /// Ask the operation to end at its next check.
     pub fn request_stop(&self) {
         self.stop.store(true, Ordering::Relaxed);
     }
@@ -76,6 +77,7 @@ impl Control {
         self.stop_requested()
     }
 
+    /// Hold the operation at its next checkpoint, or let it go on.
     pub fn set_paused(&self, paused: bool) {
         self.pause.store(paused, Ordering::Relaxed);
     }

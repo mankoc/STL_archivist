@@ -20,6 +20,7 @@ pub async fn list(State(lib): State<AppState>, _me: CurrentUser) -> Result<Json<
     Ok(Json(crate::workers::status(&lib)))
 }
 
+/// A new worker's session.
 #[derive(Serialize, ToSchema)]
 pub struct WorkerToken {
     /// A new compute worker session of the signed-in user, for `stl-server worker`

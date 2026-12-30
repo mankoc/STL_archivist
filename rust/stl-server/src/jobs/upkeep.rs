@@ -6,6 +6,7 @@ use super::*;
 
 pub(super) use crate::error::db_err;
 
+/// Compare every record with its archive on the disk.
 pub(super) fn verify(lib: &Library, job: &Job) -> Result<String, String> {
     let v = lib.db.with(|c| maintenance::verify(c, &job.ctl)).map_err(db_err)?;
     let cleared = if v.reappeared.is_empty() {
@@ -36,6 +37,7 @@ fn log_progress(lib: &Library, job: &Job, done: usize, total: usize, last: &mut 
     }
 }
 
+/// Hash the pictures without a current perceptual hash (`all`: every one).
 pub(super) fn recompute_dhashes(lib: &Library, job: &Job, all: bool) -> Result<String, String> {
     const DHASH_STR_LEN: i64 = 34; // "2:" + 32 hex digits
     let ids = lib.db.with(|c| maintenance::dhash_targets(c, all, DHASH_STR_LEN)).map_err(db_err)?;
@@ -71,6 +73,7 @@ pub(super) fn recompute_dhashes(lib: &Library, job: &Job, all: bool) -> Result<S
     Ok(format!("{computed} computed, {skipped} skipped (no thumbnail or not decodable)"))
 }
 
+/// Keep at most `keep` images per model.
 pub(super) fn prune_images(lib: &Library, job: &Job, keep: usize) -> Result<String, String> {
     let ids = lib.db.with(|c| maintenance::models_over(c, keep as i64)).map_err(db_err)?;
     job.ctl.set_total(ids.len() as u64);
@@ -131,6 +134,7 @@ pub(super) fn remove_pdf_images(lib: &Library, job: &Job) -> Result<String, Stri
     Ok(message)
 }
 
+/// Compute the CLIP vectors that are missing (`all`: every one).
 pub(super) fn compute_embeddings(lib: &Library, job: &Job, all: bool) -> Result<String, String> {
     use stl_core::storage::vectors;
     let log = |line: String| lib.job_log(job, line);
@@ -178,6 +182,7 @@ pub(super) fn compute_embeddings(lib: &Library, job: &Job, all: bool) -> Result<
     Ok(format!("{computed} computed, {skipped} skipped (no thumbnail, not decodable or a wrong model output)"))
 }
 
+/// Rewrite the database and the thumbnail store without their free space.
 pub(super) fn compact(lib: &Library, job: &Job) -> Result<String, String> {
     let size = |p: &std::path::Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
     let path = lib.config.db_path();

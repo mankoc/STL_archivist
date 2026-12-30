@@ -17,6 +17,7 @@ pub async fn status(State(lib): State<AppState>, _me: CurrentUser) -> Result<Jso
     Ok(Json(lib.run(|lib| Ok::<_, ApiError>(crate::workers::ai_status(lib))).await?))
 }
 
+/// Suggestions a user accepted for a model.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AiCommit {
@@ -28,6 +29,7 @@ pub struct AiCommit {
     pub overwrite: bool,
 }
 
+/// The answer to saving suggestions.
 #[derive(Serialize, ToSchema)]
 pub struct AiSaved {
     pub saved: bool,

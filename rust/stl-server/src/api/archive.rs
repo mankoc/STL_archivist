@@ -15,6 +15,7 @@ use crate::archive_tools::WarningDetails;
 use crate::auth::CurrentUser;
 use crate::{ApiError, AppState};
 
+/// A model file in an archive.
 #[derive(Serialize, ToSchema)]
 pub struct StlFile {
     pub filename: String,
@@ -99,6 +100,7 @@ pub async fn viewable(State(lib): State<AppState>, _me: CurrentUser, Path(id): P
     Ok(Json(members.into_iter().map(|m| ViewableFile { name: m.name, size: m.size.map(|s| s as i64) }).collect()))
 }
 
+/// The model files to show together.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ViewRequest {

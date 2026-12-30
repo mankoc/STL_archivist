@@ -48,6 +48,7 @@ const TICK: Duration = Duration::from_millis(500);
 const DHASH_BATCH: usize = 500;
 const PRUNE_BATCH: usize = 200;
 
+/// Where a job is in its life.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum JobState {
@@ -58,6 +59,7 @@ pub enum JobState {
     Cancelled,
 }
 
+/// A job as lists and events show it.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct JobInfo {
     pub id: u64,
@@ -83,6 +85,7 @@ pub struct JobInfo {
     pub paused: bool,
 }
 
+/// The records a crawl changed so far.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, ToSchema)]
 pub struct JobCounts {
     pub new: u64,
@@ -121,6 +124,7 @@ pub enum ServerEvent {
     JobsCleared,
 }
 
+/// A job: its request, state, log and result.
 pub struct Job {
     info: Mutex<JobInfo>,
     /// The request as events carry it ([`JobRequest::brief`]).
@@ -188,10 +192,12 @@ impl Job {
         self.sidecars.lock().unwrap_or_else(|e| e.into_inner()).extend(paths);
     }
 
+    /// The job's present state.
     pub fn info(&self) -> JobInfo {
         self.info.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
+    /// The lines logged so far (the latest ones of a long log).
     pub fn log(&self) -> Vec<String> {
         self.log.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
     }
@@ -206,6 +212,7 @@ impl Job {
     }
 }
 
+/// The queue: one job runs at a time.
 pub struct Jobs {
     list: Mutex<Vec<Arc<Job>>>,
     next_id: AtomicU64,
@@ -230,10 +237,12 @@ impl Default for Jobs {
 }
 
 impl Jobs {
+    /// Every job kept, as asked for.
     pub fn list(&self) -> Vec<JobInfo> {
         self.list.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|j| j.info()).collect()
     }
 
+    /// The job `id`.
     pub fn get(&self, id: u64) -> Option<Arc<Job>> {
         self.list.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|j| j.info().id == id).cloned()
     }
@@ -328,6 +337,7 @@ impl Jobs {
         }
     }
 
+    /// The server is stopping: no job starts any more.
     pub fn is_closed(&self) -> bool {
         self.closed.load(Ordering::SeqCst)
     }

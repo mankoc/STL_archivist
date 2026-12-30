@@ -18,6 +18,7 @@ use crate::{ApiError, AppState};
 /// Closest images considered (`image_similarity.MAX_RESULT_IMAGES`).
 const MAX_RESULT_IMAGES: usize = 1024;
 
+/// How to compare the picture sent with the library's.
 #[derive(Deserialize, utoipa::IntoParams)]
 #[serde(deny_unknown_fields)]
 pub struct SearchQuery {
@@ -29,6 +30,7 @@ pub struct SearchQuery {
     pub threshold: Option<f64>,
 }
 
+/// A model with a picture like the one sent.
 #[derive(Serialize, ToSchema)]
 pub struct Match {
     pub model_id: i64,
@@ -39,6 +41,7 @@ pub struct Match {
     pub score: f64,
 }
 
+/// The models found by a picture.
 #[derive(Serialize, ToSchema)]
 pub struct SearchResult {
     pub method: String,

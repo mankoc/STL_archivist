@@ -24,6 +24,7 @@ fn pause_after(took: Duration) -> Duration {
     (took * 10).min(Duration::from_secs(60))
 }
 
+/// Folders whose sidecar is to be written again, in the background.
 #[derive(Default)]
 pub struct SidecarQueue {
     pending: Mutex<BTreeSet<String>>,

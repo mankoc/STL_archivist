@@ -79,6 +79,7 @@ pub async fn thumbnails(State(lib): State<AppState>, me: CurrentUser) -> Result<
     Ok(resp)
 }
 
+/// The list was kept, under this id.
 #[derive(Serialize, ToSchema)]
 pub struct HaveId {
     /// For the `sync_export` job's `have`.
@@ -131,6 +132,7 @@ pub async fn post_blocks(State(lib): State<AppState>, _admin: Admin, body: Bytes
     Ok(resp)
 }
 
+/// Paths on the other server.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Paths {
@@ -157,6 +159,7 @@ pub async fn list(State(lib): State<AppState>, me: CurrentUser) -> Result<Json<V
     Ok(Json(all.into_iter().map(RemoteInfo::from).collect()))
 }
 
+/// Another server to sync with.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NewRemote {
@@ -193,6 +196,7 @@ pub async fn add(State(lib): State<AppState>, me: CurrentUser, Json(new): Json<N
     Ok((StatusCode::CREATED, Json(info)))
 }
 
+/// Changes to a remote; what is absent stays.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RemoteChange {
@@ -232,6 +236,7 @@ pub async fn delete(State(lib): State<AppState>, me: CurrentUser, Path(id): Path
     .await
 }
 
+/// An administrator's sign-in on the other server.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SignIn {
@@ -257,6 +262,7 @@ pub async fn login(State(lib): State<AppState>, me: CurrentUser, Path(id): Path<
     Ok(Json(info))
 }
 
+/// The sync to preview.
 #[derive(Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
 pub struct PreviewQuery {

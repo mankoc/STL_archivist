@@ -17,7 +17,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use fancy_regex::{Regex, RegexBuilder};
 
+/// The endings of picture files (lower case).
 pub const IMAGE_SUFFIXES: &[&str] = &[".jpg", ".jpeg", ".jfif", ".png", ".webp", ".bmp", ".avif", ".gif"];
+/// The endings of the archives that are catalogued.
 pub const ARCHIVE_SUFFIXES: &[&str] = &[".7z", ".zip", ".rar"];
 
 /// Whether `name` (a file name or path) ends in one of [`ARCHIVE_SUFFIXES`],
@@ -37,6 +39,7 @@ pub fn is_printable(name: &str) -> bool {
     PRINTABLE_SUFFIXES.contains(&MemberPath::new(name).suffix_lower().as_str())
 }
 
+/// What marks a model file as presupported, unless the library settings say otherwise.
 pub const DEFAULT_PRESUPPORT_PATTERNS: &[&str] = &[
     r"[_ -]presupported",
     r"(?<!un)[ _-]supported\.stl$",
@@ -44,11 +47,16 @@ pub const DEFAULT_PRESUPPORT_PATTERNS: &[&str] = &[
     r"^(?:s|\[s\])_.*\.stl$",
 ];
 
+/// The warning lines, as `models.warning` stores them.
 pub const WARNING_PRESUPPORTED: &str = "Models with presupported stl";
+/// See [`WARNING_PRESUPPORTED`].
 pub const WARNING_NO_IMAGES: &str = "Archive without images";
+/// See [`WARNING_PRESUPPORTED`].
 pub const WARNING_NESTED: &str = "Nested archives";
+/// See [`WARNING_PRESUPPORTED`].
 pub const WARNING_NO_PRINTABLE: &str = "Archive without printable files";
 
+/// Why the rules could not be set up.
 #[derive(Debug)]
 pub enum RulesError {
     /// A presupport pattern that does not compile.

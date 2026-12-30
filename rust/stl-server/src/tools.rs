@@ -45,6 +45,7 @@ fn lib_name(base: &str) -> String {
 
 // ── CLIP ─────────────────────────────────────────────────────────────────────
 
+/// The CLIP image encoder, on ONNX Runtime.
 pub struct Embedder {
     session: Mutex<Session>,
     input: String,
@@ -120,6 +121,7 @@ fn session(env: &ort::environment::Environment, model: &Path, provider: Option<&
     b.commit_from_file(model).map_err(|e| e.to_string())
 }
 
+/// The encoder's file, when there is one.
 pub fn model_path(config: &Config) -> Option<PathBuf> {
     std::env::var_os("STLLIBRARY_CLIP_MODEL")
         .map(PathBuf::from)
@@ -129,6 +131,7 @@ pub fn model_path(config: &Config) -> Option<PathBuf> {
 }
 
 impl Embedder {
+    /// Load the encoder, on the best processor that runs it.
     pub fn load(config: &Config) -> Result<Embedder, String> {
         let model = model_path(config).ok_or_else(|| {
             format!("CLIP model not found (place {MODEL_FILENAME} in <data dir>/models or set STLLIBRARY_CLIP_MODEL)")
@@ -497,6 +500,7 @@ fn cached<'a, T>(cell: &'a OnceLock<T>, failed: &Mutex<Option<Instant>>, what: &
 }
 
 impl Tools {
+    /// The CLIP encoder, loaded at its first use; `None` when it cannot be.
     pub fn embedder(&self, config: &Config) -> Option<&Embedder> {
         cached(&self.embedder, &self.embedder_failed, "CLIP embeddings", || Embedder::load(config))
     }
@@ -511,6 +515,7 @@ impl Tools {
         ORT_ENV.get().is_some()
     }
 
+    /// The PDF renderer, loaded at its first use; `None` when it cannot be.
     pub fn pdf(&self, config: &Config) -> Option<&PdfRenderer> {
         cached(&self.pdf, &self.pdf_failed, "PDF previews", || PdfRenderer::load(config))
     }

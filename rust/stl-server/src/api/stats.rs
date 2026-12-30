@@ -12,6 +12,7 @@ use utoipa::ToSchema;
 use crate::auth::CurrentUser;
 use crate::{ApiError, AppState};
 
+/// A value and how many models have it.
 #[derive(Serialize, ToSchema)]
 pub struct RankEntry {
     /// The value (a name, a year, …); null for "none".
@@ -20,6 +21,7 @@ pub struct RankEntry {
     pub count: i64,
 }
 
+/// The numbers of the Statistics page.
 #[derive(Serialize, ToSchema)]
 pub struct LibraryStats {
     /// `total_models`, `total_images`, `total_archive_size`, `presupported`, …
@@ -68,6 +70,7 @@ const MONTHS: [&str; 12] = [
     "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
 ];
 
+/// The column whose values are counted.
 #[derive(Deserialize, utoipa::IntoParams)]
 #[serde(deny_unknown_fields)]
 pub struct ColumnQuery {
@@ -79,12 +82,14 @@ pub struct ColumnQuery {
     pub top: Option<i64>,
 }
 
+/// A value and how many models have it.
 #[derive(Serialize, ToSchema)]
 pub struct ColumnRow {
     pub label: String,
     pub count: i64,
 }
 
+/// How often each value of a column occurs.
 #[derive(Serialize, ToSchema)]
 pub struct ColumnStats {
     pub rows: Vec<ColumnRow>,

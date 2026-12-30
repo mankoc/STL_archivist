@@ -1963,11 +1963,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description The images added to a model. */
         AddedImages: {
             added: components["schemas"]["ImageRef"][];
             /** @description File names that could not be read as images. */
             failed: string[];
         };
+        /** @description Suggestions a user accepted for a model. */
         AiCommit: {
             fields: components["schemas"]["AiFieldValues"];
             /** @description Replace values already set (default: fill empty fields only). Tags are merged. */
@@ -2034,6 +2036,7 @@ export interface components {
             /** @description What it reads from a few of the sampled archives (paths below the folder). */
             samples: components["schemas"]["PatternSample"][];
         };
+        /** @description The answer to saving suggestions. */
         AiSaved: {
             saved: boolean;
         };
@@ -2069,6 +2072,7 @@ export interface components {
              */
             size?: number | null;
         };
+        /** @description What a client needs to know before signing in. */
         AuthStatus: {
             /**
              * @description No user exists yet: the first administrator must be created
@@ -2078,11 +2082,13 @@ export interface components {
             user?: null | components["schemas"]["User"];
             version: string;
         };
+        /** @description A creator with their number of models. */
         Author: {
             /** Format: int64 */
             models: number;
             name: string;
         };
+        /** @description A change to a creator's name in all of their models. */
         AuthorChange: {
             /**
              * @description `rename` (`name` → `to`), `merge` (`name` into `to`, keeping `to`'s
@@ -2097,6 +2103,7 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** @description A backup on the server. */
         BackupFile: {
             /**
              * Format: int64
@@ -2135,6 +2142,7 @@ export interface components {
             thumbnail?: string | null;
             title?: string | null;
         };
+        /** @description One value typed into the table. */
         CellEdit: {
             /**
              * @description `title`, `creator`, `source`, `date`, `tags`, `sculptor`, `collection`,
@@ -2147,29 +2155,35 @@ export interface components {
             /** @description The cell text as typed; empty or null clears the field. */
             value?: string | null;
         };
+        /** @description Values typed into the table, saved together. */
         CellEdits: {
             edits: components["schemas"]["CellEdit"][];
         };
+        /** @description The answer to an edit. */
         Changed: {
             /** @description How many of the listed models exist (and were changed). */
             models: number;
         };
+        /** @description Models to mark as checked, or to be checked again. */
         CheckRequest: {
             ids: number[];
             /** @description False: checked (the usual); true: to be checked again. */
             needs_check?: boolean;
         };
+        /** @description A collection with its subcollections. */
         CollectionNode: {
             /** Format: int64 */
             id: number;
             name: string;
             subcollections: components["schemas"]["NamedId"][];
         };
+        /** @description A value and how many models have it. */
         ColumnRow: {
             /** Format: int64 */
             count: number;
             label: string;
         };
+        /** @description How often each value of a column occurs. */
         ColumnStats: {
             rows: components["schemas"]["ColumnRow"][];
             /**
@@ -2201,6 +2215,7 @@ export interface components {
             /** @description Its variants here (`cpu`, `cuda`, `directml`); empty when it has none. */
             variants: string[];
         };
+        /** @description The components, and what this computer can use. */
         ComponentsInfo: {
             /**
              * @description The execution provider of the loaded CLIP encoder (`CPU`, `CUDA`,
@@ -2255,18 +2270,22 @@ export interface components {
             /** Format: int64 */
             total_b: number;
         };
+        /** @description A number of rows. */
         Count: {
             /** Format: int64 */
             count: number;
         };
+        /** @description The folder made. */
         CreatedFolder: {
             /** @description The new folder, spelled like the listing's entries. */
             path: string;
         };
+        /** @description A user name and password. */
         Credentials: {
             name: string;
             password: string;
         };
+        /** @description A release date: a year, or a month of it. */
         DateDto: {
             /**
              * Format: int64
@@ -2276,6 +2295,7 @@ export interface components {
             /** Format: int64 */
             year: number;
         };
+        /** @description What deleting a named value would take with it. */
         DeleteInfo: {
             /**
              * Format: int64
@@ -2295,6 +2315,7 @@ export interface components {
          * @enum {string}
          */
         Direction: "pull" | "push";
+        /** @description A model's data as the editor shows it. */
         EditorModel: {
             archive_path?: string | null;
             category?: string | null;
@@ -2359,6 +2380,7 @@ export interface components {
             /** @default  */
             url: string;
         };
+        /** @description A folder or archive in a listing. */
         Entry: {
             /** @description `folder` or `archive`. */
             kind: string;
@@ -2374,6 +2396,7 @@ export interface components {
         ErrorBody: {
             error: string;
         };
+        /** @description What to export, and how. */
         ExportRequest: {
             /**
              * @description The fields, in this order: `id`, `title`, `creator`, `source`, `sculptor`,
@@ -2419,6 +2442,7 @@ export interface components {
             /** @default [] */
             no_value: string[];
         };
+        /** @description The values models can be filtered by, with their counts. */
         FilterTree: {
             categories: components["schemas"]["NamedId"][];
             collections: components["schemas"]["NamedId"][];
@@ -2440,6 +2464,7 @@ export interface components {
             subcollections: components["schemas"]["CollectionNode"][];
             tags: string[];
         };
+        /** @description What the filter tree should show. */
         FilterTreeRequest: {
             /** @description Compute per-value counts. */
             counts?: boolean;
@@ -2453,6 +2478,7 @@ export interface components {
         };
         /** @description A selected filter value: text, a lookup id, or a release date. */
         FilterValueDto: number | string | components["schemas"]["DateDto"];
+        /** @description A replacement in a text field, over many models. */
         FindReplace: {
             /** @description Case-sensitive matching. */
             case?: boolean;
@@ -2466,6 +2492,7 @@ export interface components {
             regex?: boolean;
             replace: string;
         };
+        /** @description Changes to a library folder; what is absent stays. */
         FolderChange: {
             /**
              * @description A folder below the root (relative, `/` separators) for crawls to skip: its
@@ -2523,6 +2550,7 @@ export interface components {
             /** @description Its own pattern; none: the library folder's. */
             pattern?: string | null;
         };
+        /** @description A path pattern for folders of a library folder. */
         FolderPatternsChange: {
             /**
              * @description The folders below them that hold archives too. Below the root, they forget theirs
@@ -2534,25 +2562,31 @@ export interface components {
             /** @description Their path pattern; `""` forgets it. */
             pattern: string;
         };
+        /** @description A folder whose models are wanted. */
         FolderRequest: {
             /** @description A folder from `/api/folders`. */
             folder: string;
             include_subfolders?: boolean;
         };
+        /** @description The models whose cards are wanted. */
         GridRequest: {
             /** @description The models, in the order wanted (at most 500). */
             ids: number[];
         };
+        /** @description The list was kept, under this id. */
         HaveId: {
             /** @description For the `sync_export` job's `have`. */
             id: string;
         };
+        /** @description The ids of the models found, in order. */
         IdList: {
             ids: number[];
         };
+        /** @description The models meant. */
         IdsRequest: {
             ids: number[];
         };
+        /** @description A new order for a model's images. */
         ImageOrder: {
             /**
              * @description The model's image ids in the new order; the first is the cover. Its images
@@ -2592,12 +2626,14 @@ export interface components {
             title_a: string;
             title_b: string;
         };
+        /** @description An image of a model. */
         ImageRef: {
             /** Format: int64 */
             id: number;
             /** @description Where the thumbnail is served; absent when the image has none. */
             thumbnail?: string | null;
         };
+        /** @description Models with alike pictures. */
         ImageResult: {
             /** @description Images compared. */
             images: number;
@@ -2659,6 +2695,7 @@ export interface components {
             new: string[];
             updated: string[];
         };
+        /** @description The records a crawl changed so far. */
         JobCounts: {
             /** Format: int64 */
             deleted: number;
@@ -2667,6 +2704,7 @@ export interface components {
             /** Format: int64 */
             updated: number;
         };
+        /** @description A job with its log and result. */
         JobDetail: {
             changes?: null | components["schemas"]["JobChanges"];
             job: components["schemas"]["JobInfo"];
@@ -2674,6 +2712,7 @@ export interface components {
             log: string[];
             result?: null | components["schemas"]["JobResult"];
         };
+        /** @description A job as lists and events show it. */
         JobInfo: {
             counts?: null | components["schemas"]["JobCounts"];
             /** Format: int64 */
@@ -2991,8 +3030,12 @@ export interface components {
             /** @enum {string} */
             type: "import";
         });
-        /** @enum {string} */
+        /**
+         * @description Where a job is in its life.
+         * @enum {string}
+         */
         JobState: "queued" | "running" | "done" | "failed" | "cancelled";
+        /** @description A library's new name. */
         LibraryChange: {
             name: string;
         };
@@ -3035,6 +3078,7 @@ export interface components {
             /** @description The same on every instance (export, sync). */
             uuid: string;
         };
+        /** @description A library and its folders. */
         LibraryInfo: {
             /** @description By root. */
             folders: components["schemas"]["LibraryFolder"][];
@@ -3049,6 +3093,7 @@ export interface components {
             /** @description The same on every instance (export, sync). */
             uuid: string;
         };
+        /** @description What removing a library folder did with its records. */
         LibraryRemoved: {
             /** @description Records deleted (no folder around it). The archive files stay. */
             deleted: number;
@@ -3059,6 +3104,7 @@ export interface components {
              */
             moved_to?: number | null;
         };
+        /** @description The numbers of the Statistics page. */
         LibraryStats: {
             /** @description `by_source`, `by_year`, `top_sculptors`, … each most frequent first. */
             rankings: {
@@ -3069,6 +3115,7 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** @description A server folder's content. */
         Listing: {
             /** @description Folders first, then archives, each by name. */
             entries: components["schemas"]["Entry"][];
@@ -3079,6 +3126,7 @@ export interface components {
             /** @description More entries exist than were returned. */
             truncated: boolean;
         };
+        /** @description A tag, sculptor, collection or other named value. */
         LookupRow: {
             collection?: string | null;
             /**
@@ -3095,6 +3143,7 @@ export interface components {
             models: number;
             name: string;
         };
+        /** @description One change to many models. */
         MassEdit: {
             /** @default  */
             category: string;
@@ -3152,11 +3201,13 @@ export interface components {
              */
             trim: boolean;
         };
+        /** @description What a mass edit did. */
         MassResult: {
             models: number;
             /** @description Models whose archive path matched `pattern`. */
             pattern_matches: number;
         };
+        /** @description A model with a picture like the one sent. */
         Match: {
             archive: string;
             /** Format: int64 */
@@ -3169,6 +3220,7 @@ export interface components {
             thumbnail?: string | null;
             title: string;
         };
+        /** @description Two named values to make one. */
         Merge: {
             /**
              * Format: int64
@@ -3181,9 +3233,11 @@ export interface components {
              */
             remove: number;
         };
+        /** @description Moved archives whose two records become one. */
         MergeMoved: {
             items: components["schemas"]["MovedRecord"][];
         };
+        /** @description What merging moved records did. */
         Merged: {
             /** @description Items whose records no longer exist. */
             errors: number;
@@ -3197,12 +3251,14 @@ export interface components {
             /** @description `Exact`, `Levenshtein: n` or `Soundex: code`. */
             similarity: string;
         };
+        /** @description A model of a group with alike metadata. */
         MetadataModel: {
             /** Format: int64 */
             id: number;
             title: string;
             value: string;
         };
+        /** @description Everything about one model. */
         ModelDetail: {
             /**
              * @description The archive's path as this client sees it, when it can open it there
@@ -3223,9 +3279,11 @@ export interface components {
             id: number;
             images: components["schemas"]["ImageRef"][];
         };
+        /** @description Models, by id. */
         ModelIds: {
             ids: number[];
         };
+        /** @description Which models, in what order. */
         ModelQuery: {
             /**
              * @default {
@@ -3261,6 +3319,7 @@ export interface components {
             /** @default null */
             sort: null | components["schemas"]["Sort"];
         };
+        /** @description A missing record and the one crawled where its archive is now. */
         MovedRecord: {
             /**
              * Format: int64
@@ -3289,17 +3348,20 @@ export interface components {
             /** @description Below the library folder's root. */
             path: string;
         };
+        /** @description A row of a lookup table. */
         NamedId: {
             /** Format: int64 */
             id: number;
             name: string;
         };
+        /** @description A folder to make on the server. */
         NewFolder: {
             /** @description The new folder's name: one level, no `\ / : * ? " < > |`. */
             name: string;
             /** @description An existing folder the user may browse. */
             parent: string;
         };
+        /** @description A folder to add, to a library or as a new one. */
         NewLibrary: {
             /**
              * Format: int64
@@ -3313,11 +3375,13 @@ export interface components {
             /** @description The folder's path pattern. */
             pattern?: string | null;
         };
+        /** @description A named value to add. */
         NewLookup: {
             /** @description The parent collection's name (subcollections only). */
             collection?: string | null;
             name: string;
         };
+        /** @description Another server to sync with. */
         NewRemote: {
             name: string;
             password: string;
@@ -3327,6 +3391,7 @@ export interface components {
             /** @description An administrator there; this server signs in once and keeps only the session. */
             user: string;
         };
+        /** @description A user to add. */
         NewUser: {
             name: string;
             password: string;
@@ -3356,10 +3421,12 @@ export interface components {
         OpenRouterKeyState: {
             key_set: boolean;
         };
+        /** @description A path pattern to try on models. */
         ParseRequest: {
             ids: number[];
             pattern: string;
         };
+        /** @description What a path pattern reads from one model's archive path. */
         Parsed: {
             archive_path: string;
             /**
@@ -3375,6 +3442,7 @@ export interface components {
             /** Format: int64 */
             id: number;
         };
+        /** @description A user's change of their own password. */
         PasswordChange: {
             current: string;
             new: string;
@@ -3387,6 +3455,7 @@ export interface components {
             local: string;
             remote: string;
         };
+        /** @description Paths on the other server. */
         Paths: {
             paths: string[];
         };
@@ -3397,6 +3466,7 @@ export interface components {
             /** @description Below the library folder's root. */
             path: string;
         };
+        /** @description The folders whose models are meant. */
         PatternScope: {
             /** @description The folders below them too (as *Set pattern*'s "Also set on the folders below"). */
             below?: boolean;
@@ -3424,12 +3494,14 @@ export interface components {
             target?: string | null;
             uuid: string;
         };
+        /** @description What a print change did. */
         PrintChanged: {
             /** @description The models that changed. */
             models: number;
             /** @description Whether the queue change put them in the queue (a toggle's answer). */
             to_print?: boolean | null;
         };
+        /** @description A change to the print queue or the prints of models. */
         PrintRequest: {
             ids: number[];
             /**
@@ -3462,6 +3534,7 @@ export interface components {
          * @enum {string}
          */
         QueueChange: "add" | "remove" | "toggle";
+        /** @description A value and how many models have it. */
         RankEntry: {
             /** Format: int64 */
             count: number;
@@ -3499,6 +3572,7 @@ export interface components {
             root: string;
             total: number;
         };
+        /** @description Changes to a remote; what is absent stays. */
         RemoteChange: {
             backup_first?: boolean | null;
             name?: string | null;
@@ -3523,9 +3597,11 @@ export interface components {
             /** @description The remote's administrator this server signed in as. */
             user: string;
         };
+        /** @description Records to delete. */
         RemoveRecords: {
             ids: number[];
         };
+        /** @description What deleting records did. */
         Removed: {
             /** @description Lookup rows no model uses any more, deleted with them: `{table: rows}`. */
             pruned: {
@@ -3535,6 +3611,7 @@ export interface components {
             /** @description The restore package holding the removed records (`/api/maintenance/removed/{id}/restore`). */
             restore?: string | null;
         };
+        /** @description What removing models from the library did. */
         RemovedModels: {
             /** @description How many of the listed models existed (and were removed). */
             models: number;
@@ -3556,12 +3633,15 @@ export interface components {
             /** @description Who removed them. */
             user: string;
         };
+        /** @description The new name. */
         Rename: {
             name: string;
         };
+        /** @description Archives to rename after their models. */
         RenameRequest: {
             ids: number[];
         };
+        /** @description What restoring a package did. */
         RestoredModels: {
             /** @description The models put back (new ids). */
             restored: number[];
@@ -3645,16 +3725,20 @@ export interface components {
             url?: string | null;
             warning?: string | null;
         };
+        /** @description Table rows, in the order asked for. */
         Rows: {
             rows: components["schemas"]["Row"][];
         };
+        /** @description The models whose table rows are wanted. */
         RowsRequest: {
             ids: number[];
         };
+        /** @description A field a pattern read, and its value. */
         SampleField: {
             field: string;
             value: string;
         };
+        /** @description The models found by a picture. */
         SearchResult: {
             /** @description All of the closest images matched: more may exist (tighten the threshold). */
             capped: boolean;
@@ -3686,6 +3770,7 @@ export interface components {
             /** @enum {string} */
             type: "jobs_cleared";
         };
+        /** @description What runs here. */
         ServerInfo: {
             /** @description Beside the version for a development build ("nightly 9940de4"); none for a release. */
             build?: string | null;
@@ -3699,11 +3784,13 @@ export interface components {
             update?: null | components["schemas"]["UpdateInfo"];
             version: string;
         };
+        /** @description A new session. */
         Session: {
             /** @description For `Authorization: Bearer`; browsers can rely on the cookie instead. */
             token: string;
             user: components["schemas"]["User"];
         };
+        /** @description The answer to signing out everywhere else. */
         SessionsEnded: {
             /** @description How many sessions ended. */
             ended: number;
@@ -3863,6 +3950,7 @@ export interface components {
             warn_no_printable?: boolean | null;
             warn_presupported_stl?: boolean | null;
         };
+        /** @description The path pattern that several models have in common. */
         SharedPattern: {
             /**
              * @description The path pattern the models' archives are read with (their folder's own, else their
@@ -3870,10 +3958,12 @@ export interface components {
              */
             pattern?: string | null;
         };
+        /** @description An administrator's sign-in on the other server. */
         SignIn: {
             password: string;
             user: string;
         };
+        /** @description One name of a similar pair. */
         SimilarName: {
             /**
              * Format: int64
@@ -3887,18 +3977,21 @@ export interface components {
             models: number;
             name: string;
         };
+        /** @description Names that may mean the same. */
         SimilarNames: {
             /** @description The closest first. */
             pairs: components["schemas"]["SimilarPair"][];
             /** @description More pairs exist than are returned. */
             truncated: boolean;
         };
+        /** @description Two names that may mean the same. */
         SimilarPair: {
             a: components["schemas"]["SimilarName"];
             b: components["schemas"]["SimilarName"];
             /** @description The distance, the Soundex code or the percentage of words shared. */
             score: string;
         };
+        /** @description The order of the models. */
         Sort: {
             /**
              * @description One of `title`, `creator`, `source`, `sculptor_name`, `collection_name`,
@@ -3910,6 +4003,7 @@ export interface components {
             column: string;
             descending?: boolean;
         };
+        /** @description Archives to sort into folders. */
         SortRequest: {
             ids: number[];
             /**
@@ -3922,6 +4016,7 @@ export interface components {
             /** @description The folder the tree is built in (a server folder). */
             target_dir: string;
         };
+        /** @description What sorting would do with one archive. */
         SortRow: {
             from: string;
             /** Format: int64 */
@@ -3939,6 +4034,7 @@ export interface components {
             status: string;
             to: string;
         };
+        /** @description A model file in an archive. */
         StlFile: {
             filename: string;
             /** @description The file's content hash, when the crawl stored one. */
@@ -3961,11 +4057,13 @@ export interface components {
             problem?: string | null;
             remote_version: string;
         };
+        /** @description Tags to make one. */
         TagMerge: {
             ids: number[];
             /** @description The resulting tag's name (an existing tag, matched case-insensitively, or a new one). */
             target: string;
         };
+        /** @description This version and the latest release. */
         UpdateInfo: {
             current: string;
             /** @description The newer release's Windows installer. */
@@ -3975,6 +4073,7 @@ export interface components {
             /** @description The newer release's page. */
             release_url?: string | null;
         };
+        /** @description A user, without the password. */
         User: {
             disabled: boolean;
             /** Format: int64 */
@@ -3982,17 +4081,20 @@ export interface components {
             name: string;
             role: components["schemas"]["Role"];
         };
+        /** @description Changes to a user; what is absent stays. */
         UserChange: {
             disabled?: boolean | null;
             /** @description A new password; ends the user's sessions. */
             password?: string | null;
             role?: null | components["schemas"]["Role"];
         };
+        /** @description A component's variant and its download size. */
         VariantSize: {
             /** Format: int64 */
             bytes: number;
             variant: string;
         };
+        /** @description The model files to show together. */
         ViewRequest: {
             /**
              * @description The model files' names in the archive, as `viewable` lists them: 1 to
@@ -4010,6 +4112,7 @@ export interface components {
              */
             size?: number | null;
         };
+        /** @description Why a model has its warnings. */
         WarningDetails: {
             /**
              * @description Why the archive's files could not be listed, or which presupport pattern
@@ -4018,11 +4121,13 @@ export interface components {
             error?: string | null;
             sections: components["schemas"]["WarningSection"][];
         };
+        /** @description A file of an archive that causes a warning. */
         WarningMember: {
             name: string;
             /** Format: int64 */
             size?: number | null;
         };
+        /** @description One warning of a model and what causes it. */
         WarningSection: {
             /**
              * @description The members that trigger it now (empty for warnings raised by an
@@ -4033,6 +4138,7 @@ export interface components {
             note?: string | null;
             warning: string;
         };
+        /** @description Pictures of a model page to add to a model. */
         WebImages: {
             /** @description Picture addresses (http or https, at most 30). */
             urls: string[];
@@ -4050,6 +4156,7 @@ export interface components {
             /** @description The page's address, after redirects. */
             url: string;
         };
+        /** @description A model page to read metadata from. */
         WebPageRequest: {
             /**
              * @description The page's source, when the browser has it (a site that refuses the server):
@@ -4059,6 +4166,7 @@ export interface components {
             /** @description The model page's address. */
             url: string;
         };
+        /** @description A picture of a model page. */
         WebPicture: {
             /** @description The picture's address (http or https). */
             url: string;
@@ -4110,6 +4218,7 @@ export interface components {
             last_used: number;
             user: string;
         };
+        /** @description A new worker's session. */
         WorkerToken: {
             /**
              * @description A new compute worker session of the signed-in user, for `stl-server worker`
@@ -4119,6 +4228,7 @@ export interface components {
              */
             token: string;
         };
+        /** @description The compute workers connected. */
         WorkersStatus: {
             /** @description `local` or `workers` (see `server.json` → `compute`). */
             compute: string;

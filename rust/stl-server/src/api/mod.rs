@@ -41,6 +41,7 @@ use crate::AppState;
 /// Bytes read at a time for a download: each read is a trip to the blocking pool.
 pub const DOWNLOAD_CHUNK: usize = 256 * 1024;
 
+/// The API's OpenAPI document (`stl-server openapi`): every route is listed here.
 #[derive(OpenApi)]
 #[openapi(
     info(title = "StlArchivist API", description = "The StlArchivist server's HTTP API. Every route except \
@@ -209,6 +210,7 @@ impl Modify for OperationIds {
     }
 }
 
+/// Every route of the API. The checks on requests (session, origin) are layers around it.
 pub fn router(state: AppState) -> Router<AppState> {
     Router::new()
         .route("/api/auth/status", get(auth::status))

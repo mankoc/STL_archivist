@@ -7,6 +7,7 @@
 
 use super::queries::SEARCH_FIELDS;
 
+/// A parsed search text.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Query {
     /// Text in the chosen fields.
