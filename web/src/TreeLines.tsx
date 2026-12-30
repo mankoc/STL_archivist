@@ -1,5 +1,5 @@
 // The lines of a tree: from a folder's arrow down to each row in it, with a short curved branch to
-// the row. The rows touch, so the lines run on from row to row.
+// the row, all dotted. The rows touch, so the lines run on from row to row.
 import classes from "./TreeLines.module.css";
 import type { Trail } from "./treeTrails";
 
