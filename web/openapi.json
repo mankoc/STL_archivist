@@ -8245,7 +8245,7 @@
           },
           {
             "type": "object",
-            "description": "Remove files (`names`, as `/api/models/{id}/archive-files` lists them) from inside a\nmodel's archive (administrators). The archive is written anew without them and replaced;\nthe one before goes to the trash folder, or is gone without one. Images made from the\nfiles go too. Needs *allow archive edit*. Solid `.rar` archives are refused.",
+            "description": "Remove files (`names`, as `/api/models/{id}/archive-files` lists them) from inside a\nmodel's archive (administrators). The archive is written anew without them and replaced;\nthe whole one before always goes to the trash folder. Images made from the files go too.\nNeeds *allow archive edit* and a trash folder. Solid `.rar` archives are refused.",
             "required": [
               "id",
               "names",
@@ -11033,11 +11033,12 @@
             "description": "An archive without images gets the picture its first 3MF or sliced file (G-code, binary\nG-code) carries."
           },
           "trash_folder_path": {
-            "type": "string"
+            "type": "string",
+            "description": "Where they go. Archives as they were before files were removed from them always go there,\nand without it no files are removed."
           },
           "use_trash_folder": {
             "type": "boolean",
-            "description": "Deleted archives, and archives as they were before files were removed from them, go to\n`trash_folder_path` (when set) instead of being deleted."
+            "description": "Deleted archives go to `trash_folder_path` (when set) instead of being deleted."
           },
           "view_thumb_size": {
             "type": "integer",

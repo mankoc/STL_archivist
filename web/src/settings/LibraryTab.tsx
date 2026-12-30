@@ -1,6 +1,6 @@
 // Settings → Library: the library's settings (administrators change them),
 // with the AI tagger's provider forms.
-import { Button, Card, Checkbox, Group, NumberInput, SegmentedControl, SimpleGrid, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
+import { Button, Card, Checkbox, Group, NumberInput, SegmentedControl, SimpleGrid, Stack, Text, Textarea, Title } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { STATUS_BAR_HEIGHT } from "../shell/StatusBar";
 import { StickyActions } from "../shell/StickyActions";
 import { showError } from "../notify";
 import { OpenAiSettings, OpenRouterSettings } from "./AiProviders";
+import { TrashFolderInput } from "./TrashFolderInput";
 
 /** The settings that are on or off: the tab's checkboxes. */
 type Switch = { [K in keyof LibrarySettings]-?: LibrarySettings[K] extends boolean ? K : never }[keyof LibrarySettings];
@@ -151,14 +152,8 @@ export function LibrarySettingsForm({ editable }: { editable: boolean }) {
           {check("file_sorting_enabled", "Allow Sort files and Rename to match pattern (moves and renames archives)")}
           {check("allow_file_delete", "Allow Delete files")}
           {check("allow_archive_edit", "Allow administrators to remove files from inside archives (a model's Files tab)")}
-          {check("use_trash_folder", "Move deleted archives, and archives as they were before files were removed, to the trash folder")}
-          <TextInput
-            label="Trash folder"
-            description="A folder on the server; without one, deleted archives and files are gone for good"
-            value={form.trash_folder_path}
-            disabled={!editable}
-            onChange={(e) => set("trash_folder_path", e.currentTarget.value)}
-          />
+          {check("use_trash_folder", "Move deleted archives to the trash folder instead of deleting them")}
+          <TrashFolderInput value={form.trash_folder_path} editable={editable} onChange={(path) => set("trash_folder_path", path)} />
         </Stack>
       </Card>
       <Card withBorder>

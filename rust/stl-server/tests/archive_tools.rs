@@ -254,16 +254,26 @@ async fn files_are_removed_from_inside_an_archive() {
     let v = run(&lib, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy()})).await;
     assert_eq!(v["job"]["message"], "0 new, 0 updated, 1 unchanged");
 
-    // Without a trash folder the archive is replaced.
-    std::fs::write(lib.dir.path().join("settings.json"), json!({"allow_archive_edit": true}).to_string()).unwrap();
-    run(&lib, &admin, json!({"kind": "remove_archive_files", "id": dragon, "names": ["a.png"]})).await;
+    // Without a trash folder nothing is removed: the archive could not be kept.
+    let with = |settings: Value| std::fs::write(lib.dir.path().join("settings.json"), settings.to_string()).unwrap();
+    let picture = json!({"kind": "remove_archive_files", "id": dragon, "names": ["a.png"]});
+    let second = std::fs::read(&archive).unwrap();
+    with(json!({"allow_archive_edit": true}));
+    let v = finish(&lib, &admin, picture.clone()).await;
+    assert_eq!(v["job"]["state"], "failed", "{v}");
+    assert!(v["job"]["message"].as_str().unwrap().contains("no trash folder is set"), "{v}");
+    assert!(std::fs::read(&archive).unwrap() == second);
+    // It is kept even where deleted archives are not.
+    with(json!({"allow_archive_edit": true, "use_trash_folder": false, "trash_folder_path": trash.to_string_lossy()}));
+    run(&lib, &admin, picture).await;
+    assert!(std::fs::read(trash.join("Dragon_1.zip")).unwrap() == second, "beside the first one");
     assert_eq!(stl_core::archive::list_members(&archive).unwrap().len(), 1);
     assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM images"), 0);
     assert_eq!(scalar::<String>(&lib, "SELECT warning FROM models"), "Archive without images");
     // The last file: the archive itself would have to go.
     let v = finish(&lib, &admin, json!({"kind": "remove_archive_files", "id": dragon, "names": ["dragon.stl"]})).await;
     assert_eq!(v["job"]["state"], "failed", "{v}");
-    assert_eq!(std::fs::read_dir(&trash).unwrap().count(), 2, "the trash has the first one and its note alone");
+    assert_eq!(std::fs::read_dir(&trash).unwrap().count(), 4, "two archives and their notes: nothing for the refused one");
 }
 
 #[tokio::test(flavor = "multi_thread")]

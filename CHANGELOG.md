@@ -166,9 +166,11 @@
 - **Remove files from inside an archive:** administrators can tick files and folders in the details pane's *Files* tab
   (presupported copies, wrong images) and remove them from the `.zip`, `.7z` or `.rar`, after a dialog that lists them.
   Off until *Allow administrators to remove files from inside archives* is turned on in Settings → Library. The archive
-  is written anew beside the old one, checked, then put in its place; the old one goes to the trash folder when one is
-  set. File list, warnings, presupports and hash follow, images made from the files go, edits stay. Solid `.7z`
+  is written anew beside the old one, checked, then put in its place; the whole old one is always kept in the trash
+  folder, without which nothing is removed. File list, warnings, presupports and hash follow, images made from the files go, edits stay. Solid `.7z`
   archives are compressed again; solid, locked, signed or encrypted `.rar` archives are refused.
+- **Trash folder:** Settings → Library chooses it in the folder dialog, which can also make a new folder, instead of
+  a text to type.
 
 ## 2026.52.2 — 2026-12-27
 

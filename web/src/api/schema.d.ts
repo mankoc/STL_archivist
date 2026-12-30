@@ -3892,11 +3892,12 @@ export interface components {
              *     G-code) carries.
              */
             slicer_previews: boolean;
-            trash_folder_path: string;
             /**
-             * @description Deleted archives, and archives as they were before files were removed from them, go to
-             *     `trash_folder_path` (when set) instead of being deleted.
+             * @description Where they go. Archives as they were before files were removed from them always go there,
+             *     and without it no files are removed.
              */
+            trash_folder_path: string;
+            /** @description Deleted archives go to `trash_folder_path` (when set) instead of being deleted. */
             use_trash_folder: boolean;
             /**
              * Format: int32

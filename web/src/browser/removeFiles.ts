@@ -26,9 +26,7 @@ export function chosenFiles(files: ArchiveEntry[], chosen: ReadonlySet<string>):
   return { files: picked, size: picked.reduce((n, f) => n + (f.size ?? 0), 0), everything: picked.length > 0 && picked.length === real.length };
 }
 
-/** What becomes of the archive as it is now, by the library's trash folder settings. */
-export function fateOfOld(settings: { use_trash_folder: boolean; trash_folder_path: string } | undefined): string {
-  return settings?.use_trash_folder && settings.trash_folder_path
-    ? "The archive as it is now goes to the trash folder, so the files can be got back from there."
-    : "No trash folder is set in the library settings: the files are gone for good.";
+/** The folder that keeps the whole archive as it was; null when none is set, and nothing can be removed. */
+export function trashFolder(settings: { trash_folder_path: string }): string | null {
+  return settings.trash_folder_path.trim() || null;
 }

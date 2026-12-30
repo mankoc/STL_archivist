@@ -208,8 +208,8 @@ pub enum JobRequest {
     DeleteFiles { ids: Vec<i64> },
     /// Remove files (`names`, as `/api/models/{id}/archive-files` lists them) from inside a
     /// model's archive (administrators). The archive is written anew without them and replaced;
-    /// the one before goes to the trash folder, or is gone without one. Images made from the
-    /// files go too. Needs *allow archive edit*. Solid `.rar` archives are refused.
+    /// the whole one before always goes to the trash folder. Images made from the files go too.
+    /// Needs *allow archive edit* and a trash folder. Solid `.rar` archives are refused.
     RemoveArchiveFiles { id: i64, names: Vec<String> },
     /// Ask the AI tagger for one model's tags and metadata; nothing is saved
     /// (save the reviewed result with `/api/ai/commit/{id}`).

@@ -1,5 +1,5 @@
 // The confirmation before files are removed from inside an archive: which ones, how large,
-// and whether they can be got back.
+// and where the whole archive as it was is kept.
 import { Alert, Button, Group, Modal, ScrollArea, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
@@ -8,7 +8,7 @@ import { formatSize } from "../format";
 import { count } from "../plural";
 import { SETTINGS_QUERY } from "../settings/librarySettings";
 import type { ArchiveEntry } from "./fileTree";
-import { fateOfOld } from "./removeFiles";
+import { trashFolder } from "./removeFiles";
 import { queueJob } from "./useModelActions";
 
 /** Lists `files` of model `id`'s archive (`archive`: its file name) and removes them once confirmed. */
@@ -21,6 +21,7 @@ export function RemoveFilesModal({ id, archive, files, size, onClose, onRemoved 
   onRemoved: () => void;
 }) {
   const settings = useQuery(SETTINGS_QUERY);
+  const trash = settings.data ? trashFolder(settings.data) : null;
   const remove = () => {
     onRemoved();
     void queueJob({ kind: "remove_archive_files", id, names: [...new Set(files.map((f) => f.name))] }, "Removing files");
@@ -43,13 +44,16 @@ export function RemoveFilesModal({ id, archive, files, size, onClose, onRemoved 
         </ScrollArea.Autosize>
         <Alert color="orange" variant="light" p="xs" icon={<IconAlertTriangle size={16} />}>
           <Text size="xs">
-            {settings.data ? fateOfOld(settings.data) : ""} Images made from these files are removed from the model too.
+            {trash
+              ? <>The whole archive as it is now is kept in the trash folder, <b>{trash}</b>. </>
+              : settings.data && "Set a trash folder first (Settings → Library → Archive files): the whole archive as it is now is kept there. "}
+            Images made from these files are removed from the model too.
             {archive.toLowerCase().endsWith(".7z") && " What is left of a .7z archive may have to be compressed again, which can take minutes."}
           </Text>
         </Alert>
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>Cancel</Button>
-          <Button color="red" onClick={remove} disabled={!settings.data} data-testid="confirm-remove-files">
+          <Button color="red" onClick={remove} disabled={!trash} data-testid="confirm-remove-files">
             Remove {count(files.length, "file")}
           </Button>
         </Group>
