@@ -5,12 +5,14 @@ import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPoi
 import { NARROW_WIDTH } from "../shell/screen";
 import { clampWidth, DEFAULT_WIDTH, FILTER_PANE, keyedWidth, loadWidth, MIN_WIDTH, NARROW_DETAIL, NARROW_FILTER, saveWidth, separatorProps, startWidth } from "./paneWidth";
 
+/** The side panes. */
 export type Pane = "filter" | "detail";
 
 /** The panes' widths before they are dragged: narrower on a smaller screen. */
 const detailStart = () => startWidth(window.innerWidth, DEFAULT_WIDTH, NARROW_DETAIL, NARROW_WIDTH);
 const filterStart = () => startWidth(window.innerWidth, FILTER_PANE.fallback, NARROW_FILTER, NARROW_WIDTH);
 
+/** The side panes' widths, and the props of the edges that drag them. */
 export function usePaneWidths(layoutRef: RefObject<HTMLDivElement | null>) {
   const [detailWidth, setDetailWidth] = useState(() => loadWidth(undefined, detailStart()));
   const [filterWidth, setFilterWidth] = useState(() => loadWidth(FILTER_PANE.key, filterStart(), FILTER_PANE.min));

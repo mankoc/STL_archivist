@@ -448,7 +448,6 @@ export function LibrariesCard({ editor, onCrawl, start }: {
   );
 }
 
-/** Move a library folder to a new root: check every archive there first, then move. */
 /** A pattern several folders use, their list folded away until its chevron opens it. */
 function PatternGroup({ folderId, pattern, folders, editor, onSaveAll, onSave }: {
   folderId: number;
@@ -484,6 +483,7 @@ function PatternGroup({ folderId, pattern, folders, editor, onSaveAll, onSave }:
   );
 }
 
+/** Move a library folder to a new root: check every archive there first, then move. */
 function MoveFolder({ folder, onClose }: { folder: LibraryFolder; onClose: () => void }) {
   const [root, setRoot] = useState("");
   const [fixCase, setFixCase] = useState(true);

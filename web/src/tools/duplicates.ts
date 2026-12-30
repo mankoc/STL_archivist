@@ -3,14 +3,17 @@ import type { Schemas } from "../api/client";
 
 export type Job = Schemas["JobInfo"];
 export type JobResult = Schemas["JobResult"];
+/** The three duplicate finders, each a tab. */
 export type Finder = "content" | "images" | "metadata";
 
+/** Each finder's kind of job. */
 export const FINDER_KIND: Record<Finder, string> = {
   content: "find_content_duplicates",
   images: "find_image_duplicates",
   metadata: "find_metadata_duplicates",
 };
 
+/** The columns the metadata finder can compare, with their labels. */
 export const METADATA_COLUMNS = [
   ["title", "Title"], ["creator", "Creator"], ["source", "Source"], ["sculptor", "Sculptor"], ["collection", "Collection"],
   ["subcollection", "Subcollection"], ["category", "Category"], ["release", "Release"], ["scale", "Scale"],
@@ -28,6 +31,7 @@ export function scoreLabel(method: string, best: number): string {
   return best === 1 ? "1 bit differs" : `${best} bits differ`;
 }
 
+/** A share (0 to 1) as a percentage with at most one decimal. */
 export function percentLabel(fraction: number): string {
   return `${Math.round(fraction * 1000) / 10} %`;
 }
@@ -44,6 +48,7 @@ export function matches(text: string, ...fields: (string | null | undefined)[]):
  *  archive of each pair; pairs of unknown size go last. */
 export type PairSort = "found" | "largest" | "smallest";
 
+/** The pairs by the size of their larger archive, those without a size last; `found` keeps the order. */
 export function sortPairs<T extends { size_a?: number | null; size_b?: number | null }>(rows: T[], sort: PairSort): T[] {
   if (sort === "found") return rows;
   const size = (p: T) => Math.max(p.size_a ?? -1, p.size_b ?? -1);
@@ -55,8 +60,10 @@ export function sortPairs<T extends { size_a?: number | null; size_b?: number | 
   });
 }
 
+/** How many results a page lists. */
 export const PAGE_SIZE = 100;
 
+/** How many pages `n` results take (at least one). */
 export function pageCount(n: number, size = PAGE_SIZE): number {
   return Math.max(1, Math.ceil(n / size));
 }
@@ -71,12 +78,14 @@ export function pageOf<T>(rows: T[], page: number, size = PAGE_SIZE): T[] {
  *  job (`undefined` until the job list has it). */
 export type Deletion = { state: "deleting" | "deleted" | "failed"; message?: string };
 
+/** What became of a deletion, from its job. */
 export function deletion(job: Job | undefined): Deletion {
   if (!job || job.state === "queued" || job.state === "running") return { state: "deleting" };
   if (job.state === "done") return { state: "deleted" };
   return { state: "failed", message: job.message || job.state };
 }
 
+/** That, in words. */
 export function deletionLabel(d: Deletion): string {
   return d.state === "deleting" ? "Deleting…" : d.state === "deleted" ? "Deleted" : `Not deleted: ${d.message}`;
 }
@@ -122,6 +131,7 @@ export type Member = Pick<Schemas["Row"], "id" | "archive_size" | "created_at" |
  *  most images, or the one in a preferred library. */
 export type KeepRule = "largest" | "newest" | "images" | "library";
 
+/** The rules, with their labels. */
 export const KEEP_RULES: { value: KeepRule; label: string }[] = [
   { value: "largest", label: "the largest archive" },
   { value: "newest", label: "the newest" },

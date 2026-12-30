@@ -3,13 +3,18 @@
 // columns the user turned on, and the order the user dragged them into. The
 // title is always shown.
 
+/** The per-user settings (`/api/me/settings`) of the table's columns. */
 export const HIDDEN_COLUMNS_KEY = "table_hidden_columns";
+/** See `HIDDEN_COLUMNS_KEY`. */
 export const SHOWN_COLUMNS_KEY = "table_shown_columns";
+/** See `HIDDEN_COLUMNS_KEY`. */
 export const COLUMN_ORDER_KEY = "table_column_order";
+/** The one column that cannot be hidden. */
 export const ALWAYS_SHOWN = "title";
 /** The Image column: on the left unless the user moves it. */
 export const FIRST_COLUMN = "thumb";
 
+/** The user's changes to the default columns. */
 export interface ColumnChoice {
   /** Standard columns the user hid. */
   hidden: string[];
@@ -29,6 +34,7 @@ export function idsFrom(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && v !== ALWAYS_SHOWN) : [];
 }
 
+/** The user's choice from their settings. */
 export function choiceFrom(settings: Record<string, unknown> | undefined): ColumnChoice {
   const stored = settings?.[COLUMN_ORDER_KEY];
   const order = Array.isArray(stored) ? stored.filter((v): v is string => typeof v === "string") : [];
@@ -64,6 +70,7 @@ export function moveColumn(columns: Col[], order: string[], from: string, to: st
   return ids;
 }
 
+/** Whether the table shows a column. */
 export function isShown(c: Col, choice: ColumnChoice): boolean {
   if (c.id === ALWAYS_SHOWN) return true;
   return c.optional ? choice.shown.includes(c.id) : !choice.hidden.includes(c.id);

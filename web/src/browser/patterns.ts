@@ -37,6 +37,7 @@ export function appendPiece(pattern: string, piece: string): string {
 
 /** What Sort files does with fields without a value. */
 export type MissingMode = "unknown" | "empty" | "text";
+/** The choice, and the text for `text`. */
 export interface MissingChoice {
   mode: MissingMode;
   text: string;
@@ -184,6 +185,7 @@ export function withPattern(list: string[], pattern: string): string[] {
   return p ? [p, ...list.filter((x) => x !== p)] : list;
 }
 
+/** The saved patterns without `pattern`. */
 export function withoutPattern(list: string[], pattern: string): string[] {
   return list.filter((x) => x !== pattern);
 }

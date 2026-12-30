@@ -6,9 +6,12 @@ import type { Schemas } from "../api/client";
 export type FilterSpec = Schemas["FilterSpecDto"];
 export type FilterValue = Schemas["FilterValueDto"];
 export type FilterTree = Schemas["FilterTree"];
+/** How a value is filtered: only models with it, only those without it, or not at all. */
 export type Mark = "include" | "exclude" | undefined;
+/** How a section is filtered: only models with any value, only those with none, or not at all. */
 export type GroupMark = "has" | "no" | undefined;
 
+/** The filter that lets every model through. */
 export const EMPTY: FilterSpec = { include: {}, exclude: {}, has_value: [], no_value: [], ids: null };
 
 /** The groups the server filters by "has a value" / "none" (`queries::GROUPS` in stl-core); others, such as
@@ -35,6 +38,7 @@ function withValue(map: Record<string, FilterValue[]> | undefined, facet: string
   return { ...(map ?? {}), [facet]: [...((map ?? {})[facet] ?? []), v] };
 }
 
+/** How `v` is filtered in `spec`. */
 export function markOf(spec: FilterSpec, facet: string, v: FilterValue): Mark {
   if (has(spec.include?.[facet], v)) return "include";
   if (has(spec.exclude?.[facet], v)) return "exclude";
@@ -62,6 +66,7 @@ export function cycleValue(spec: FilterSpec, facet: string, v: FilterValue): Fil
   return { ...spec, include, exclude };
 }
 
+/** How the section `group` is filtered in `spec`. */
 export function groupMarkOf(spec: FilterSpec, group: string): GroupMark {
   if (spec.has_value?.includes(group)) return "has";
   if (spec.no_value?.includes(group)) return "no";
@@ -84,6 +89,7 @@ export function cycleGroup(spec: FilterSpec, group: string): FilterSpec {
   return { ...spec, has_value: hasValue, no_value: noValue };
 }
 
+/** Whether `spec` lets every model through. */
 export function isEmpty(spec: FilterSpec): boolean {
   return (
     !Object.keys(spec.include ?? {}).length &&
@@ -104,12 +110,15 @@ export function countOf(tree: FilterTree, kind: string, value: string): number |
   return tree.counts[kind]?.[value];
 }
 
+/** How many models have any value in a section, under the other filters when those are counted. */
 export function groupCount(tree: FilterTree, group: string): number | undefined {
   const scoped = tree.scoped ? tree.scoped_counts.group?.[group] : undefined;
   return scoped ?? tree.counts.group?.[group];
 }
 
+/** The group of names that start with a digit. */
 export const DIGITS = "0-9";
+/** The group of names with neither a letter nor a digit. */
 export const NO_LETTER = "#";
 
 /** The group of a long list a name goes in: its first letter (accents and leading
@@ -120,6 +129,7 @@ export function letterOf(name: string): string {
   return /\p{N}/u.test(first) ? DIGITS : [...first.toLocaleUpperCase()][0];
 }
 
+/** The items of a long list under one letter. */
 export interface LetterGroup<T> {
   letter: string;
   items: T[];

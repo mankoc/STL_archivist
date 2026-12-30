@@ -7,6 +7,7 @@ export type LibrarySettings = Schemas["Settings"];
 /** The revision (`ETag`) of the settings the query last read or saved. */
 let revision: string | null = null;
 
+/** The library settings; it notes their revision, which a save sends back. */
 export const SETTINGS_QUERY = {
   queryKey: ["settings"],
   queryFn: async (): Promise<LibrarySettings> => {

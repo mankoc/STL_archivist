@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 
 import { lastLibraryHash } from "../browser/urlState";
 
+/** The pages, by the name in their address. */
 export const PAGES = ["library", "find", "duplicates", "libraries", "jobs", "stats", "settings", "help"] as const;
+/** One of `PAGES`. */
 export type Page = (typeof PAGES)[number];
 
 /** Pages (or settings tabs) that became something else: where their links lead now. */
@@ -22,6 +24,7 @@ export function currentHash(hash: string): string {
   return from ? `#/${MOVED[from]}${path.slice(from.length)}` : hash;
 }
 
+/** The page an address means (the Library when unknown). */
 export function pageFromHash(hash: string): Page {
   const name = currentHash(hash).replace(/^#\/?/, "").split(/[/?]/)[0];
   return (PAGES as readonly string[]).includes(name) ? (name as Page) : "library";
@@ -33,6 +36,7 @@ function redirect() {
   if (to !== location.hash) history.replaceState(null, "", to);
 }
 
+/** The page shown, and a function that goes to another. */
 export function usePage(): [Page, (p: Page) => void] {
   const [page, setPage] = useState<Page>(() => {
     redirect();

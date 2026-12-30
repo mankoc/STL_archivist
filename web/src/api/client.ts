@@ -5,11 +5,13 @@ import createClient from "openapi-fetch";
 
 import type { components, paths } from "./schema";
 
+/** The API's types by name, generated from the server (`npm run gen:api`). */
 export type Schemas = components["schemas"];
 
 /** Sent with every request: the server refuses changes made with the session cookie without it (no other site can send it). */
 const CLIENT_HEADERS = { "X-Requested-With": "stl-web" };
 
+/** The API client: every request goes through it, typed by path. */
 export const api = createClient<paths>({ baseUrl: "", credentials: "same-origin", headers: CLIENT_HEADERS });
 
 /**

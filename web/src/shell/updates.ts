@@ -13,6 +13,7 @@ export function versionToShow(latest: string | null | undefined, dismissed: stri
   return latest && latest !== dismissed ? latest : null;
 }
 
+/** The version whose notice the user closed. */
 export function loadDismissed(): string | null {
   try {
     return localStorage.getItem(DISMISSED_KEY);
@@ -21,6 +22,7 @@ export function loadDismissed(): string | null {
   }
 }
 
+/** Do not announce `version` again in this browser. */
 export function saveDismissed(version: string): void {
   try {
     localStorage.setItem(DISMISSED_KEY, version);

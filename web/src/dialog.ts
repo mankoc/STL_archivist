@@ -12,6 +12,7 @@ export function closed<D extends { kind: string }>(state: D | null, kind: D["kin
   return state?.kind === kind ? null : state;
 }
 
+/** One dialog at a time: the open one, and functions to open one and to close one by its kind. */
 export function useDialog<D extends { kind: string }>() {
   const [dialog, setDialog] = useState<D | null>(null);
   const close = useCallback((kind: D["kind"]) => setDialog((d) => closed(d, kind)), []);

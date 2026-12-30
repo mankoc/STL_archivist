@@ -14,6 +14,7 @@ export function activeCount(jobs: Job[] | undefined): number {
   return (jobs ?? []).filter(isActive).length;
 }
 
+/** The notice shown when a job ends. */
 export interface EndNotice {
   title: string;
   message: string;

@@ -1,11 +1,13 @@
 // The details pane with several models selected: what they have in common.
 
+/** The fields of a table row that the summary reads. */
 export interface SummaryRow {
   creator?: string | null;
   warning?: string | null;
   archive_size?: number | null;
 }
 
+/** What a selection adds up to. */
 export interface Summary {
   /** Models with warnings. */
   warned: number;
@@ -17,6 +19,7 @@ export interface Summary {
   size: number;
 }
 
+/** Add up the selected rows. */
 export function summarise(rows: SummaryRow[]): Summary {
   const byCreator = new Map<string, number>();
   let warned = 0;

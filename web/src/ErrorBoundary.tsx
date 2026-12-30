@@ -2,6 +2,7 @@
 // an empty window: without a boundary React unmounts the whole tree.
 import { Component, type ReactNode } from "react";
 
+/** Shows a message instead of an empty page when a component below it throws. */
 export class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state: { error: Error | null } = { error: null };
 

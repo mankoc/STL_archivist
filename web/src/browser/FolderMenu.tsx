@@ -10,6 +10,7 @@ import { PointerMenu } from "./PointerMenu";
 import { type PatternPlace, SetPatternModal } from "./SetPatternModal";
 import { LIBRARIES_QUERY } from "../jobs/queries";
 
+/** Where the menu opens, and for which folder. */
 export type FolderMenuAt = { x: number; y: number; folder: string };
 
 export function FolderMenu({ at, onClose, queueJob, onSetPattern }: {

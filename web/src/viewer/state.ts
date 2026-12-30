@@ -3,6 +3,7 @@
 
 /** MeshPeek's material presets. */
 export const MATERIALS = ["Matte", "Plastic", "Glossy", "Metal"] as const;
+/** One of `MATERIALS`. */
 export type Material = (typeof MATERIALS)[number];
 
 /** MeshPeek's "Colour each model" colours, offered for colouring a file. */
@@ -15,8 +16,10 @@ export interface FileStyle {
   wire: boolean;
 }
 
+/** How a file is drawn until the user changes it. */
 export const DEFAULT_STYLE: FileStyle = { color: null, material: "Plastic", wire: false };
 
+/** How the file `name` is drawn. */
 export const styleOf = (styles: Record<string, FileStyle>, name: string) => styles[name] ?? DEFAULT_STYLE;
 
 /** `styles` with `patch` applied to each of `names`. */

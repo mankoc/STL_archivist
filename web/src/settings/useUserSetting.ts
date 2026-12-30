@@ -7,6 +7,7 @@ import { api, unwrap } from "../api/client";
 import { type Prefs, rolledBack, withSetting } from "./prefs";
 import { showError } from "../notify";
 
+/** All of the user's settings. */
 export const PREFS_QUERY = {
   queryKey: ["me-settings"],
   queryFn: async (): Promise<Prefs> => unwrap(await api.GET("/api/me/settings")),

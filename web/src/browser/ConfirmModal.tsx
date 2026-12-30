@@ -1,3 +1,4 @@
+// A yes/no question.
 import { Button, Group, Modal, Text } from "@mantine/core";
 import type { ReactNode } from "react";
 

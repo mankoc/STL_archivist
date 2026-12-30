@@ -5,11 +5,13 @@ import { keyLabel, PAGE_KEYS } from "../browser/shortcuts";
 import { EMPTY_STATE, encodeLibrary } from "../browser/urlState";
 import type { JobRequest } from "../jobs/jobs";
 
+/** What choosing an entry does: go to an address, start a job, or open a model. */
 export type PaletteRun =
   | { go: string }
   | { job: JobRequest; title: string }
   | { model: number };
 
+/** An entry of the command palette. */
 export interface PaletteItem {
   id: string;
   group: "Search" | "Models" | "Pages" | "Actions";

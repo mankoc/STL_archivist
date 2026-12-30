@@ -1,5 +1,6 @@
 // What the Library page says when no model is listed.
 
+/** Why the Library page has nothing to list. */
 export type EmptyKind = "loading" | "no-libraries" | "no-models" | "filtered";
 
 /** Why nothing is listed: no library yet, libraries without models, or filters

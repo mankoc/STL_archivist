@@ -6,6 +6,8 @@ import { useEffect, useRef } from "react";
 import { currentHash, pageFromHash } from "../shell/route";
 import { decodeLibrary, encodeLibrary, type LibraryState, pushes, rememberLibraryHash } from "./urlState";
 
+/** Keep the address and the page the same: `state` is written to it, and an address opened (a link, Back)
+ * is given to `apply`. */
 export function useLibraryAddress(active: boolean, state: LibraryState, apply: (s: LibraryState) => void): void {
   const address = encodeLibrary(state);
   const written = useRef<string | null>(null);

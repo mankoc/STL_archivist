@@ -2,6 +2,7 @@
 // toggles a row, Shift+click selects the range from the anchor; a right-click
 // acts on the selection it falls in, or on its own row.
 
+/** The models selected in the table or the grid. */
 export interface Selection {
   ids: Set<number>;
   /** The row Shift+click extends from (the last plain or Ctrl click). */
@@ -10,8 +11,10 @@ export interface Selection {
   current: number | null;
 }
 
+/** Nothing selected. */
 export const NONE: Selection = { ids: new Set(), anchor: null, current: null };
 
+/** The selection after a click on row `id`: Ctrl toggles it, Shift extends to it. */
 export function click(sel: Selection, order: number[], id: number, mods: { ctrl: boolean; shift: boolean }): Selection {
   if (mods.shift && sel.anchor != null) {
     const a = order.indexOf(sel.anchor);

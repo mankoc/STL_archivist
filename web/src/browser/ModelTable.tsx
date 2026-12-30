@@ -23,10 +23,12 @@ import { CellEditor, saveCell, useCellChoices } from "./CellEditor";
 import { CHECK_WIDTH, type SelectAll, TableHeader } from "./TableHeader";
 
 export type Row = Schemas["Row"];
+/** The table's order. */
 export interface Sort {
   column: string;
   descending: boolean;
 }
+/** What the table lists. */
 export interface Query {
   filter: FilterSpec;
   search: string;
@@ -44,6 +46,7 @@ interface CellOptions {
   thumbs: Map<number, string | null>;
 }
 
+/** A column of the table. */
 export interface Column {
   id: string;
   header: string;
@@ -66,6 +69,7 @@ const text = (key: keyof Row) => (r: Row) => String(r[key] ?? "");
 /** The Image column's id: its rows are taller. */
 export const THUMB_COLUMN = "thumb";
 
+/** Every column, in the default order. */
 export const COLUMNS: Column[] = [
   { id: THUMB_COLUMN, header: "Image", size: 84, render: (r, o) => <ThumbCell url={o.thumbs.get(r.id)} title={r.title ?? baseName(r.archive_path)} /> },
   { id: "title", header: "Title", size: 280, sortKey: "title", render: (r) => <TitleCell row={r} />, field: "title", text: text("title") },
@@ -159,6 +163,7 @@ function UrlCell({ url }: { url: string | null | undefined }) {
   );
 }
 
+/** The ids of the models `query` finds, in order. The rows load as they scroll into view. */
 export function useModelIds(query: Query) {
   return useQuery({
     queryKey: ["ids", query],

@@ -13,6 +13,7 @@ export function canvasSize(width: number, height: number, dpr: number, max = 409
   return [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
 }
 
+/** What a drag does to the view. */
 export type DragAction = "orbit" | "pan" | "zoom";
 
 /** What a drag with these `PointerEvent.buttons` does. */
@@ -37,6 +38,7 @@ export function wheelZoom(deltaY: number, deltaMode: number): number {
   return 1.1 ** (-pixels / 50);
 }
 
+/** The fixed views, with their labels. */
 export const VIEWS = [
   ["isometric", "Isometric"],
   ["front", "Front"],
@@ -47,6 +49,7 @@ export const VIEWS = [
   ["bottom", "Bottom"],
 ] as const;
 
+/** One of the fixed views. */
 export type ViewName = (typeof VIEWS)[number][0];
 
 /** The key's action: frame everything, toggle the wireframe, or a standard view (its number). */

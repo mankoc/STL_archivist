@@ -5,6 +5,7 @@ import { useCallback } from "react";
 
 import { LIBRARIES_QUERY } from "./jobs/queries";
 
+/** A library folder's root and the library it belongs to. */
 export interface Root {
   library: string;
   root: string;

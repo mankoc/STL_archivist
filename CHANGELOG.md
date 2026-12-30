@@ -159,6 +159,7 @@
 - Development: stricter Rust lints for all crates (`[workspace.lints]`), a stated reason for every `unsafe` block, and 141 functions and constants that only their own file uses are private. Nothing changes in use.
 - Development: the RAR parsers, *Clean sidecars*, the warning re-check and the library folder changes are split into smaller functions, the desktop shell into modules, and three repeated blocks are shared; the RAR3 reader has a test. Nothing changes in use.
 - Development: every Rust type, function and constant shared between files has a description; the API reference shows those of its types.
+- Development: the web client's shared functions, types and constants have descriptions; an unused constant is gone.
 
 ## 2026.52.2 — 2026-12-27
 

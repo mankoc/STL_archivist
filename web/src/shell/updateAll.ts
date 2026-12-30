@@ -1,6 +1,7 @@
 // When the header's Update button can start *Update all*.
 import { isActive, type Job } from "../jobs/jobs";
 
+/** How the *Update all* button looks. */
 export interface UpdateAllState {
   enabled: boolean;
   /** An update is starting, waiting or running. */

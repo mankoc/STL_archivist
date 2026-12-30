@@ -4,8 +4,10 @@ import { type FilterSpec, type FilterTree, type FilterValue, type GroupMark } fr
 import { stars } from "./printing";
 import { warningLabel } from "./warnings";
 
+/** What a chip stands for, which gives its colour. */
 export type ChipTone = "include" | "exclude" | "group" | "search";
 
+/** One active filter. */
 export interface Chip {
   key: string;
   /** What is filtered ("Creator"). */

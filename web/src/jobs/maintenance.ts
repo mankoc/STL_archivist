@@ -8,9 +8,12 @@ export type RecordRow = Schemas["RecordRow"];
 /** Jobs whose result is a record list. */
 export const RECORD_KINDS = ["verify_archives", "find_duplicate_entries", "find_moved", "search_folder"];
 
+/** The states of a record whose archive is not there. */
 export const MISSING = ["Missing", "Flagged Missing"];
+/** The state of a missing record whose archive was crawled elsewhere. */
 export const MOVED = "Moved (in DB)";
 
+/** The colour of each state of a record. */
 export const STATUS_COLOR: Record<string, string> = {
   Missing: "red",
   "Flagged Missing": "orange",
@@ -31,5 +34,7 @@ export function targets(rows: RecordRow[], selected: Set<number>, pred: (r: Reco
   return chosen.filter(pred);
 }
 
+/** Whether the record's archive is not there. */
 export const isMissing = (r: RecordRow) => MISSING.includes(r.status);
+/** Whether the record's archive was crawled elsewhere. */
 export const isMoved = (r: RecordRow) => r.status === MOVED;

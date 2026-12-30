@@ -5,6 +5,7 @@ import { ActionIcon, Anchor, Box, Group, Loader, Modal, Text } from "@mantine/co
 import { IconChevronLeft, IconChevronRight, IconExternalLink } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 
+/** A picture to show, and its thumbnail's address. */
 export interface ViewerImage {
   id: number;
   thumbnail: string;
@@ -15,6 +16,7 @@ export function step(index: number, delta: number, count: number): number {
   return count ? (((index + delta) % count) + count) % count : 0;
 }
 
+/** The address of a picture as it is in the archive. */
 export const originalUrl = (id: number) => `/api/images/${id}/original`;
 
 export function ImageViewer({ images, index, onIndex, onClose }: {

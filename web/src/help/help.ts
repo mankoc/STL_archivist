@@ -1,6 +1,7 @@
 // Help page logic: inline text formatting, search and the topic in the URL.
 import { type Block, type Topic, TOPICS } from "./topics";
 
+/** A piece of a help text: plain, bold, code, or a link to another topic. */
 export type Segment =
   | { kind: "text"; text: string }
   | { kind: "bold"; text: string }
@@ -37,6 +38,7 @@ function blockText(b: Block): string {
 
 const plain = (s: string) => inline(s).map((x) => x.text).join("").toLowerCase();
 
+/** All of a topic's text, for searching. */
 export function topicText(t: Topic): string {
   return plain([t.title, t.summary, ...t.blocks.map(blockText)].join(" "));
 }
@@ -59,6 +61,7 @@ export function topicFromHash(hash: string, topics: Topic[] = TOPICS): Topic {
   return topics.find((t) => t.id === id) ?? topics[0];
 }
 
+/** The address of a topic. */
 export const topicHash = (id: string) => `#/help/${id}`;
 
 /** Every link in the help points at a topic that exists. */

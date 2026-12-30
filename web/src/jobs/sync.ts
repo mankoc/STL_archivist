@@ -6,6 +6,7 @@ import type { Schemas } from "../api/client";
 export type RemoteInfo = Schemas["RemoteInfo"];
 export type SyncPreview = Schemas["SyncPreview"];
 export type PathRule = Schemas["PathRule"];
+/** Fetch the other server's library, or send this one's. */
 export type Direction = "pull" | "push";
 
 /** What a sync with `name` replaces, for the confirmation. */
