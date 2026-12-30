@@ -21,7 +21,7 @@ use crate::ahead::{self, Pending, Queue};
 use crate::archive;
 use crate::metadata::{self, Metadata};
 use crate::path_pattern;
-use crate::rules::{self, Checks, MemberPath, PresupportPatterns};
+use crate::rules::{self, Checks, Marks, MemberPath, PresupportPatterns};
 use crate::storage::{self, crawl as db, writes, sidecar};
 use crate::thumbstore::ThumbStore;
 use crate::winpath::WinPath;
@@ -428,8 +428,8 @@ struct Prepared {
 }
 
 /// Read an archive for its record: thumbnails, metadata, and what the rules find in its names
-/// (`dismissed`: those its record has marked as not presupported).
-fn prepare(path: &str, members: Option<&Vec<archive::ArchiveMember>>, dismissed: &HashSet<String>, scout: &Scout) -> Prepared {
+/// (`marks`: what its record knows of their supports).
+fn prepare(path: &str, members: Option<&Vec<archive::ArchiveMember>>, marks: &Marks, scout: &Scout) -> Prepared {
     let (cfg, host) = (scout.cfg, scout.host);
     let max = Some(cfg.max_thumbnails);
     let x = scout.times.reading(|| match members {
@@ -460,7 +460,8 @@ fn prepare(path: &str, members: Option<&Vec<archive::ArchiveMember>>, dismissed:
         }
     }
     let meta = metadata_for(path, &x.contents, cfg);
-    let (presupports, warnings, scales) = rules_for(&scout.patterns, scout.checks, WinPath::new(path).name(), &x.names, dismissed);
+    let current = members.map(|m| marks.current(m));
+    let (presupports, warnings, scales) = rules_for(&scout.patterns, scout.checks, WinPath::new(path).name(), &x.names, current.as_ref().unwrap_or(marks));
     let (release_year, release_month) = path_pattern::parse_release_date(meta.release_date.as_deref().unwrap_or(""));
     let changed = db::Changed {
         title: meta.title,
@@ -592,11 +593,11 @@ pub fn pattern_samples(conn: &rusqlite::Connection, folder: &str, pattern: &str,
 }
 
 /// Presupports, warnings and scales from an archive's member names.
-fn rules_for(patterns: &PresupportPatterns, checks: Checks, archive_name: &str, names: &[String], dismissed: &HashSet<String>) -> (String, Option<String>, Vec<String>) {
-    let warnings = rules::detect_warnings(names, checks, patterns, dismissed);
+fn rules_for(patterns: &PresupportPatterns, checks: Checks, archive_name: &str, names: &[String], marks: &Marks) -> (String, Option<String>, Vec<String>) {
+    let warnings = rules::detect_warnings(names, checks, patterns, marks);
     let mut all = vec![archive_name.to_string()];
     all.extend(names.iter().cloned());
-    (rules::detect_presupport(names, dismissed).to_string(), Some(warnings).filter(|w| !w.is_empty()), rules::detect_scale(&all))
+    (rules::detect_presupport(names, marks).to_string(), Some(warnings).filter(|w| !w.is_empty()), rules::detect_scale(&all))
 }
 
 /// An image beside an archive: its path, thumbnail and dHash.
@@ -726,8 +727,8 @@ struct Scout<'a> {
     from_sidecar: HashSet<String>,
     /// The content hashes of missing records.
     missing: HashSet<String>,
-    /// The files marked as not presupported, by archive (`relpath::path_key`).
-    dismissed: HashMap<String, HashSet<String>>,
+    /// What is known of files' supports, by archive (`relpath::path_key`).
+    marks: HashMap<String, Marks>,
     outside: Arc<db::Outside>,
     /// The images of the folders the workers reached, each asked for once: with the number of the
     /// archive that asked, and until the crawl takes them (`Run::folder_images`).
@@ -774,8 +775,8 @@ impl Scout<'_> {
                     beside.entry(dir.clone()).or_insert_with(|| (at, Some(self.images_beside(dir, queue))));
                 }
             }
-            let none = HashSet::new();
-            prepare(path, members.as_ref(), self.dismissed.get(&crate::relpath::path_key(path)).unwrap_or(&none), self)
+            let none = Marks::default();
+            prepare(path, members.as_ref(), self.marks.get(&crate::relpath::path_key(path)).unwrap_or(&none), self)
         });
         Some(Looked { hash, members, from_sidecar: false, prepared })
     }
@@ -1095,8 +1096,8 @@ impl Run<'_> {
                 continue;
             }
             let members = members_of.get(path).map(|m| (*m).clone());
-            let dismissed = ids.get(path).map(|&id| storage::supports::dismissed(&self.conn, id)).transpose()?.unwrap_or_default();
-            rest.push((path, queue.first(move |_| prepare(path, members.as_ref(), &dismissed, scout))));
+            let marks = ids.get(path).map(|&id| storage::supports::marks(&self.conn, id)).transpose()?.unwrap_or_default();
+            rest.push((path, queue.first(move |_| prepare(path, members.as_ref(), &marks, scout))));
         }
         self.waiting(|| prepared.extend(rest.into_iter().map(|(path, coming)| (path, coming.wait()))));
         Ok(())
@@ -1436,7 +1437,7 @@ impl Run<'_> {
             checks: self.checks,
             from_sidecar: std::mem::take(&mut self.from_sidecar),
             missing: self.candidates.keys().cloned().collect(),
-            dismissed: storage::supports::dismissed_by_path(&self.conn)?,
+            marks: storage::supports::marks_by_path(&self.conn)?,
             outside: self.outside.clone(),
             beside: Mutex::default(),
             times: WorkerTimes::default(),
@@ -2466,7 +2467,7 @@ endsolid
             checks: Checks::default(),
             from_sidecar: HashSet::new(),
             missing: HashSet::new(),
-            dismissed: HashMap::new(),
+            marks: HashMap::new(),
             outside: Arc::default(),
             beside: Mutex::default(),
             times: WorkerTimes::default(),

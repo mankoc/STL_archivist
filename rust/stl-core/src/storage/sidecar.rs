@@ -3,7 +3,7 @@
 //! ([`SidecarError::Unsupported`]) a sidecar it cannot read in full, before
 //! writing anything.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::BuildHasher;
 use std::io::{BufWriter, Cursor};
 use std::ops::ControlFlow;
@@ -121,6 +121,9 @@ struct SidecarModel {
     /// Files marked as false positives of the presupport detection.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     not_presupported: Vec<String>,
+    /// Files whose shape has supports, with the CRC-32 of the file looked at.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    found_supports: BTreeMap<String, u32>,
 }
 
 #[derive(Serialize)]
@@ -210,6 +213,7 @@ fn snapshot(conn: &Connection, folder: &str, include_thumbnails: bool) -> SResul
             images,
             stl_files,
             not_presupported: names(conn, "SELECT name FROM not_presupported WHERE model_id = ?1 ORDER BY name", id)?,
+            found_supports: super::supports::marks(conn, id)?.found.into_iter().collect(),
         });
     }
     if models.is_empty() {
@@ -473,6 +477,7 @@ struct Planned {
     images: Vec<(Option<String>, Vec<u8>)>,
     stl_files: Vec<StlEntry>,
     not_presupported: Vec<String>,
+    found_supports: Vec<(String, u32)>,
 }
 
 fn plan_model(m: &serde_json::Map<String, Json>, path: String, thumbs: &HashMap<String, Vec<u8>>) -> SResult<Planned> {
@@ -528,6 +533,10 @@ fn plan_model(m: &serde_json::Map<String, Json>, path: String, thumbs: &HashMap<
         images,
         stl_files,
         not_presupported: list(m.get("not_presupported"), "not_presupported")?.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
+        found_supports: match m.get("found_supports") {
+            Some(Json::Object(found)) => found.iter().filter_map(|(name, crc)| Some((name.clone(), u32::try_from(crc.as_u64()?).ok()?))).collect(),
+            _ => Vec::new(),
+        },
     })
 }
 
@@ -830,7 +839,8 @@ fn insert_model(tx: &Transaction, p: Planned, folder: &str, thumb_writes: &mut V
             params![model_id, fname, size, hash],
         )?;
     }
-    super::supports::insert(tx, model_id, &p.not_presupported)?;
+    super::supports::insert_dismissed(tx, model_id, &p.not_presupported)?;
+    super::supports::insert_found(tx, model_id, p.found_supports.iter().map(|(name, crc)| (name.as_str(), *crc)))?;
     Ok(Some(p.archive_path))
 }
 
@@ -996,7 +1006,8 @@ mod tests {
              INSERT INTO scales (id, name) VALUES (1, '32 mm');
              INSERT INTO model_scales (model_id, scale_id) VALUES (1, 1);
              INSERT INTO stl_files (model_id, filename, file_size, archive_hash) VALUES (1, 'body.stl', 100, 'h'), (1, 'base.stl', NULL, 'h');
-             INSERT INTO not_presupported VALUES (1, 'body.stl');",
+             INSERT INTO not_presupported VALUES (1, 'body.stl');
+             INSERT INTO found_supports VALUES (1, 'base.stl', 4000000000);",
         )
         .unwrap();
         assert_eq!(export(&conn, Some(&store), &folder_s, false).unwrap(), Exported::Written);
@@ -1014,6 +1025,7 @@ mod tests {
         assert_eq!(texts("SELECT t.name FROM model_tags k JOIN tags t ON t.id = k.tag_id ORDER BY t.name"), ["bust", "dragon"]);
         assert_eq!(texts("SELECT s.name FROM model_scales k JOIN scales s ON s.id = k.scale_id"), ["32 mm"]);
         assert_eq!(texts("SELECT name FROM not_presupported"), ["body.stl"]);
+        assert_eq!(texts("SELECT name || ' ' || crc FROM found_supports"), ["base.stl 4000000000"]);
         let files: Vec<(String, Option<i64>, Option<String>)> = {
             let mut st = conn.prepare("SELECT filename, file_size, archive_hash FROM stl_files ORDER BY filename").unwrap();
             st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap().collect::<rusqlite::Result<_>>().unwrap()

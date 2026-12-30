@@ -104,7 +104,7 @@ function FileTreeView({ id, archive, removable, files, viewable, warnings, ticke
   archive: string;
   /** Files can be ticked and removed. */
   removable: boolean;
-  files: (DetectedFile & { size?: number | null })[];
+  files: (DetectedFile & { size?: number | null; supports_found: boolean })[];
   /** The model files the viewer can show. */
   viewable: Set<string>;
   /** The warnings each file triggers. */
@@ -121,6 +121,7 @@ function FileTreeView({ id, archive, removable, files, viewable, warnings, ticke
   const editor = hasRole(useUser(), "editor");
   const queryClient = useQueryClient();
   const marked = useMemo(() => new Set(files.filter((f) => f.not_presupported).map((f) => f.name)), [files]);
+  const found = useMemo(() => new Set(files.filter((f) => f.supports_found && !f.not_presupported).map((f) => f.name)), [files]);
   const [menu, setMenu] = useState<{ x: number; y: number; mark: PresupportMark; about: string } | null>(null);
   const setMark = async (body: PresupportMark) => {
     try {
@@ -222,6 +223,11 @@ function FileTreeView({ id, archive, removable, files, viewable, warnings, ticke
                 <IconFile size={14} style={{ flexShrink: 0 }} />
               )}
               {reasons ? <Tooltip label={reasons.join(", ")}>{name}</Tooltip> : name}
+              {info.kind === "file" && found.has(info.name!) && (
+                <Tooltip label="Check for supports found some in the file's shape">
+                  <Text size="xs" c="dimmed" fs="italic" style={{ flexShrink: 0 }}>supports found</Text>
+                </Tooltip>
+              )}
               {info.kind === "file" && marked.has(info.name!) && (
                 <Tooltip label="Marked as a false positive: it is not counted as presupported">
                   <Text size="xs" c="dimmed" fs="italic" style={{ flexShrink: 0 }}>not presupported</Text>

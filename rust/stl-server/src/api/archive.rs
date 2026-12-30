@@ -46,10 +46,12 @@ pub struct ArchiveFile {
     pub size: Option<i64>,
     /// The member's CRC-32 from the archive's catalog, as 8 hex digits.
     pub crc: String,
-    /// It looks presupported: by its name, its folders or its type.
+    /// It looks presupported: by its name, its folders or its type, or its supports were found.
     pub presupported: bool,
     /// Someone marked it as a false positive of that (`not-presupported`).
     pub not_presupported: bool,
+    /// The check for supports (`check_supports`) found some in it.
+    pub supports_found: bool,
 }
 
 /// Every file inside the model's archive (name, size, CRC-32), as the last
@@ -59,15 +61,16 @@ pub struct ArchiveFile {
 pub async fn archive_files(State(lib): State<AppState>, _me: CurrentUser, Path(id): Path<i64>) -> Result<Json<Vec<ArchiveFile>>, ApiError> {
     let files = lib
         .run(move |lib| {
-            let (rows, marks) = lib.db.with(|c| Ok::<_, rusqlite::Error>((model_views::archive_files(c, id)?, supports::dismissed(c, id)?)))?;
+            let (rows, marks) = lib.db.with(|c| Ok::<_, rusqlite::Error>((model_views::archive_files(c, id)?, supports::marks(c, id)?)))?;
             let settings = LibrarySettings::load(&lib.config.data_dir);
             // A saved pattern that is not valid: the built-in ones.
             let patterns = PresupportPatterns::new(Some(&settings.presupport_patterns()))
                 .or_else(|_| PresupportPatterns::new::<&str>(None))
                 .map_err(|e| ApiError::internal(e.to_string()))?;
             let file = |(name, size, crc): (String, Option<i64>, i64)| ArchiveFile {
-                presupported: rules::looks_presupported(&name, &patterns),
-                not_presupported: marks.contains(&name),
+                presupported: rules::looks_presupported(&name, &patterns) || marks.found.contains_key(&name),
+                not_presupported: marks.dismissed.contains(&name),
+                supports_found: marks.found.contains_key(&name),
                 size,
                 crc: format!("{:08x}", crc as u32),
                 name,

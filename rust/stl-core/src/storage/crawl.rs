@@ -1032,6 +1032,7 @@ pub fn store_files(tx: &Transaction, lists: &[(String, Vec<crate::archive::Archi
         for m in members {
             ins.execute(params![id, m.name, m.size.map(|s| s as i64), m.crc as i64])?;
         }
+        super::supports::drop_stale(tx, id)?;
         stored += 1;
     }
     Ok(stored)

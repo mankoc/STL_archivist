@@ -387,8 +387,9 @@ One file inside a model's archive.
 | `crc` | string | The member's CRC-32 from the archive's catalog, as 8 hex digits. |
 | `name` | string | The member's name in the archive (`/` separators). |
 | `not_presupported` | boolean | Someone marked it as a false positive of that (`not-presupported`). |
-| `presupported` | boolean | It looks presupported: by its name, its folders or its type. |
+| `presupported` | boolean | It looks presupported: by its name, its folders or its type, or its supports were found. |
 | `size` (optional) | integer \| null | Uncompressed size, when the archive records it. |
+| `supports_found` | boolean | The check for supports (`check_supports`) found some in it. |
 
 ### AuthStatus
 
@@ -1012,6 +1013,7 @@ One of:
 - `kind: "remove_components"` — `components`: Delete downloaded components (administrators).
 - `kind: "rescan"` — `ids`: Re-read the models' archives: metadata, presupports, warnings, scales, hash (Rescan).
 - `kind: "generate_thumbnails"` — `ids`, `max_thumbnails`: Replace the models' images with ones from their archives, at most `max_thumbnails` each (default: the library setting).
+- `kind: "check_supports"` — `ids`: Unpack the `.stl` files of the models' archives and look for print supports in their shape. Files with supports count as presupported from then on, whatever their names.
 - `kind: "sort_files"` — `ids`, `missing`, `pattern`, `target_dir`: Move the models' archives into a folder tree under `target_dir` built from `pattern` (Sort Files), fields without a value becoming `missing` (default `_unknown`; `""` leaves them empty). Needs *file sorting* in the settings.
 - `kind: "rename_files"` — `ids`: Rename the models' archives, each in its folder, to the name the folder's path pattern gives (`POST /api/sort/rename-preview` shows them). Needs *file sorting* in the settings.
 - `kind: "relocate_library"` — `apply`, `fix_case`, `id`, `root`: Move a library's folder to a new root: check every archive there and, with `apply`, set the root (and those of the folders inside it). With `fix_case`, paths found only with another letter case take the spelling on disk. Nothing is re-read.

@@ -2089,13 +2089,15 @@ export interface components {
             name: string;
             /** @description Someone marked it as a false positive of that (`not-presupported`). */
             not_presupported: boolean;
-            /** @description It looks presupported: by its name, its folders or its type. */
+            /** @description It looks presupported: by its name, its folders or its type, or its supports were found. */
             presupported: boolean;
             /**
              * Format: int64
              * @description Uncompressed size, when the archive records it.
              */
             size?: number | null;
+            /** @description The check for supports (`check_supports`) found some in it. */
+            supports_found: boolean;
         };
         /** @description What a client needs to know before signing in. */
         AuthStatus: {
@@ -2920,6 +2922,10 @@ export interface components {
             /** @enum {string} */
             kind: "generate_thumbnails";
             max_thumbnails?: number | null;
+        } | {
+            ids: number[];
+            /** @enum {string} */
+            kind: "check_supports";
         } | {
             ids: number[];
             /** @enum {string} */

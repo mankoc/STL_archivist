@@ -176,6 +176,9 @@ pub enum JobRequest {
         #[serde(default)]
         max_thumbnails: Option<usize>,
     },
+    /// Unpack the `.stl` files of the models' archives and look for print supports in their
+    /// shape. Files with supports count as presupported from then on, whatever their names.
+    CheckSupports { ids: Vec<i64> },
     /// Move the models' archives into a folder tree under `target_dir` built
     /// from `pattern` (Sort Files), fields without a value becoming `missing`
     /// (default `_unknown`; `""` leaves them empty). Needs *file sorting* in the settings.
@@ -314,6 +317,7 @@ impl JobRequest {
         match &mut brief {
             JobRequest::Rescan { ids }
             | JobRequest::GenerateThumbnails { ids, .. }
+            | JobRequest::CheckSupports { ids }
             | JobRequest::SortFiles { ids, .. }
             | JobRequest::RenameFiles { ids }
             | JobRequest::DeleteFiles { ids }
@@ -347,6 +351,7 @@ impl JobRequest {
             JobRequest::RemoveComponents { .. } => "remove_components",
             JobRequest::Rescan { .. } => "rescan",
             JobRequest::GenerateThumbnails { .. } => "generate_thumbnails",
+            JobRequest::CheckSupports { .. } => "check_supports",
             JobRequest::DeleteFiles { .. } => "delete_files",
             JobRequest::RemoveArchiveFiles { .. } => "remove_archive_files",
             JobRequest::SortFiles { .. } => "sort_files",
@@ -398,6 +403,7 @@ impl JobRequest {
             | J::AiPattern { .. }
             | J::AiSuggest { .. }
             | J::AiTag { .. }
+            | J::CheckSupports { .. }
             | J::CleanSidecars
             | J::ComputeEmbeddings { .. }
             | J::Crawl { .. }
@@ -480,6 +486,7 @@ impl JobRequest {
             | JobRequest::AiFill { ids, .. }
             | JobRequest::Rescan { ids }
             | JobRequest::GenerateThumbnails { ids, .. }
+            | JobRequest::CheckSupports { ids }
             | JobRequest::DeleteFiles { ids }
             | JobRequest::SortFiles { ids, .. }
             | JobRequest::RenameFiles { ids }

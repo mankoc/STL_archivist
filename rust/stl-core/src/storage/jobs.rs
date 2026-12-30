@@ -169,6 +169,7 @@ pub fn apply_rescan(tx: &Transaction, model_id: i64, r: &Rescan) -> std::result:
             )
             .map_err(db)?;
         }
+        super::supports::drop_stale(tx, model_id).map_err(db)?;
     }
     tx.execute("DELETE FROM stl_files WHERE model_id = ?1", [model_id]).map_err(db)?;
     for f in &r.stl_files {
@@ -196,8 +197,7 @@ pub fn apply_removal(tx: &Transaction, model_id: i64, gone: &[String], r: &Resca
     };
     let (ids, refs): (Vec<i64>, Vec<Option<String>>) = images().map_err(|e| e.to_string())?.into_iter().unzip();
     super::maintenance::delete_images(tx, &ids).map_err(|e| e.to_string())?;
-    tx.execute("DELETE FROM not_presupported WHERE model_id = ?1 AND name IN (SELECT value FROM json_each(?2))", params![model_id, serde_json::json!(gone).to_string()])
-        .map_err(|e| e.to_string())?;
+    super::supports::forget(tx, model_id, gone).map_err(|e| e.to_string())?;
     let refs: Vec<String> = refs.into_iter().flatten().collect();
     Ok(apply_rescan(tx, model_id, r)?.then(|| super::crawl::ref_ids(&refs)))
 }

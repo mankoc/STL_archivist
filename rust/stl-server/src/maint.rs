@@ -264,19 +264,21 @@ pub fn recheck_warnings(lib: &Library, ctl: &Control, log: &dyn Fn(String), whic
         nested_archive: false,
         no_printable: false,
     };
-    let marks = lib.db.with(stl_core::storage::supports::all_dismissed).map_err(db_err)?;
-    let none = HashSet::new();
+    let marks = lib.db.with(stl_core::storage::supports::all_marks).map_err(db_err)?;
+    let none = rules::Marks::default();
     let evaluate = |id: &i64, path: &Option<String>| -> Option<bool> {
         let p = stl_core::relpath::on_disk(path.as_deref().filter(|p| !p.is_empty())?);
         let p = Path::new(&p);
         if !p.is_file() {
             return None;
         }
-        let names: Vec<String> = stl_core::archive::list_members(p).ok()?.into_iter().map(|m| m.name).collect();
-        if names.is_empty() {
+        let members = stl_core::archive::list_members(p).ok()?;
+        if members.is_empty() {
             return None;
         }
-        let found = rules::explain_warnings(&names, only, &patterns, marks.get(id).unwrap_or(&none));
+        let marks = marks.get(id).unwrap_or(&none).current(&members);
+        let names: Vec<String> = members.into_iter().map(|m| m.name).collect();
+        let found = rules::explain_warnings(&names, only, &patterns, &marks);
         Some(found.iter().any(|(w, _)| *w == which.line()))
     };
     // Images beside the archive count as its images.
