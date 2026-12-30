@@ -34,7 +34,7 @@ impl std::fmt::Display for FetchError {
 
 /// An address on the public internet: not this machine, a private or local network,
 /// or a reserved range.
-pub fn is_public(ip: IpAddr) -> bool {
+fn is_public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => public_v4(v4),
         IpAddr::V6(v6) => {

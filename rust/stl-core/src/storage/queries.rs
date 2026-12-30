@@ -87,7 +87,7 @@ pub struct FilterSpec {
 }
 
 impl FilterSpec {
-    pub fn facet_active(&self, facet: &str) -> bool {
+    fn facet_active(&self, facet: &str) -> bool {
         self.include.contains_key(facet) || self.exclude.contains_key(facet)
     }
 
@@ -105,7 +105,7 @@ impl FilterSpec {
 }
 
 /// `prune_ancestor_paths`: drop paths whose ancestor is already listed.
-pub fn prune_ancestor_paths(paths: &[&str]) -> Vec<String> {
+fn prune_ancestor_paths(paths: &[&str]) -> Vec<String> {
     let mut normalized: Vec<String> = paths.iter().map(|p| p.replace('\\', "/").trim_end_matches('/').to_string()).collect();
     normalized.sort();
     let mut out: Vec<String> = Vec::new();
@@ -421,7 +421,7 @@ pub const SEARCH_FIELDS: &[&str] = &[
 ];
 
 /// The fields searched when none are named.
-pub const DEFAULT_SEARCH: &[&str] = &["title", "creator", "sculptor", "collection", "path", "tags"];
+const DEFAULT_SEARCH: &[&str] = &["title", "creator", "sculptor", "collection", "path", "tags"];
 
 /// The browser's search box: `text` in `fields` (none: [`DEFAULT_SEARCH`]),
 /// as a substring, or with [`fuzzy`](crate::fuzzy) word matching.
@@ -1812,7 +1812,7 @@ mod tests {
             // The lists hold the counted values, or without a scope every one there is.
             let whole = filter_tree(&pool, &show, true).unwrap();
             let texts = |facet: &'static str, all: &[String]| -> Vec<String> {
-                all.iter().filter(|v| !scopes.contains_key(facet) || expected.contains_key(&Key::Text(facet, v.to_string()))).cloned().collect()
+                all.iter().filter(|v| !scopes.contains_key(facet) || expected.contains_key(&Key::Text(facet, (*v).clone()))).cloned().collect()
             };
             let rows = |facet: &'static str, all: &[(String, i64)]| -> Vec<(String, i64)> {
                 all.iter().filter(|(_, id)| !scopes.contains_key(facet) || expected.contains_key(&Key::Int(facet, *id))).cloned().collect()

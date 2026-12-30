@@ -22,7 +22,7 @@ use stl_core::control::Control;
 use utoipa::ToSchema;
 
 /// The first version that syncs: older remotes are refused.
-pub const MIN_VERSION: &str = "2026.44.5";
+const MIN_VERSION: &str = "2026.44.5";
 /// The header `/api/sync/thumbnails` answers with: the server's `Library::instance`.
 pub const INSTANCE_HEADER: &str = "x-stl-instance";
 
@@ -234,7 +234,7 @@ pub fn clean_url(url: &str) -> Result<String, String> {
 // ── versions ─────────────────────────────────────────────────────────────────
 
 /// `a` against `b` as versions (`2026.44.5`), number by number.
-pub fn version_cmp(a: &str, b: &str) -> Ordering {
+fn version_cmp(a: &str, b: &str) -> Ordering {
     let parts = |v: &str| v.split('.').map(|p| p.trim().parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
     parts(a).cmp(&parts(b))
 }

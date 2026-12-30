@@ -143,7 +143,7 @@ pub fn variants(id: &str) -> &'static [&'static str] {
 
 /// The variant to offer for a component given the GPUs found: CUDA for an
 /// NVIDIA card, DirectML on Windows (any DirectX 12 GPU), else the CPU.
-pub fn default_variant(id: &str, gpus: &[&str]) -> Option<&'static str> {
+fn default_variant(id: &str, gpus: &[&str]) -> Option<&'static str> {
     let vs = variants(id);
     let pick = if gpus.contains(&"nvidia") && vs.contains(&"cuda") {
         "cuda"
@@ -394,7 +394,7 @@ mod imp {
 
     use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 
-    pub fn free_bytes(path: &Path) -> Option<u64> {
+    pub(super) fn free_bytes(path: &Path) -> Option<u64> {
         let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
         let mut free = 0u64;
         // SAFETY: `wide` is NUL-terminated and outlives the call; the out pointer is valid.
@@ -890,7 +890,7 @@ fn merge_into(from: &Path, to: &Path) -> Result<(), String> {
 
 /// Download and put one asset in place under `data`. `mirror`: a base URL
 /// that replaces the asset's own (the file name is appended).
-pub fn install_asset(data: &Path, asset: &Asset, mirror: Option<&str>, ctl: &Control) -> Result<(), String> {
+fn install_asset(data: &Path, asset: &Asset, mirror: Option<&str>, ctl: &Control) -> Result<(), String> {
     let url = match mirror {
         Some(m) => format!("{}/{}", m.trim_end_matches('/'), asset.file),
         None => asset.url.clone(),
@@ -1265,12 +1265,12 @@ mod tests {
             (&[("copy", "bin/real", true)][..], None),
         ] {
             let archive = dir.path().join("a.tar.gz");
-            std::fs::write(&archive, tgz_links(links, file)).unwrap();
+            fs::write(&archive, tgz_links(links, file)).unwrap();
             let into = dir.path().join("into");
             let err = unpack_tar(&archive, &into, 0, None).unwrap_err();
             assert!(err.contains("link"), "{links:?}: {err}");
             assert!(!dir.path().join("outside").exists());
-            let _ = std::fs::remove_dir_all(&into);
+            let _ = fs::remove_dir_all(&into);
         }
     }
 

@@ -1490,9 +1490,9 @@ mod tests {
 
     #[test]
     fn the_server_is_looked_for_beside_the_program_first() {
-        let exe = std::path::Path::new("/usr/bin/stl-desktop");
-        let found = super::server_candidates(exe);
-        assert_eq!(found[0], std::path::Path::new("/usr/bin").join(if cfg!(windows) { "stl-server.exe" } else { "stl-server" }));
+        let exe = Path::new("/usr/bin/stl-desktop");
+        let found = server_candidates(exe);
+        assert_eq!(found[0], Path::new("/usr/bin").join(if cfg!(windows) { "stl-server.exe" } else { "stl-server" }));
         assert_eq!(found.len(), if cfg!(windows) { 1 } else { 2 });
     }
 
@@ -1502,7 +1502,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("servers.json");
         std::fs::write(&path, "old").unwrap();
-        super::write_atomic(&path, "new").unwrap();
+        write_atomic(&path, "new").unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
@@ -1511,14 +1511,14 @@ mod tests {
     #[test]
     fn installer_checksums() {
         let release = r#"{"assets": [{"name": "a.exe", "digest": "sha256:ABC1"}, {"name": "b.exe", "digest": null}]}"#;
-        assert_eq!(super::asset_digest(release, "a.exe").as_deref(), Some("abc1"));
-        assert_eq!(super::asset_digest(release, "b.exe"), None, "an older asset without one");
-        assert_eq!(super::asset_digest(release, "c.exe"), None);
-        assert_eq!(super::asset_digest("not json", "a.exe"), None);
+        assert_eq!(asset_digest(release, "a.exe").as_deref(), Some("abc1"));
+        assert_eq!(asset_digest(release, "b.exe"), None, "an older asset without one");
+        assert_eq!(asset_digest(release, "c.exe"), None);
+        assert_eq!(asset_digest("not json", "a.exe"), None);
 
         let file = std::env::temp_dir().join(format!("stl-desktop-sha-{}", std::process::id()));
         std::fs::write(&file, "abc").unwrap();
-        let hash = super::sha256_of(&file).unwrap();
+        let hash = sha256_of(&file).unwrap();
         std::fs::remove_file(&file).unwrap();
         assert_eq!(hash, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
@@ -1636,7 +1636,7 @@ mod tests {
         assert_eq!(target("http://127.0.0.1:9999/"), NewWindow::Browser);
         assert_eq!(target("file:///C:/Windows/notepad.exe"), NewWindow::Refused);
         assert_eq!(target("javascript:alert(1)"), NewWindow::Refused);
-        let nav = |u: &str| super::navigation_target(&Url::parse(u).unwrap(), &servers);
+        let nav = |u: &str| navigation_target(&Url::parse(u).unwrap(), &servers);
         assert_eq!(nav("http://tauri.localhost/index.html"), NewWindow::App, "the launcher (Windows)");
         assert_eq!(nav("tauri://localhost/index.html"), NewWindow::App, "the launcher (macOS, Linux)");
         assert_eq!(nav("http://127.0.0.1:8770/#/library"), NewWindow::App);

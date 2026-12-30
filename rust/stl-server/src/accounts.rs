@@ -20,17 +20,17 @@ pub const DB_FILE: &str = "server.db";
 pub const SESSION_IDLE_SECS: i64 = 30 * 24 * 3600;
 /// A session ends this long after it began, used or not (compute workers'
 /// sessions, which open only their connection, end when idle only).
-pub const SESSION_MAX_SECS: i64 = 90 * 24 * 3600;
+const SESSION_MAX_SECS: i64 = 90 * 24 * 3600;
 /// `last_used` is refreshed at most this often.
 const TOUCH_SECS: i64 = 60;
 
-pub const MIN_PASSWORD: usize = 8;
+const MIN_PASSWORD: usize = 8;
 pub const MAX_NAME: usize = 64;
 const MAX_SETTING_BYTES: usize = 64 * 1024;
 /// The settings one user may keep: so many keys, of so many bytes in all (keys
 /// and values), so that nobody can make `server.db` grow without end.
-pub const MAX_SETTINGS: usize = 200;
-pub const MAX_SETTINGS_BYTES: usize = 2 * 1024 * 1024;
+const MAX_SETTINGS: usize = 200;
+const MAX_SETTINGS_BYTES: usize = 2 * 1024 * 1024;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS users (
@@ -156,7 +156,7 @@ fn check_password(password: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn hash_password(password: &str) -> Result<String> {
+fn hash_password(password: &str) -> Result<String> {
     let salt = SaltString::generate(&mut OsRng);
     Argon2::default()
         .hash_password(password.as_bytes(), &salt)
@@ -177,7 +177,7 @@ pub fn list_users(conn: &Connection) -> Result<Vec<User>> {
     Ok(st.query_map([], user_from_row)?.collect::<rusqlite::Result<_>>()?)
 }
 
-pub fn get_user(conn: &Connection, id: i64) -> Result<User> {
+fn get_user(conn: &Connection, id: i64) -> Result<User> {
     conn.query_row(&format!("SELECT {USER_COLS} FROM users WHERE id = ?1"), [id], user_from_row)
         .optional()?
         .ok_or(AccountError::NotFound)
@@ -198,7 +198,7 @@ pub fn create_user(conn: &Connection, name: &str, password: &str, role: Role) ->
 }
 
 /** The account the desktop app's local library signs in as, without a password. */
-pub const LOCAL_USER: &str = "local";
+const LOCAL_USER: &str = "local";
 
 /// The local administrator (`LOCAL_USER`), made on first use with a random password
 /// nobody knows. A disabled one stays disabled (the caller refuses it).

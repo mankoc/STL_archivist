@@ -6,7 +6,7 @@ use std::path::Path;
 use serde_json::Value;
 
 pub const FILE: &str = "settings.json";
-pub const MAX_THUMB_SIZE_DEFAULT: u32 = 512;
+const MAX_THUMB_SIZE_DEFAULT: u32 = 512;
 /// The ranges the settings API accepts. The readers clamp to them too, so a hand-edited or
 /// imported `settings.json` (`max_workers: 1000`) is used within them.
 pub const THUMB_SIZE_MAX: u32 = 10_000;
@@ -17,7 +17,7 @@ pub const AI_AT_ONCE_MAX: u32 = 8;
 
 /// `(key, lowest, highest)` of the numbers above, for checking a file as written (a package's
 /// settings are refused, not clamped).
-pub const RANGES: [(&str, f64, f64); 7] = [
+const RANGES: [(&str, f64, f64); 7] = [
     ("max_thumb_size", 1.0, THUMB_SIZE_MAX as f64),
     ("view_thumb_size", 1.0, THUMB_SIZE_MAX as f64),
     ("max_thumbnails", 0.0, MAX_THUMBNAILS_MAX as f64),
@@ -28,9 +28,9 @@ pub const RANGES: [(&str, f64, f64); 7] = [
 ];
 pub const AI_PROVIDERS: [&str; 3] = ["local", "openrouter", "openai"];
 /// The model asked at the OpenAI-compatible endpoint (Gemini's by default).
-pub const OPENAI_MODEL_DEFAULT: &str = "gemini-flash-lite-latest";
+const OPENAI_MODEL_DEFAULT: &str = "gemini-flash-lite-latest";
 /// A free vision model; the settings page lists the current free ones.
-pub const OPENROUTER_MODEL_DEFAULT: &str = "nvidia/nemotron-3.5-super-vl:free";
+const OPENROUTER_MODEL_DEFAULT: &str = "nvidia/nemotron-3.5-super-vl:free";
 
 pub struct LibrarySettings(Value);
 
@@ -249,14 +249,14 @@ impl LibrarySettings {
     }
 }
 
-pub const MAX_THUMBS_DEFAULT: usize = 5;
-pub const MONITOR_INTERVAL_DEFAULT: u32 = 30;
+const MAX_THUMBS_DEFAULT: usize = 5;
+const MONITOR_INTERVAL_DEFAULT: u32 = 30;
 /// A day.
 pub const MONITOR_INTERVAL_MAX: u32 = 1440;
 pub const BACKUP_SCHEDULES: [&str; 3] = ["off", "daily", "weekly"];
-pub const BACKUP_HOUR_DEFAULT: u32 = 3;
-pub const BACKUP_WEEKDAY_DEFAULT: u32 = 6;
-pub const BACKUP_KEEP_DEFAULT: u32 = 7;
+const BACKUP_HOUR_DEFAULT: u32 = 3;
+const BACKUP_WEEKDAY_DEFAULT: u32 = 6;
+const BACKUP_KEEP_DEFAULT: u32 = 7;
 pub const BACKUP_KEEP_MAX: u32 = 365;
 
 /// `rules.LEGACY_PRESUPPORT_PATTERNS`: a saved list equal to it is upgraded to the defaults.

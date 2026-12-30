@@ -28,7 +28,7 @@ pub enum Every {
 }
 
 /// The schedule in `settings`, if backups are scheduled: how often, and the hour (UTC).
-pub fn schedule(settings: &LibrarySettings) -> Option<(Every, u32)> {
+fn schedule(settings: &LibrarySettings) -> Option<(Every, u32)> {
     let every = match settings.backup_schedule().as_str() {
         "daily" => Every::Day,
         "weekly" => Every::Week(settings.backup_weekday()),
@@ -38,7 +38,7 @@ pub fn schedule(settings: &LibrarySettings) -> Option<(Every, u32)> {
 }
 
 /// The latest scheduled moment at or before `now` (seconds since 1970, UTC).
-pub fn last_slot(every: Every, hour: u32, now: i64) -> i64 {
+fn last_slot(every: Every, hour: u32, now: i64) -> i64 {
     let today = now.div_euclid(DAY) * DAY;
     let at = |day_start: i64| day_start + i64::from(hour) * 3600;
     match every {
@@ -80,7 +80,7 @@ fn scheduled(dir: &Path) -> Vec<String> {
 }
 
 /// Of the scheduled backups `names` (oldest first), those beyond the `keep` newest.
-pub fn beyond(names: &[String], keep: usize) -> &[String] {
+fn beyond(names: &[String], keep: usize) -> &[String] {
     &names[..names.len().saturating_sub(keep)]
 }
 
@@ -103,7 +103,7 @@ fn last_backup(dir: &Path) -> Option<i64> {
 }
 
 /// The time in a backup's name (`…_YYYYmmdd_HHMMSS….7z`, UTC), in seconds since 1970.
-pub fn made_at(name: &str) -> Option<i64> {
+fn made_at(name: &str) -> Option<i64> {
     let stamp = name.strip_prefix("stlLibrary_backup_")?.get(..15)?;
     let (date, time) = stamp.split_once('_')?;
     let num = |s: &str| s.parse::<i64>().ok().filter(|_| s.bytes().all(|b| b.is_ascii_digit()));
@@ -135,7 +135,7 @@ fn busy(jobs: &[JobInfo]) -> bool {
 }
 
 /// Queue a scheduled backup when one is due (at `now`). Returns the job queued.
-pub fn check_at(lib: &Arc<Library>, now: i64) -> Option<JobInfo> {
+fn check_at(lib: &Arc<Library>, now: i64) -> Option<JobInfo> {
     if lib.jobs.is_closed() {
         return None; // the server is stopping
     }

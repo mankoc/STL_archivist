@@ -35,12 +35,12 @@ use crate::control::Control;
 
 /// Initial map size. Sparse on Linux, but on Windows LMDB allocates `data.mdb`
 /// at the map size, so tests use [`SMALL_MAP`] (see [`use_small_maps`]).
-pub const MAP_SIZE: usize = 10 * 1024 * 1024 * 1024;
+const MAP_SIZE: usize = 10 * 1024 * 1024 * 1024;
 /// How much the map grows each time a write fills it.
-pub const GROW_STEP: usize = 2 * 1024 * 1024 * 1024;
+const GROW_STEP: usize = 2 * 1024 * 1024 * 1024;
 /// Map size and growth step of stores opened after [`use_small_maps`] (and in this
 /// crate's unit tests).
-pub const SMALL_MAP: usize = 8 * 1024 * 1024;
+const SMALL_MAP: usize = 8 * 1024 * 1024;
 
 static SMALL_MAPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(cfg!(test));
 
@@ -191,7 +191,9 @@ impl ThumbStore {
         Ok(Shared(guard))
     }
 
-    pub fn map_size(&self) -> usize {
+    /// The size of the map now, which grows with the store.
+    #[cfg(test)]
+    fn map_size(&self) -> usize {
         self.shared().map(|s| s.env.info().map_size).unwrap_or(0)
     }
 
@@ -355,7 +357,7 @@ impl ThumbStore {
     /// how many were deleted.
     pub fn delete_orphan_blobs(&self) -> Result<usize> {
         self.write(|txn, db| {
-            let mut live = std::collections::HashSet::new();
+            let mut live = HashSet::new();
             for item in db.prefix_iter(txn, &[REF_PREFIX])? {
                 live.insert(item?.1.to_vec());
             }
@@ -693,6 +695,7 @@ mod tests {
         // Shrink the map so a modest write fills it.
         {
             let mut x = s.inner.write().unwrap();
+            // SAFETY: the write lock is held, so no transaction is open.
             unsafe { x.as_mut().unwrap().env.resize(page_align(1024 * 1024)).unwrap() };
         }
         let big: Vec<Vec<u8>> = (0..40u8).map(|k| vec![k; 100_000]).collect();

@@ -13,7 +13,7 @@ use std::path::Path;
 /// The minisign public keys (base64: the second line of a `.pub` file) whose signatures
 /// installers may carry: the current key, and the next one so that the key can be replaced
 /// without breaking updates (docs/releasing.md).
-pub const UPDATE_KEYS: &[&str] = &[
+pub(crate) const UPDATE_KEYS: &[&str] = &[
     // stlarchivist-1 (2BB75B430A85D144): the current key, the release workflow's.
     "RWRE0YUKQ1u3KyadGR5qjNCRttM5l4v3CIzYnuvCPVbmuUyDXjBtE1XS",
     // stlarchivist-2 (BB41CEF0EF32D983): the next one.
@@ -22,7 +22,7 @@ pub const UPDATE_KEYS: &[&str] = &[
 
 /// Check the installer at `path` (published as `name`) against `signature`, the text of its
 /// `.minisig` file, with one of `keys`.
-pub fn verify_installer(path: &Path, name: &str, signature: &str, keys: &[&str]) -> Result<(), String> {
+pub(crate) fn verify_installer(path: &Path, name: &str, signature: &str, keys: &[&str]) -> Result<(), String> {
     if keys.is_empty() {
         return Err("This build of the app cannot check an update's signature: download it from the release page".to_string());
     }

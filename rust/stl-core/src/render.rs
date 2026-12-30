@@ -21,7 +21,7 @@ use crate::archive::{self, ArchiveMember};
 /// The largest side of a drawn picture.
 const MAX_SIDE: u32 = 768;
 /// The largest model file drawn (its uncompressed size).
-pub const MAX_RENDER_BYTES: u64 = 256 << 20;
+const MAX_RENDER_BYTES: u64 = 256 << 20;
 /// Samples per pixel side (smooth edges).
 const SUPERSAMPLE: usize = 2;
 /// Pixel rows of a band: 256 KB of samples in a picture of 512 pixels.
@@ -38,7 +38,7 @@ pub const RENDERED_SUFFIX: &str = " (rendered)";
 
 /// The member to draw: the largest model file the viewer shows, up to [`MAX_RENDER_BYTES`]
 /// (a sliced file, which carries layers rather than a model, is left out).
-pub fn pick_member(members: &[ArchiveMember]) -> Option<&ArchiveMember> {
+fn pick_member(members: &[ArchiveMember]) -> Option<&ArchiveMember> {
     members
         .iter()
         .filter(|m| crate::view::is_viewable(&m.name) && !is_sliced(&m.name))

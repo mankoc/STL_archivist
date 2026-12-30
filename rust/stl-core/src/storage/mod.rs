@@ -58,7 +58,7 @@ fn register_sqlite_vec() {
         // SAFETY: sqlite3_vec_init has the extension entry-point signature that
         // sqlite3_auto_extension expects; the transmute only erases its arguments.
         unsafe {
-            #[allow(clippy::missing_transmute_annotations)]
+            #[expect(clippy::missing_transmute_annotations)]
             rusqlite::ffi::sqlite3_auto_extension(Some(std::mem::transmute(
                 sqlite_vec::sqlite3_vec_init as *const (),
             )));
@@ -142,7 +142,7 @@ pub fn add_path_functions(conn: &Connection) -> Result<()> {
 /// The TEMP trigger `vectors.on_connect` adds: an image delete removes its
 /// `image_vec` row (a virtual table has no foreign keys). Skipped until both
 /// tables exist; deliberately not persistent (see `vectors.py`).
-pub fn add_vector_delete_trigger(conn: &Connection) -> Result<()> {
+fn add_vector_delete_trigger(conn: &Connection) -> Result<()> {
     let n: i64 = conn.query_row(
         "SELECT count(*) FROM sqlite_master WHERE name IN ('images', ?1)",
         [schema_sql::VECTOR_TABLE],

@@ -371,7 +371,7 @@ impl JobRequest {
     /// The role a job needs: administrators for whole-library operations
     /// (compacting, backups, imports, sync, clearing, components), editors for
     /// the rest. No `_` arm, so that a new kind must be placed here.
-    pub fn required_role(&self) -> crate::accounts::Role {
+    pub fn required_role(&self) -> accounts::Role {
         use crate::accounts::Role;
         use JobRequest as J;
         match self {

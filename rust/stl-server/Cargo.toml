@@ -59,3 +59,6 @@ jpeg-decoder = "0.3.2"
 meshpeek-core = { git = "https://github.com/mankoc/meshpeek", tag = "v0.5.17", default-features = false }
 tempfile = "3.27.0"
 zip = { version = "9.0.5", default-features = false }
+
+[lints]
+workspace = true

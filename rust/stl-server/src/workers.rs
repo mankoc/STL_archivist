@@ -510,7 +510,7 @@ pub async fn serve(lib: Arc<Library>, me: crate::auth::CurrentUser, mut socket: 
                     Ok(msg) => lib.workers.answer(id, msg),
                     Err(e) => tracing::warn!("compute worker sent an unreadable message: {e}"),
                 },
-                Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+                Some(Ok(Message::Close(_)) | Err(_)) | None => break,
                 Some(Ok(_)) => {}
             },
             _ = ping.tick() => {

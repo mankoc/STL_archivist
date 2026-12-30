@@ -10,6 +10,23 @@ version = "2026.53.0"
 edition = "2024"
 license = "CC-BY-NC-SA-4.0"
 
+# Beyond the compiler's and clippy's defaults: visibility no wider than needed (so that unused code
+# is reported), a reason beside every `unsafe`, and no leftovers.
+[workspace.lints.rust]
+unreachable_pub = "warn"
+unused_lifetimes = "warn"
+
+[workspace.lints.clippy]
+allow_attributes = "warn"
+cloned_instead_of_copied = "warn"
+explicit_iter_loop = "warn"
+implicit_clone = "warn"
+semicolon_if_nothing_returned = "warn"
+undocumented_unsafe_blocks = "warn"
+unnecessary_wraps = "warn"
+unnested_or_patterns = "warn"
+unused_self = "warn"
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

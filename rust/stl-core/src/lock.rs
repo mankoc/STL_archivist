@@ -11,8 +11,8 @@ use std::fs::{File, OpenOptions, TryLockError};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-pub const LOCK_FILE: &str = "library.lock";
-pub const OWNER_FILE: &str = "library.owner";
+const LOCK_FILE: &str = "library.lock";
+const OWNER_FILE: &str = "library.owner";
 
 #[derive(Debug)]
 pub enum LockError {

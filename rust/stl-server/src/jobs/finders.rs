@@ -4,8 +4,8 @@ use super::*;
 
 // ── maintenance lists ────────────────────────────────────────────────────────
 
-pub(super) fn records(rows: Vec<crate::maint::RecordRow>) -> crate::jobs::JobResult {
-    crate::jobs::JobResult::Records { rows }
+pub(super) fn records(rows: Vec<crate::maint::RecordRow>) -> JobResult {
+    JobResult::Records { rows }
 }
 
 pub(super) fn duplicate_entries(lib: &Library, job: &Job) -> Result<String, String> {
@@ -54,7 +54,7 @@ pub(super) fn recheck_warnings(lib: &Library, job: &Job, warning: &str) -> Resul
 
 // ── duplicate finders ────────────────────────────────────────────────────────
 
-pub(super) fn finder_done(job: &Job, result: crate::jobs::JobResult, what: &str) -> String {
+fn finder_done(job: &Job, result: JobResult, what: &str) -> String {
     let n = result.len();
     job.set_result(result);
     format!("{n} {what}")
@@ -79,7 +79,7 @@ pub(super) fn find_images(lib: &Library, job: &Job, method: &str, max_distance: 
         Err(e) if job.stopped() => Ok(e),
         r => {
             let r = r?;
-            if matches!(&r, crate::jobs::JobResult::Images(i) if i.truncated) {
+            if matches!(&r, JobResult::Images(i) if i.truncated) {
                 lib.job_log(job, format!("Only the best {} pairs are kept: tighten the threshold.", crate::dupes::MAX_RESULTS));
             }
             Ok(finder_done(job, r, "archive pair(s) found"))

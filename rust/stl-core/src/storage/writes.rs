@@ -16,6 +16,8 @@
 use rusqlite::types::Value;
 use rusqlite::{OptionalExtension, Transaction, params};
 
+use crate::path_pattern::parse_release_date;
+use crate::pyunicode::py_int;
 use super::Result;
 
 pub use crate::pyunicode::py_strip;
@@ -224,17 +226,6 @@ pub(crate) fn store_row(tx: &Transaction, model_id: i64, old: &Row, new: &Row) -
     Ok(())
 }
 
-/// `parse_release_date` for typed input.
-pub(crate) fn release_date(value: &str) -> std::result::Result<(Option<i64>, Option<i64>), EditError> {
-    Ok(crate::path_pattern::parse_release_date(value))
-}
-
-/// Python's `int(value)` for a stripped string (sign, decimal digits of any
-/// script, single underscores between digits); `Ok(None)` where `int()` raises.
-pub(crate) fn py_int(value: &str) -> std::result::Result<Option<i64>, EditError> {
-    Ok(crate::pyunicode::py_int(value))
-}
-
 /// Names of the model's links (`tags` or `scales`), lowercased.
 fn linked_names_lower(tx: &Transaction, model_id: i64, tags: bool) -> Result<std::collections::HashSet<String>> {
     let sql = if tags {
@@ -285,7 +276,7 @@ pub(crate) fn assign_scales_ext(tx: &Transaction, model_id: i64, names: &[String
 }
 
 /// `apply_cell_edit` on one model. Returns `false` when the model does not exist.
-pub fn apply_cell_edit(tx: &Transaction, model_id: i64, field: &str, text: Option<&str>) -> std::result::Result<bool, EditError> {
+fn apply_cell_edit(tx: &Transaction, model_id: i64, field: &str, text: Option<&str>) -> std::result::Result<bool, EditError> {
     if !CELL_FIELDS.contains(&field) {
         return Err(EditError::UnknownField(field.into()));
     }
@@ -296,7 +287,7 @@ pub fn apply_cell_edit(tx: &Transaction, model_id: i64, field: &str, text: Optio
         "title" => new.title = value,
         "creator" => new.creator = value,
         "source" => new.source = value,
-        "date" => (new.release_year, new.release_month) = release_date(value.as_deref().unwrap_or(""))?,
+        "date" => (new.release_year, new.release_month) = parse_release_date(value.as_deref().unwrap_or("")),
         "tags" => assign_tags_ext(tx, model_id, &split_list(value.as_deref()), true)?,
         "scale" => assign_scales_ext(tx, model_id, &split_list(value.as_deref()), true)?,
         "sculptor" => new.sculptor_id = value.map(|n| lookup(tx, "sculptors", &n)).transpose()?,
@@ -307,7 +298,7 @@ pub fn apply_cell_edit(tx: &Transaction, model_id: i64, field: &str, text: Optio
         "sequence" => match value {
             None => new.sequence = None,
             Some(v) => {
-                if let Some(n) = py_int(&v)? {
+                if let Some(n) = py_int(&v) {
                     new.sequence = Some(n);
                 }
             }
@@ -402,8 +393,8 @@ pub fn relocate(
 }
 
 /// [`relocate`] to a library and relative path.
-#[allow(clippy::too_many_arguments)]
-pub fn relocate_to(
+#[expect(clippy::too_many_arguments)]
+fn relocate_to(
     tx: &Transaction,
     model_id: i64,
     library: i64,
@@ -511,11 +502,11 @@ mod tests {
 
     #[test]
     fn folder_and_int_rules() {
-        assert_eq!(py_int("1_000").unwrap(), Some(1000));
-        assert_eq!(py_int("+3").unwrap(), Some(3));
-        assert_eq!(py_int("1__0").unwrap(), None);
-        assert_eq!(py_int("x").unwrap(), None);
-        assert_eq!(py_int("٣").unwrap(), Some(3)); // Unicode digits, as in Python
+        assert_eq!(py_int("1_000"), Some(1000));
+        assert_eq!(py_int("+3"), Some(3));
+        assert_eq!(py_int("1__0"), None);
+        assert_eq!(py_int("x"), None);
+        assert_eq!(py_int("٣"), Some(3)); // Unicode digits, as in Python
         assert_eq!(split_list(Some(" a, ,b ,")), vec!["a", "b"]);
         let now = utc_now_text();
         assert_eq!(now.len(), 26, "{now}");

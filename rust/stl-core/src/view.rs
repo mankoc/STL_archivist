@@ -13,10 +13,10 @@ use crate::archive::{self, ArchiveError, ArchiveMember};
 
 /// The largest member the viewer loads (its uncompressed size): a loaded
 /// model takes a few times its size in memory.
-pub const MAX_MEMBER_BYTES: u64 = 1 << 30;
+const MAX_MEMBER_BYTES: u64 = 1 << 30;
 /// The most member bytes one [`load_members`] call reads (they are all in
 /// memory at once).
-pub const MAX_BATCH_BYTES: u64 = 1 << 30;
+const MAX_BATCH_BYTES: u64 = 1 << 30;
 /// The most members one [`load_members`] call loads.
 pub const MAX_BATCH_FILES: usize = 16;
 

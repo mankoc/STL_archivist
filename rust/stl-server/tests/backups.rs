@@ -83,7 +83,7 @@ async fn sidecar_jobs() {
     std::fs::copy(root.join("Studio").join("Dragon.zip"), root.join("Extra").join("Dragon.zip")).unwrap();
     let v = run(&lib, &ed, json!({"kind": "clean_sidecars"})).await;
     assert_eq!(v["job"]["message"], "4 sidecar folder(s): 1 rewritten, 1 removed, 1 kept", "{v}");
-    let listed = |p: &std::path::Path| stl_core::storage::sidecar::listed_archives(p).unwrap();
+    let listed = |p: &Path| stl_core::storage::sidecar::listed_archives(p).unwrap();
     assert_eq!(listed(&sidecars[1]), ["Knight.zip"]);
     assert!(!root.join("Other").join("METADATA.7z.tmp").exists());
     assert!(!root.join("Gone").join("METADATA.7z").exists());

@@ -15,7 +15,7 @@ use serde::Serialize;
 use super::writes;
 
 /// Days a package is kept.
-pub const KEEP_DAYS: u64 = 30;
+const KEEP_DAYS: u64 = 30;
 /// The folder of the data directory holding the packages.
 pub const FOLDER: &str = "removed";
 const FORMAT: i64 = 1;
@@ -78,7 +78,7 @@ pub struct Restored {
 }
 
 /// A package name as [`create`] makes it: digits, a dash, four hex digits.
-pub fn valid_id(id: &str) -> bool {
+fn valid_id(id: &str) -> bool {
     let Some((a, b)) = id.split_once('-') else { return false };
     !a.is_empty() && a.len() <= 20 && a.bytes().all(|c| c.is_ascii_digit()) && b.len() == 4 && b.bytes().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
 }
@@ -173,7 +173,7 @@ fn fill(conn: &Connection, json: &str, user: &str, created: i64, thumbs: &dyn Fn
 }
 
 /// Delete the packages older than [`KEEP_DAYS`].
-pub fn purge(data_dir: &Path) {
+fn purge(data_dir: &Path) {
     let Ok(entries) = std::fs::read_dir(folder(data_dir)) else { return };
     let limit = std::time::Duration::from_secs(KEEP_DAYS * 86_400);
     for e in entries.flatten() {

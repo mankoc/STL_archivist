@@ -1,6 +1,6 @@
 //! Shared test helpers: a temporary library, the router with a peer address,
 //! and request shortcuts.
-#![allow(dead_code)]
+#![allow(dead_code)] // `tools.rs` uses only a few of them
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -14,20 +14,20 @@ use stl_server::accounts::{self, Role};
 use stl_server::{AppState, Config, Library, app};
 use tower::ServiceExt;
 
-pub const LOCAL: &str = "127.0.0.1:50000";
-pub const REMOTE: &str = "192.0.2.7:50000";
+pub(crate) const LOCAL: &str = "127.0.0.1:50000";
+pub(crate) const REMOTE: &str = "192.0.2.7:50000";
 
-pub struct TestLib {
+pub(crate) struct TestLib {
     pub dir: tempfile::TempDir,
     pub state: AppState,
 }
 
-pub fn empty_library() -> TestLib {
+pub(crate) fn empty_library() -> TestLib {
     library_with(|_| {})
 }
 
 /// A temporary library whose configuration `adjust` may change first.
-pub fn library_with(adjust: impl FnOnce(&mut Config)) -> TestLib {
+pub(crate) fn library_with(adjust: impl FnOnce(&mut Config)) -> TestLib {
     let dir = tempfile::tempdir().unwrap();
     let mut config = Config {
         data_dir: dir.path().to_path_buf(),
@@ -49,7 +49,7 @@ pub fn library_with(adjust: impl FnOnce(&mut Config)) -> TestLib {
 
 impl TestLib {
     /// A user with `role` and a session token for them.
-    pub fn user(&self, name: &str, role: Role) -> String {
+    pub(crate) fn user(&self, name: &str, role: Role) -> String {
         self.state
             .accounts
             .with(|c| {
@@ -60,26 +60,26 @@ impl TestLib {
     }
 }
 
-pub struct Reply {
+pub(crate) struct Reply {
     pub status: StatusCode,
     pub headers: HeaderMap,
     pub body: Vec<u8>,
 }
 
 impl Reply {
-    pub fn json(&self) -> Value {
+    pub(crate) fn json(&self) -> Value {
         serde_json::from_slice(&self.body).unwrap_or(Value::Null)
     }
 }
 
-pub async fn send_from(state: &AppState, peer: &str, req: Request<Body>) -> Reply {
+pub(crate) async fn send_from(state: &AppState, peer: &str, req: Request<Body>) -> Reply {
     let peer: SocketAddr = peer.parse().unwrap();
     let resp = app(state.clone()).layer(MockConnectInfo(peer)).oneshot(req).await.unwrap();
     let (parts, body) = resp.into_parts();
     Reply { status: parts.status, headers: parts.headers, body: body.collect().await.unwrap().to_bytes().to_vec() }
 }
 
-pub fn request(method: &str, uri: &str, token: Option<&str>, body: Option<Value>) -> Request<Body> {
+pub(crate) fn request(method: &str, uri: &str, token: Option<&str>, body: Option<Value>) -> Request<Body> {
     let mut b = Request::builder().method(method).uri(uri);
     if let Some(t) = token {
         b = b.header(header::AUTHORIZATION, format!("Bearer {t}"));
@@ -90,14 +90,13 @@ pub fn request(method: &str, uri: &str, token: Option<&str>, body: Option<Value>
     }
 }
 
-pub async fn call(state: &AppState, method: &str, uri: &str, token: Option<&str>, body: Option<Value>) -> Reply {
+pub(crate) async fn call(state: &AppState, method: &str, uri: &str, token: Option<&str>, body: Option<Value>) -> Reply {
     send_from(state, LOCAL, request(method, uri, token, body)).await
 }
 
 /// A fixture's archive in a library at `root` (made when needed): `(library
 /// id, path relative to it, its folder)`, for inserting models by hand.
-#[allow(dead_code)]
-pub fn located(tx: &rusqlite::Transaction, root: &str, abs: &str) -> (i64, String, String) {
+pub(crate) fn located(tx: &rusqlite::Transaction, root: &str, abs: &str) -> (i64, String, String) {
     let id = stl_core::storage::libraries::create(tx, root, stl_core::storage::libraries::Target::Around, None, None).unwrap();
     let rel = stl_core::relpath::RelPath::from_abs(root, abs).unwrap_or_else(|| panic!("{abs} is not under {root}"));
     (id, rel.as_str().to_string(), rel.folder().to_string())

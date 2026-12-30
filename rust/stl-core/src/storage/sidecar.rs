@@ -54,7 +54,7 @@ impl From<rusqlite::Error> for SidecarError {
     }
 }
 
-type SResult<T> = std::result::Result<T, SidecarError>;
+type SResult<T> = Result<T, SidecarError>;
 
 fn unsupported<T>(m: impl Into<String>) -> SResult<T> {
     Err(SidecarError::Unsupported(m.into()))
@@ -562,7 +562,7 @@ fn plan_images(m: &serde_json::Map<String, Json>, thumbs: &HashMap<String, Vec<u
         let key = match img.get("thumbnail") {
             None => String::new(),
             Some(Json::String(s)) => s.clone(),
-            Some(Json::Array(_)) | Some(Json::Object(_)) => return unsupported("an unhashable thumbnail key"),
+            Some(Json::Array(_) | Json::Object(_)) => return unsupported("an unhashable thumbnail key"),
             Some(_) => continue, // never a key of the thumbnail map
         };
         let Some(raw) = thumbs.get(&key).filter(|b| !b.is_empty()) else { continue };
@@ -953,7 +953,7 @@ mod tests {
         let tx = conn.transaction().unwrap();
         let imported = import(&tx, &store, &folder_s, read(&folder_s).unwrap()).unwrap();
         tx.commit().unwrap();
-        assert_eq!(imported, [crate::winpath::join(&folder_s, "a.zip")]);
+        assert_eq!(imported, [join(&folder_s, "a.zip")]);
         let (root, rel): (String, String) =
             conn.query_row("SELECT l.root, m.rel_path FROM models m JOIN libraries l ON l.id = m.library_id", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
         assert_eq!((root, rel.as_str()), (folder_s.clone(), "a.zip"), "outside every library: the folder became one");

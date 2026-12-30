@@ -12,7 +12,7 @@ use super::schema_sql::VECTOR_TABLE;
 use crate::winpath::WinPath;
 
 /// sqlite-vec's ceiling on `k` in a KNN query.
-pub const MAX_KNN: usize = 4096;
+const MAX_KNN: usize = 4096;
 
 /// sqlite-vec versions whose chunk layout [`read_all`] decodes directly
 /// (`vectors._CHUNK_LAYOUT_VERSIONS`).

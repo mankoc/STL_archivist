@@ -5,6 +5,9 @@
 - Never use `--release`, `--features`, `--target`, `+nightly`, or inline `RUSTFLAGS=` unless I ask.
 - Never set `CARGO_TARGET_DIR`.
 - Do not run cargo commands in parallel.
+- Lints for all crates are in `rust/Cargo.toml` (`[workspace.lints]`; a new crate says `[lints] workspace = true`):
+  every `unsafe` block says why it is safe (`// SAFETY:`), an exception is `#[expect(…)]`, not `#[allow(…)]`, and
+  what only its own file uses is private, so that the compiler reports dead code.
 ## Overview
 
 StlArchivist (formerly stlLibrary) catalogues local collections of 3D-printable model archives (`.zip`, `.7z`,

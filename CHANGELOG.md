@@ -156,6 +156,7 @@
 - **Smaller components in the web client (development):** the model table's header and cell editor, the tags and
   creators editors, the shell's page buttons, user menu and dialogs, and the AI provider forms have files of their own;
   the two lists of duplicate pairs share one table. Four more smoke tests cover them.
+- Development: stricter Rust lints for all crates (`[workspace.lints]`), a stated reason for every `unsafe` block, and 141 functions and constants that only their own file uses are private. Nothing changes in use.
 
 ## 2026.52.2 — 2026-12-27
 

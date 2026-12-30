@@ -35,7 +35,7 @@ fn objects(conn: &Connection) -> rusqlite::Result<Vec<Object>> {
 }
 
 /// Open `path` read-only, with SQLite's defenses against a crafted file.
-pub fn open_untrusted(path: &Path) -> rusqlite::Result<Connection> {
+fn open_untrusted(path: &Path) -> rusqlite::Result<Connection> {
     super::register_sqlite_vec();
     let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
     harden(&conn)?;

@@ -237,7 +237,7 @@ async fn sort_files_by_pattern() {
     assert_eq!(v["job"]["message"], "moved 1 archive(s) and 1 other file(s)");
     let path: String = scalar(&lib, "SELECT archive_path FROM models_view");
     assert_eq!(path, target.join("In").join("Dragon.zip").to_string_lossy());
-    assert!(std::path::Path::new(&path).is_file());
+    assert!(Path::new(&path).is_file());
     assert!(!root.join("In").join("Dragon.zip").exists());
     assert!(target.join("In").join("cover.jpg").is_file());
     assert!(!root.join("In").exists(), "the emptied folder (its sidecar left alone) is removed");
@@ -324,7 +324,7 @@ async fn archives_are_renamed_to_match_their_pattern() {
     assert!(v["log"].to_string().contains("Renamed: "), "{v}");
     assert!(renamed.is_file() && !root.join("In").join("One.zip").exists() && root.join("In").join("Two.zip").is_file());
     let path: String = scalar(&lib, &format!("SELECT archive_path FROM models_view WHERE id = {}", ids[0]));
-    assert_eq!(std::path::Path::new(&path), renamed);
+    assert_eq!(Path::new(&path), renamed);
     assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM models"), 3);
     let warning: Option<String> = scalar(&lib, &format!("SELECT warning FROM models WHERE id = {}", ids[0]));
     assert!(!warning.unwrap_or_default().contains("File name"), "its warning is gone");

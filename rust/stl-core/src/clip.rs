@@ -10,10 +10,9 @@ use crate::thumbnail::{ThumbError, decode_fitted};
 /// The model's input edge (`_INPUT_SIZE`).
 pub const INPUT: u32 = 224;
 /// CLIP normalisation (`_MEAN`, `_STD`), digit for digit as in Python.
-#[allow(clippy::excessive_precision)]
-pub const MEAN: [f32; 3] = [0.481_454_66, 0.457_827_5, 0.408_210_73];
-#[allow(clippy::excessive_precision)]
-pub const STD: [f32; 3] = [0.268_629_54, 0.261_302_58, 0.275_777_11];
+const MEAN: [f32; 3] = [0.481_454_66, 0.457_827_5, 0.408_210_73];
+#[expect(clippy::excessive_precision)]
+const STD: [f32; 3] = [0.268_629_54, 0.261_302_58, 0.275_777_11];
 
 /// Python's `round()` for the resize target: half to even.
 fn py_round(x: f64) -> u32 {
@@ -26,7 +25,7 @@ fn py_round(x: f64) -> u32 {
 /// model's input, so that up to an aspect of 4:1 the shorter side keeps twice the
 /// input. Larger images are decoded shrunk (a JPEG by its DCT scaling), not at
 /// full size.
-pub const DECODE_MAX: u32 = 8 * INPUT;
+const DECODE_MAX: u32 = 8 * INPUT;
 
 /// The `(3, 224, 224)` float32 tensor (channel-major) for an image: shorter
 /// side scaled to 224 (bicubic), centre crop, CLIP-normalised RGB.

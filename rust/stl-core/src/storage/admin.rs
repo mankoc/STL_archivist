@@ -355,7 +355,7 @@ pub fn merge_authors(tx: &Transaction, keep_name: &str, delete_name: &str) -> Re
 }
 
 /// Profile columns, in `lookup_admin.PROFILE_FIELDS` order.
-pub const PROFILE_FIELDS: [&str; 5] = ["full_name", "patreon_url", "artstation_url", "gumroad_url", "myminifactory_url"];
+const PROFILE_FIELDS: [&str; 5] = ["full_name", "patreon_url", "artstation_url", "gumroad_url", "myminifactory_url"];
 
 pub fn creator_profile(conn: &Connection, name: &str) -> Result<Option<[Option<String>; 5]>> {
     conn.query_row(

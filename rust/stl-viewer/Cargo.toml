@@ -19,3 +19,6 @@ wasm-bindgen = "=0.2.129" # = the wasm-bindgen CLI gen:viewer runs
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
 wgpu = { version = "=25.0.2", default-features = false, features = ["webgpu", "webgl", "wgsl"] }
+
+[lints]
+workspace = true

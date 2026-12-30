@@ -71,7 +71,7 @@ const STARTUP_TIMEOUT: Duration = Duration::from_secs(240);
 /// For one question; a model server here that is asked several at once takes longer for each.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
 /// A started `llama-server` stops after this long without requests.
-pub const IDLE: Duration = Duration::from_secs(600);
+const IDLE: Duration = Duration::from_secs(600);
 
 /// `server.json` → `"ai"`: where the model comes from. Paths left out are
 /// looked up in the desktop's install under the data directory.
@@ -91,7 +91,7 @@ pub struct AiConfig {
     pub openrouter_url: Option<String>,
 }
 
-pub const OPENROUTER_URL: &str = "https://openrouter.ai/api";
+const OPENROUTER_URL: &str = "https://openrouter.ai/api";
 
 const SECRETS_SCHEMA: &str = "CREATE TABLE IF NOT EXISTS server_secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL);";
 const OPENROUTER_KEY: &str = "openrouter_api_key";
@@ -569,7 +569,7 @@ pub const RATE_LIMITED: &str = "Rate limit reached";
 
 /// `_parse_chat_response`: the assistant message of a chat-completions body
 /// (or the error an OpenAI-compatible server put there).
-pub fn parse_chat_response(raw: &str) -> Result<String, String> {
+fn parse_chat_response(raw: &str) -> Result<String, String> {
     let v: Value = serde_json::from_str(raw).map_err(|e| format!("AI server returned malformed JSON: {e}"))?;
     if let Some(msg) = v["error"]["message"].as_str() {
         // OpenRouter puts the provider's own reason (what to do) in `metadata.raw`.
@@ -827,7 +827,7 @@ pub fn infer_fields(lib: &Library, ctl: &Control, log: &dyn Fn(String), model_id
 /// The editor form with the inferred fields written in: empty fields only,
 /// unless `overwrite`; scales when it has none (replaced with `overwrite`);
 /// new tags added. The labels of the fields that changed.
-pub fn fill_form(form: &mut stl_core::storage::model_editor::EditorForm, f: &AiEditorFields, overwrite: bool) -> Vec<&'static str> {
+fn fill_form(form: &mut stl_core::storage::model_editor::EditorForm, f: &AiEditorFields, overwrite: bool) -> Vec<&'static str> {
     let mut changed = Vec::new();
     let pairs: [(&'static str, &mut String, &str); 10] = [
         ("title", &mut form.title, &f.title),

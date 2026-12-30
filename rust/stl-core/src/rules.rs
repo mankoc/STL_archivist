@@ -30,7 +30,7 @@ pub fn is_archive_name(name: &str) -> bool {
 /// Printable model files: what *Archive without printable files* looks for and
 /// what a model's STL file list keeps. Sliced files (G-code, resin layer files)
 /// are not among them.
-pub const PRINTABLE_SUFFIXES: &[&str] = &[".stl", ".obj", ".3mf", ".lys", ".lyt", ".chitubox", ".ctp", ".ags"];
+const PRINTABLE_SUFFIXES: &[&str] = &[".stl", ".obj", ".3mf", ".lys", ".lyt", ".chitubox", ".ctp", ".ags"];
 
 /// Whether member `name` is a printable model file ([`PRINTABLE_SUFFIXES`], any case).
 pub fn is_printable(name: &str) -> bool {

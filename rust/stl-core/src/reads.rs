@@ -14,10 +14,10 @@ const LEAST: u64 = 16 << 10;
 const END: u64 = 128 << 10;
 /// What is expected is read along when no more than this lies before it, and this much in all.
 const GAP: u64 = 256 << 10;
-pub const MOST: u64 = 8 << 20;
+pub(crate) const MOST: u64 = 8 << 20;
 
 /// A file, with the part of it that was read last in memory.
-pub struct Source {
+pub(crate) struct Source {
     file: File,
     len: u64,
     /// The part, and where in the file it begins.
@@ -40,7 +40,7 @@ struct Seen {
 }
 
 impl Source {
-    pub fn open(path: &Path) -> io::Result<Source> {
+    pub(crate) fn open(path: &Path) -> io::Result<Source> {
         let mut file = File::open(path)?;
         let len = file.seek(SeekFrom::End(0))?;
         Ok(Source {
@@ -55,19 +55,19 @@ impl Source {
         })
     }
 
-    pub fn size(&self) -> u64 {
+    pub(crate) fn size(&self) -> u64 {
         self.len
     }
 
     /// What will be read next, as `(start, end)`: those that lie close together are then read in
     /// one request. Those larger than [`MOST`] are not read before they are asked for.
-    pub fn expect(&mut self, mut places: Vec<(u64, u64)>) {
+    pub(crate) fn expect(&mut self, mut places: Vec<(u64, u64)>) {
         places.sort_unstable();
         self.expected = places;
     }
 
     /// The `len` bytes from `pos` on, or as many as the file has there.
-    pub fn at(&mut self, pos: u64, len: u64) -> io::Result<&[u8]> {
+    pub(crate) fn at(&mut self, pos: u64, len: u64) -> io::Result<&[u8]> {
         let end = pos.saturating_add(len).min(self.len);
         if pos >= end {
             return Ok(&[]);
@@ -80,7 +80,7 @@ impl Source {
     }
 
     /// The same, for the caller to keep: what is larger than [`MOST`] is not in memory twice.
-    pub fn own(&mut self, pos: u64, len: u64) -> io::Result<Vec<u8>> {
+    pub(crate) fn own(&mut self, pos: u64, len: u64) -> io::Result<Vec<u8>> {
         let end = pos.saturating_add(len).min(self.len);
         if end.saturating_sub(pos) <= MOST {
             return self.at(pos, len).map(<[u8]>::to_vec);
