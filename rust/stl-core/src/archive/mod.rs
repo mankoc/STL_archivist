@@ -3,7 +3,7 @@
 //! The member list feeds the archive fingerprint (`archive_hash`), so what these
 //! readers return must not change: names and CRCs of existing archives must keep
 //! giving the fingerprints already stored (compatibility rule 1 in
-//! `docs/rust-migration-plan.md`).
+//! `docs/data-format.md`).
 //!
 //! * ZIP: a port of CPython 3.14's `zipfile` catalog reader (`zip.rs`).
 //! * 7z: `sevenz-rust2`, with `py7zr`'s name rule (`\` becomes `/`).

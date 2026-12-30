@@ -14,8 +14,7 @@ StlArchivist (formerly stlLibrary) catalogues local collections of 3D-printable 
 `.rar`): metadata, thumbnails, tags, duplicates, AI tagging. It is a Rust server
 (`stl-server`, over the `stl-core` library) with a React web client served by it, and a Tauri
 desktop app (`stl-desktop`) that shows the client in a window and can run a local server.
-The PyQt6 application it replaced is in the git history (Phase 8 of
-`docs/rust-migration-plan.md` removed it); the data directory format is unchanged.
+The PyQt6 application it replaced is in the git history.
 
 ## Building and running
 
@@ -71,7 +70,7 @@ stl_database/
 ├── web/               # React 19 + Mantine 8 + TanStack client
 ├── docker/            # Server image (Dockerfile, built from the repository root), compose.yml
 ├── resources/         # Application icon (copies in rust/stl-desktop/icons)
-└── docs/              # rust-migration-plan.md (frozen history; its compatibility rules still apply)
+└── docs/              # guides, api.md, data-format.md (compatibility rules), releasing.md, notes/ (open work)
 ```
 
 ## Rules
@@ -84,7 +83,7 @@ stl_database/
   2026.43.7 the database is no longer readable by the PyQt app: `storage::libraries::migrate`
   converted absolute paths to libraries once (the server backs up first). Libraries, sidecars,
   thumbnails and settings must still open older data directories. See
-  `docs/libraries-plan.md` and the migration plan's compatibility rules before changing formats.
+  `docs/data-format.md` (numbered compatibility rules) before changing formats.
 - **Paths:** a model's archive is `library_id` + `rel_path` (a `relpath::RelPath`: `/`
   separators, NFC, no `..`) below the root of its library *folder* (a row of `libraries`,
   `storage::libraries::Folder`; the library users see is its `library_groups` row, a
@@ -241,7 +240,8 @@ builds need neither the web client nor the server built.
 ## Documentation and versions
 
 Always update the README and the changelog with the changes that are made.
-`docs/rust-migration-plan.md` is frozen history: only its compatibility rules still apply. Commit messages carry no co-author lines.
+Open work is in `docs/notes/` (`PENDING.md`; `TODO.md` plans *Ask the library*); a finished plan or review is
+removed, what stays in force moved to `docs/data-format.md` or here. Commit messages carry no co-author lines.
 
 **Branches:** `main` only receives releases, so it is always the latest release; never commit to
 it directly. All work goes into `development`: each new feature (and any change beyond a small
@@ -255,7 +255,8 @@ keep both sides) when it has moved on.
 **Versions:** `<year>.<ISO week>.<N>`: the ISO year and week of the release or build, and `N`
 counting that week's releases and installer builds from 0 (`2026.45.0`, `2026.45.1`, … then
 `2026.46.0`). Commits do not change the version: each adds its changes under `## Unreleased` at the
-top of `CHANGELOG.md` (`python tools/version.py note NOTES.md`). **Each local installer build raises
+top of `CHANGELOG.md` (`python tools/version.py note NOTES.md`): one to three lines on what users notice, the measurements and
+reasons in the pull request. **Each local installer build raises
 it first:** `python tools/version.py bump` (the notes stay under Unreleased), committed to
 `development` as `chore: version <version>` and pushed, then `.\build.ps1 -Installer`. The version
 is the same in four places, which only `tools/version.py release` and `bump` change: `rust/Cargo.toml` (`[workspace.package] version`, which the

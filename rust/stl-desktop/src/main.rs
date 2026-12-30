@@ -1,4 +1,4 @@
-//! StlArchivist desktop shell (Phase 7): a native window on an stl-server.
+//! StlArchivist desktop shell: a native window on an stl-server.
 //!
 //! The bundled launcher page (`ui/`) lists remembered servers and can start a
 //! local library: the `stl-server` beside this program, on a loopback port that
