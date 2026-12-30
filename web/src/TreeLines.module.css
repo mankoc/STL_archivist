@@ -1,0 +1,22 @@
+/* Borders and no backgrounds: the browser puts them on whole pixels, at any scaling of the screen. */
+.down,
+.branch {
+  position: absolute;
+  top: 0;
+  border: 0 solid;
+  /* The colour alone: light-dark() becomes a rule after this one, where `border` would undo the widths. */
+  border-color: light-dark(var(--mantine-color-gray-5), var(--mantine-color-dark-2));
+  border-left-width: 1px;
+  pointer-events: none;
+}
+
+.down {
+  bottom: 0;
+}
+
+/* From the row above, round the corner to the row's own middle. */
+.branch {
+  height: 50%;
+  border-bottom-width: 1px;
+  border-bottom-left-radius: 3.5px;
+}

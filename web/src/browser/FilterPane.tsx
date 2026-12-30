@@ -28,6 +28,7 @@ import {
 import { FolderTree } from "./FolderTree";
 import { stars } from "./printing";
 import { ValueRow } from "./ValueRow";
+import { TOP, type Trail } from "../treeTrails";
 import { warningCodes, warningLabel } from "./warnings";
 import classes from "./FilterPane.module.css";
 
@@ -141,11 +142,11 @@ function Letters<T>(props: {
   count: (item: T) => number | undefined;
   marked: (item: T) => boolean;
   searching: boolean;
-  render: (item: T, depth: number) => ReactNode;
+  render: (item: T, trail: Trail) => ReactNode;
 }) {
   const { items, name, count, marked, searching, render } = props;
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  if (items.length <= SEARCH_FROM) return <>{items.map((item) => render(item, 0))}</>;
+  if (items.length <= SEARCH_FROM) return <>{items.map((item) => render(item, TOP))}</>;
   return (
     <>
       {groupByLetter(items, name).map((group) => {
@@ -158,7 +159,7 @@ function Letters<T>(props: {
               mark={undefined}
               expand={{ open: shown, onToggle: () => setOpen({ ...open, [group.letter]: !shown }) }}
             />
-            {shown && group.items.map((item) => render(item, 1))}
+            {shown && group.items.map((item, i) => render(item, [i < group.items.length - 1]))}
           </Box>
         );
       })}
@@ -167,14 +168,14 @@ function Letters<T>(props: {
 }
 
 export function FilterPane({ tree, spec, onChange, onFolderMenu, active, openRequest }: Props & { active: Set<string>; openRequest?: OpenRequest | null }) {
-  const value = (facet: string, v: FilterValue, label: string, kind: string, countKey: string, depth = 0) => (
+  const value = (facet: string, v: FilterValue, label: string, kind: string, countKey: string, trail = TOP) => (
     <ValueRow
       key={`${facet}:${JSON.stringify(v)}`}
       label={label}
       count={countOf(tree, kind, countKey)}
       mark={markOf(spec, facet, v)}
       onClick={() => onChange(cycleValue(spec, facet, v))}
-      depth={depth}
+      trail={trail}
     />
   );
   const texts = (facet: string, list: string[], search: string) =>
@@ -188,7 +189,7 @@ export function FilterPane({ tree, spec, onChange, onFolderMenu, active, openReq
       count={(t) => countOf(tree, facet, t)}
       marked={(t) => markOf(spec, facet, t) !== undefined}
       searching={!!search}
-      render={(t, depth) => value(facet, t, t, facet, t, depth)}
+      render={(t, trail) => value(facet, t, t, facet, t, trail)}
     />
   );
   const letteredNames = (facet: string, list: FilterTree["sculptors"], search: string) => (
@@ -198,7 +199,7 @@ export function FilterPane({ tree, spec, onChange, onFolderMenu, active, openReq
       count={(n) => countOf(tree, facet, String(n.id))}
       marked={(n) => markOf(spec, facet, n.id) !== undefined}
       searching={!!search}
-      render={(n, depth) => value(facet, n.id, n.name, facet, String(n.id), depth)}
+      render={(n, trail) => value(facet, n.id, n.name, facet, String(n.id), trail)}
     />
   );
   const common = { spec, tree, onChange, active, openRequest };
@@ -298,14 +299,14 @@ function Dates({ tree, spec, onChange }: Omit<Props, never>) {
             expand={months.length ? { open: !!open[year], onToggle: () => setOpen({ ...open, [year]: !open[year] }) } : undefined}
           />
           {open[year] &&
-            (months as number[]).map((m) => (
+            (months as number[]).map((m, i) => (
               <ValueRow
                 key={m}
                 label={`${year}-${pad(m)}`}
                 count={countOf(tree, "date_month", `${year}-${pad(m)}`)}
                 mark={markOf(spec, "date", { year, month: m })}
                 onClick={() => onChange(cycleValue(spec, "date", { year, month: m }))}
-                depth={1}
+                trail={[i < months.length - 1]}
               />
             ))}
         </Box>
@@ -318,7 +319,7 @@ function Collections({ tree, spec, onChange, search }: Props & { search: string 
   const [open, setOpen] = useState<Record<number, boolean>>({});
   const subs = new Map(tree.subcollections.map((c) => [c.id, c.subcollections]));
   type Collection = FilterTree["collections"][number];
-  const row = (c: Collection, depth: number) => {
+  const row = (c: Collection, trail: Trail) => {
     const children = subs.get(c.id) ?? [];
     return (
       <Box key={c.id}>
@@ -327,20 +328,20 @@ function Collections({ tree, spec, onChange, search }: Props & { search: string 
           count={countOf(tree, "collection", String(c.id))}
           mark={markOf(spec, "collection", c.id)}
           onClick={() => onChange(cycleValue(spec, "collection", c.id))}
-          depth={depth}
+          trail={trail}
           expand={children.length ? { open: !!open[c.id] || !!search, onToggle: () => setOpen({ ...open, [c.id]: !open[c.id] }) } : undefined}
         />
         {(open[c.id] || !!search) &&
           children
             .filter((s) => matches(s.name, search) || matches(c.name, search))
-            .map((s) => (
+            .map((s, i, shown) => (
               <ValueRow
                 key={s.id}
                 label={s.name}
                 count={countOf(tree, "subcollection", String(s.id))}
                 mark={markOf(spec, "subcollection", s.id)}
                 onClick={() => onChange(cycleValue(spec, "subcollection", s.id))}
-                depth={depth + 1}
+                trail={[...trail, i < shown.length - 1]}
               />
             ))}
       </Box>

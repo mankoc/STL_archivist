@@ -9,6 +9,7 @@ import { countOf, cycleValue, type FilterSpec, type FilterTree, markOf } from ".
 import classes from "./FilterPane.module.css";
 import { folderRows, type FolderRow, lostFolders, wayTo } from "./folderRows";
 import { ValueRow } from "./ValueRow";
+import { rowTrails, type Trail } from "../treeTrails";
 import { LIBRARIES_QUERY } from "../jobs/queries";
 
 interface Props {
@@ -78,6 +79,7 @@ export function FolderTree({ tree, spec, onChange, onFolderMenu, pick, search = 
     const rows = folderRows(libraries ?? [], tree.folders, (key) => shown.get(key), search);
     return search ? rows : [...rows, ...lostFolders(tree.folders, spec)];
   }, [libraries, tree.folders, spec, shown, search]);
+  const trails = useMemo(() => rowTrails(rows.map((r) => r.depth)), [rows]);
   const setOpen = (key: string, open: boolean) => {
     const next = new Map(shown).set(key, open);
     if (search) setFound({ search, opened: next });
@@ -124,7 +126,7 @@ export function FolderTree({ tree, spec, onChange, onFolderMenu, pick, search = 
     virtualizer.scrollToIndex(at, { align: "auto" });
   }, [chosen, search, rows, virtualizer]);
 
-  const row = ({ key, label, depth, count, open, path, library }: FolderRow) => {
+  const row = ({ key, label, count, open, path, library }: FolderRow, trail: Trail) => {
     const isLibrary = library !== undefined;
     const [facet, value] = isLibrary ? (["library", library] as const) : (["path", key] as const);
     const toggle = open === undefined ? undefined : () => setOpen(key, !open);
@@ -132,7 +134,7 @@ export function FolderTree({ tree, spec, onChange, onFolderMenu, pick, search = 
       <ValueRow
         label={isLibrary ? <b>{label}</b> : <span title={key}>{label}</span>}
         count={isLibrary ? countOf(tree, "library", String(library)) : count}
-        depth={depth}
+        trail={trail}
         mark={markOf(spec, facet, value)}
         onClick={() => onChange(cycleValue(spec, facet, value))}
         onContextMenu={onFolderMenu && path !== null && (pick || !isLibrary) ? (e) => onFolderMenu(path, e) : undefined}
@@ -165,7 +167,7 @@ export function FolderTree({ tree, spec, onChange, onFolderMenu, pick, search = 
           data-key={rows[item.index].key}
           style={{ position: "absolute", top: item.start - top, left: 0, right: 0 }}
         >
-          {row(rows[item.index])}
+          {row(rows[item.index], trails[item.index])}
         </div>
       ))}
     </div>

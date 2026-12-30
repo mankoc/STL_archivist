@@ -4,7 +4,8 @@ import { ActionIcon, Box, Group, Text, UnstyledButton } from "@mantine/core";
 import { IconChevronDown, IconChevronRight, IconFilter, IconMinus, IconPlus } from "@tabler/icons-react";
 import type { MouseEvent, ReactNode } from "react";
 
-import { TreeGuides } from "../TreeGuides";
+import { TREE_STEP, TreeLines } from "../TreeLines";
+import { TOP, type Trail } from "../treeTrails";
 import { type markOf, rowClick } from "./filters";
 import classes from "./FilterPane.module.css";
 
@@ -37,8 +38,7 @@ function MarkIcon({ mark, expandable, onClick }: { mark: ReturnType<typeof markO
   );
 }
 
-/** The indent of a level, and of a row that has none, in pixels. */
-const LEVEL = 14;
+/** The indent of a row at the top, in pixels. */
 const EDGE = 8;
 
 export function ValueRow(props: {
@@ -48,14 +48,17 @@ export function ValueRow(props: {
   /** Filter by the value (cycle its mark); none on a row that only opens. */
   onClick?: () => void;
   onContextMenu?: (e: MouseEvent) => void;
-  depth?: number;
+  /** Where the row is in a tree. */
+  trail?: Trail;
   /** The row has children: whether they show, and showing or hiding them. */
   expand?: { open: boolean; onToggle: () => void };
   /** The Folders tab: a click chooses the row (no filter mark); `chosen` marks it. */
   onChoose?: () => void;
   chosen?: boolean;
 }) {
-  const { expand, depth = 0 } = props;
+  const { expand, trail = TOP } = props;
+  // The branch ends at the arrow, or where the filter mark or the label begins.
+  const reach = expand ? 0 : props.onChoose || props.mark ? 18 : 36;
   return (
     <UnstyledButton
       className={classes.value}
@@ -74,12 +77,12 @@ export function ValueRow(props: {
       })}
       style={{
         position: "relative",
-        paddingLeft: EDGE + depth * LEVEL,
+        paddingLeft: EDGE + trail.length * TREE_STEP,
         background: props.chosen ? "var(--mantine-primary-color-light)" : undefined,
       }}
       aria-current={props.chosen || undefined}
     >
-      <TreeGuides depth={depth} step={LEVEL} start={EDGE + 8 /* half the arrow */} />
+      <TreeLines trail={trail} start={EDGE + 8 /* half the arrow */} reach={EDGE + reach} />
       <Group gap={6} wrap="nowrap">
         {expand ? <Toggle open={expand.open} onClick={expand.onToggle} /> : <Box w={16} />}
         {!props.onChoose && <MarkIcon mark={props.mark} expandable={expand != null && props.onClick != null} onClick={props.onClick} />}
