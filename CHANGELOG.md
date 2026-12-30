@@ -150,6 +150,9 @@
 - **Tidier web client (development):** the error notice, the job and library queries, starting a job and the clock of a
   running job are each written once instead of in up to 50 places. An error the desktop shell reports as plain text now
   always shows its text.
+- **Library page in smaller parts (development):** the page and its details pane, the web client's two largest
+  components, are split into files of their own (overlays, keys, actions, filter side, toolbar, the details' parts),
+  and two new smoke tests cover the keys, menus, dialogs and details that moved.
 
 ## 2026.52.2 — 2026-12-27
 

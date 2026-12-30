@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import type { JobRequest } from "../jobs/jobs";
 import { folderPlace } from "./patterns";
+import { PointerMenu } from "./PointerMenu";
 import { type PatternPlace, SetPatternModal } from "./SetPatternModal";
 import { LIBRARIES_QUERY } from "../jobs/queries";
 
@@ -22,34 +23,29 @@ export function FolderMenu({ at, onClose, queueJob, onSetPattern }: {
   // None for a folder outside every library folder (above their roots, say).
   const here = at ? folderPlace(at.folder, libraries.data ?? []) : null;
   return (
-    <Menu opened={at != null} onChange={(o) => !o && onClose()} position="bottom-start" withinPortal>
-      <Menu.Target>
-        <div style={{ position: "fixed", left: at?.x ?? 0, top: at?.y ?? 0, width: 0, height: 0 }} />
-      </Menu.Target>
-      <Menu.Dropdown data-testid="folder-menu">
-        <Menu.Label maw={320} style={{ overflowWrap: "anywhere" }}>{at?.folder}</Menu.Label>
-        <Menu.Item
-          leftSection={<IconRefresh size={14} />}
-          onClick={() => at && queueJob({ kind: "crawl", folder: at.folder, in_library: true }, "Crawl")}
-        >
-          Crawl this folder (new and changed archives)
-        </Menu.Item>
-        <Menu.Item
-          leftSection={<IconRefresh size={14} />}
-          onClick={() => at && queueJob({ kind: "crawl", folder: at.folder, in_library: true, force_rescan: true }, "Rescan")}
-        >
-          Rescan this folder (read every archive again)
-        </Menu.Item>
-        <Menu.Item
-          leftSection={<IconTemplate size={14} />}
-          disabled={!here}
-          onClick={() => at && onSetPattern(at.folder)}
-          data-testid="set-pattern-item"
-        >
-          Set pattern…
-        </Menu.Item>
-      </Menu.Dropdown>
-    </Menu>
+    <PointerMenu at={at} onClose={onClose} testId="folder-menu">
+      <Menu.Label maw={320} style={{ overflowWrap: "anywhere" }}>{at?.folder}</Menu.Label>
+      <Menu.Item
+        leftSection={<IconRefresh size={14} />}
+        onClick={() => at && queueJob({ kind: "crawl", folder: at.folder, in_library: true }, "Crawl")}
+      >
+        Crawl this folder (new and changed archives)
+      </Menu.Item>
+      <Menu.Item
+        leftSection={<IconRefresh size={14} />}
+        onClick={() => at && queueJob({ kind: "crawl", folder: at.folder, in_library: true, force_rescan: true }, "Rescan")}
+      >
+        Rescan this folder (read every archive again)
+      </Menu.Item>
+      <Menu.Item
+        leftSection={<IconTemplate size={14} />}
+        disabled={!here}
+        onClick={() => at && onSetPattern(at.folder)}
+        data-testid="set-pattern-item"
+      >
+        Set pattern…
+      </Menu.Item>
+    </PointerMenu>
   );
 }
 

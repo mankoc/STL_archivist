@@ -44,10 +44,10 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "help", hotkey: "shift+?", label: "This list" },
 ];
 
-/** The page keys (Shell): Alt and the page's number. */
 /** Opens the command palette on every page (`shell/CommandPalette`). */
 export const PALETTE_KEY = "mod+K";
 
+/** The page keys (Shell): Alt and the page's number. */
 export const PAGE_KEYS: { hotkey: string; label: string; page: string }[] = [
   { hotkey: "alt+1", label: "Library", page: "library" },
   { hotkey: "alt+2", label: "Libraries", page: "libraries" },
