@@ -200,11 +200,9 @@ fn move_to_trash(file: &Path, trash: &Path, title: Option<&str>, creator: Option
     Ok(dest)
 }
 
-/// Put the file `new` in the place of the archive `file`, which goes to the trash folder first
-/// (`to_trash`, which says where it went) or is replaced. When that fails, `file` is as before.
-fn put_in_place(new: &Path, file: &Path, to_trash: Option<impl FnOnce() -> Result<PathBuf, String>>) -> Result<(), String> {
-    let Some(to_trash) = to_trash else { return std::fs::rename(new, file).map_err(|e| e.to_string()) };
-    let kept = to_trash()?;
+/// Put the file `new` in the place of the archive `file`, which went to `kept` in the trash
+/// folder. When that fails, the archive is moved back.
+fn put_in_place(new: &Path, file: &Path, kept: PathBuf) -> Result<(), String> {
     stl_core::fsmove::move_no_replace(new, file).map_err(|e| match stl_core::fsmove::move_no_replace(&kept, file) {
         Ok(()) => {
             let mut note = kept.into_os_string();
@@ -218,13 +216,19 @@ fn put_in_place(new: &Path, file: &Path, to_trash: Option<impl FnOnce() -> Resul
 
 /// Remove the files `names` from inside a model's archive: a new archive without them is
 /// written beside it, checked, and put in its place; then the record follows (file list,
-/// hash, warnings, the images made from the files). Needs *allow archive edit* in the library
-/// settings. Returns the archive's path and what was done.
+/// hash, warnings, the images made from the files). The whole archive as it was always goes to
+/// the trash folder, whatever *use trash folder* says of deleted archives. Needs that folder and
+/// *allow archive edit* in the library settings. Returns the archive's path and what was done.
 pub fn remove_archive_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), id: i64, names: &[String]) -> Result<(String, String), String> {
     let settings = LibrarySettings::load(&lib.config.data_dir);
     if !settings.allow_archive_edit() {
         return Err("removing files from archives is disabled in the library settings (allow archive edit)".into());
     }
+    let trash = PathBuf::from(settings.trash_folder_path().trim());
+    if trash.as_os_str().is_empty() {
+        return Err("no trash folder is set in the library settings: the archive as it is now is kept there".into());
+    }
+    std::fs::create_dir_all(&trash).map_err(|e| format!("trash folder {}: {e}", trash.display()))?;
     let opts = options(lib, &settings)?;
     let row = lib.db.with(|c| model_files::deletion_rows(c, &[id])).map_err(db_err)?.pop();
     let (_, path, title, creator, hash) = row.ok_or_else(|| format!("no model {id}"))?;
@@ -252,18 +256,9 @@ pub fn remove_archive_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), 
         }
         #[cfg(unix)]
         std::fs::set_permissions(&new, md.permissions()).map_err(|e| e.to_string())?;
-        let trash = trash(&settings);
-        if let Some(t) = &trash {
-            std::fs::create_dir_all(t).map_err(|e| format!("trash folder {}: {e}", t.display()))?;
-        }
-        let to_trash = trash.as_ref().map(|t| {
-            || {
-                let kept = move_to_trash(&file, t, title.as_deref(), creator.as_deref(), hash.as_deref())?;
-                log(format!("The archive as it was: {}", kept.display()));
-                Ok(kept)
-            }
-        });
-        put_in_place(&new, &file, to_trash)
+        let kept = move_to_trash(&file, &trash, title.as_deref(), creator.as_deref(), hash.as_deref())?;
+        log(format!("The archive as it was: {}", kept.display()));
+        put_in_place(&new, &file, kept)
     })();
     if let Err(e) = placed {
         let _ = std::fs::remove_file(&new);

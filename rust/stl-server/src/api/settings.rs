@@ -64,9 +64,10 @@ pub struct Settings {
     pub allow_file_delete: bool,
     /// Administrators may remove files from inside archives (`remove_archive_files`).
     pub allow_archive_edit: bool,
-    /// Deleted archives, and archives as they were before files were removed from them, go to
-    /// `trash_folder_path` (when set) instead of being deleted.
+    /// Deleted archives go to `trash_folder_path` (when set) instead of being deleted.
     pub use_trash_folder: bool,
+    /// Where they go. Archives as they were before files were removed from them always go there,
+    /// and without it no files are removed.
     pub trash_folder_path: String,
     /// *Sort files* may move archives.
     pub file_sorting_enabled: bool,

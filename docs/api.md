@@ -1013,7 +1013,7 @@ One of:
 - `kind: "rename_files"` — `ids`: Rename the models' archives, each in its folder, to the name the folder's path pattern gives (`POST /api/sort/rename-preview` shows them). Needs *file sorting* in the settings.
 - `kind: "relocate_library"` — `apply`, `fix_case`, `id`, `root`: Move a library's folder to a new root: check every archive there and, with `apply`, set the root (and those of the folders inside it). With `fix_case`, paths found only with another letter case take the spelling on disk. Nothing is re-read.
 - `kind: "delete_files"` — `ids`: Move the models' archive files to the trash folder (or delete them, without one) and remove the records. Needs *allow file delete*.
-- `kind: "remove_archive_files"` — `id`, `names`: Remove files (`names`, as `/api/models/{id}/archive-files` lists them) from inside a model's archive (administrators). The archive is written anew without them and replaced; the one before goes to the trash folder, or is gone without one. Images made from the files go too. Needs *allow archive edit*. Solid `.rar` archives are refused.
+- `kind: "remove_archive_files"` — `id`, `names`: Remove files (`names`, as `/api/models/{id}/archive-files` lists them) from inside a model's archive (administrators). The archive is written anew without them and replaced; the whole one before always goes to the trash folder. Images made from the files go too. Needs *allow archive edit* and a trash folder. Solid `.rar` archives are refused.
 - `kind: "ai_suggest"` — `collections`, `id`, `ignore_meta`, `max_tags`: Ask the AI tagger for one model's tags and metadata; nothing is saved (save the reviewed result with `/api/ai/commit/{id}`).
 - `kind: "ai_fields"` — `id`: "AI data": ask the model for as many of one model's editor fields as it can infer; nothing is saved (the editor shows them for review).
 - `kind: "ai_pattern"` — `folder`, `ids`: Ask the model for a path pattern for crawling a folder, from the archive paths below it; nothing is saved.
@@ -1787,8 +1787,8 @@ The settings, with their effective values (defaults filled in).
 | `recurse_subdirs` | boolean |  |
 | `render_previews` | boolean | An archive still without images gets a picture of its largest model file (STL, OBJ, 3MF…), drawn on the server. |
 | `slicer_previews` | boolean | An archive without images gets the picture its first 3MF or sliced file (G-code, binary G-code) carries. |
-| `trash_folder_path` | string |  |
-| `use_trash_folder` | boolean | Deleted archives, and archives as they were before files were removed from them, go to `trash_folder_path` (when set) instead of being deleted. |
+| `trash_folder_path` | string | Where they go. Archives as they were before files were removed from them always go there, and without it no files are removed. |
+| `use_trash_folder` | boolean | Deleted archives go to `trash_folder_path` (when set) instead of being deleted. |
 | `view_thumb_size` | integer | Longest edge of a thumbnail made from a model viewer capture (default: `max_thumb_size`). |
 | `warn_file_names` | boolean | Warn when an archive's name is not the one its folder's path pattern gives. |
 | `warn_low_compression` | boolean |  |

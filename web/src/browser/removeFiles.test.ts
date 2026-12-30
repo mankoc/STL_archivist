@@ -1,4 +1,4 @@
-import { chosenFiles, fateOfOld, folderTick, toggleFiles } from "./removeFiles";
+import { chosenFiles, folderTick, toggleFiles, trashFolder } from "./removeFiles";
 
 describe("choosing files to remove", () => {
   it("ticks files and folders, and unticks a folder ticked whole", () => {
@@ -19,9 +19,8 @@ describe("choosing files to remove", () => {
     expect(chosenFiles([], new Set()).everything).toBe(false);
   });
 
-  it("says whether the files can be got back", () => {
-    expect(fateOfOld({ use_trash_folder: true, trash_folder_path: "D:/Trash" })).toMatch(/trash folder, so/);
-    expect(fateOfOld({ use_trash_folder: true, trash_folder_path: "" })).toMatch(/gone for good/);
-    expect(fateOfOld({ use_trash_folder: false, trash_folder_path: "D:/Trash" })).toMatch(/gone for good/);
+  it("needs a trash folder to keep the archive in", () => {
+    expect(trashFolder({ trash_folder_path: "D:/Trash" })).toBe("D:/Trash");
+    expect(trashFolder({ trash_folder_path: " " })).toBeNull();
   });
 });

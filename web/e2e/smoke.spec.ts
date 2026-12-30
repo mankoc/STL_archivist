@@ -1,6 +1,8 @@
 // The smoke suite: one signed-in session goes through the main flows in turn — crawl,
 // search, filter, mass edit, the model viewer, settings. Each step leaves what the next
 // one needs (the library, then its edits), so they run in order.
+import { existsSync } from "node:fs";
+
 import { expect, type Page, test } from "@playwright/test";
 
 import { ADMIN, MODELS, PASSWORD } from "./fixtures";
@@ -280,6 +282,19 @@ test("save a library setting", async () => {
   await expect(page.getByLabel(/^Draw a picture of the largest model file/)).toBeChecked({ checked: !before });
 });
 
+test("choose the trash folder in the folder dialog", async () => {
+  await page.goto("/#/settings/library");
+  const field = page.getByTestId("trash-folder");
+  await expect(field).toHaveValue("");
+  await page.getByTestId("choose-trash-folder").click();
+  await page.getByTestId("folder-entry").first().click();
+  await expect(page.getByTestId("pick-folder")).toBeEnabled();
+  await page.getByTestId("pick-folder").click();
+  await expect(field).not.toHaveValue("");
+  await page.getByRole("button", { name: "Clear the trash folder" }).click();
+  await expect(field).toHaveValue("");
+});
+
 test("remove a file from inside an archive", async () => {
   await page.goto("/#/library");
   await rows().filter({ hasText: "Dragon" }).first().click();
@@ -292,13 +307,22 @@ test("remove a file from inside an archive", async () => {
   const saved = await page.request.patch("/api/settings/library", { data: { allow_archive_edit: true }, headers: HEADERS });
   expect(saved.ok(), await saved.text()).toBeTruthy();
   await page.reload();
+  // Without a trash folder to keep the archive in, nothing can be removed.
+  await box.check();
+  await pane.getByTestId("remove-files").click();
+  await expect(page.getByTestId("confirm-remove-files")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  const trash = `${process.env.E2E_ARCHIVES}-trash`;
+  await page.request.patch("/api/settings/library", { data: { trash_folder_path: trash }, headers: HEADERS });
+  await page.reload();
   await box.check();
   await pane.getByTestId("remove-files").click();
   await expect(page.getByTestId("remove-files-list")).toHaveText(/^info\.json/);
-  await expect(page.getByRole("dialog", { name: /Remove files/ })).toContainText("gone for good");
+  await expect(page.getByRole("dialog", { name: /Remove files/ })).toContainText(trash);
   await page.getByTestId("confirm-remove-files").click();
   await expect(list).not.toContainText("info.json");
   await expect(list).toContainText("dragon.stl");
+  expect(existsSync(`${trash}/Dragon.zip`)).toBeTruthy();
   // All that is left cannot go: that is the archive itself.
   await list.getByRole("checkbox", { name: "Select dragon.stl" }).check();
   await pane.getByTestId("remove-files").click();
