@@ -4,6 +4,7 @@
 
 /** A batch of files for one request: few enough, and small enough, to hold in memory at once. */
 export const BATCH_FILES = 8;
+/** See `BATCH_FILES`. */
 export const BATCH_BYTES = 256 << 20;
 
 /**
@@ -69,6 +70,7 @@ export function splitBundle(data: ArrayBuffer): BundleFile[] {
 
 /** Hidden files the viewer keeps (shown again at once), at most this many and this many triangles. */
 export const KEEP_HIDDEN_FILES = 8;
+/** See `KEEP_HIDDEN_FILES`. */
 export const KEEP_HIDDEN_TRIANGLES = 4_000_000;
 
 /** The hidden files (oldest first) to forget so that the rest fit the limits. */

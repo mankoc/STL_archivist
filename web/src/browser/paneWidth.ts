@@ -2,7 +2,9 @@
 // and the mass editor's, dragged by their left edge. They are kept within limits, and
 // remembered in this browser (they depend on the screen, not the account).
 
+/** The detail pane's width in pixels before it is dragged. */
 export const DEFAULT_WIDTH = 320;
+/** The narrowest a pane gets, unless it has a limit of its own. */
 export const MIN_WIDTH = 240;
 const KEY = "stl.detailWidth";
 
@@ -14,6 +16,7 @@ export const FILTER_PANE = { key: "stl.filterWidth", fallback: 280, min: 200, ma
 
 /** The side panes' widths before one is dragged, on a screen narrower than `NARROW_WIDTH`. */
 export const NARROW_DETAIL = 260;
+/** See `NARROW_DETAIL`. */
 export const NARROW_FILTER = 230;
 
 /** A pane's width before it is dragged: `wide`, or `narrow` on a screen narrower than `narrowBelow`. */
@@ -29,6 +32,7 @@ export function clampWidth(width: number, pageWidth: number, maxShare = 0.6, min
 
 /** How far an arrow key moves a pane's edge (with Shift: `BIG_STEP`). */
 export const STEP = 16;
+/** See `STEP`. */
 export const BIG_STEP = 64;
 
 /**
@@ -56,6 +60,7 @@ export function separatorProps(label: string, width: number, min: number, max: n
   } as const;
 }
 
+/** The width remembered in this browser, or `fallback`. */
 export function loadWidth(key = KEY, fallback = DEFAULT_WIDTH, min = MIN_WIDTH): number {
   try {
     const v = Number(localStorage.getItem(key));
@@ -65,6 +70,7 @@ export function loadWidth(key = KEY, fallback = DEFAULT_WIDTH, min = MIN_WIDTH):
   }
 }
 
+/** Remember a pane's width in this browser. */
 export function saveWidth(width: number, key = KEY): void {
   try {
     localStorage.setItem(key, String(width));

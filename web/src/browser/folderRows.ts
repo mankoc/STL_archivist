@@ -15,6 +15,7 @@ export interface Library {
   folders: { id: number }[];
 }
 
+/** A row of the folder tree: a library or a folder. */
 export interface FolderRow {
   /** Names the row: its folder's path, or {@link libraryKey}. */
   key: string;
@@ -30,6 +31,7 @@ export interface FolderRow {
   library?: number;
 }
 
+/** The key of a library's row. */
 export const libraryKey = (id: number) => `library:${id}`;
 
 /** A list with what is asked of it again and again. */

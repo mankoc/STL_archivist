@@ -48,6 +48,7 @@ function Form(props: { title: string; intro?: ReactNode; passwordHint?: string; 
   );
 }
 
+/** Sign in. */
 export function LoginScreen() {
   const queryClient = useQueryClient();
   return (
@@ -62,6 +63,7 @@ export function LoginScreen() {
   );
 }
 
+/** The first start: create the administrator. */
 export function SetupScreen() {
   const queryClient = useQueryClient();
   return (

@@ -16,6 +16,7 @@ const FACES: { view: ViewName; label: string; normal: Vec3; axis: "x" | "y" | "z
   { view: "left", label: "Left", normal: [-1, 0, 0], axis: "x" },
 ];
 
+/** A face of the view cube, ready to draw. */
 export interface CubeFace {
   view: ViewName;
   label: string;

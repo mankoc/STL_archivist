@@ -3,6 +3,7 @@
 // the AI check, whose list it returns to.
 import type { FolderMenuAt } from "./FolderMenu";
 
+/** What is open over the Library page, with what it needs. */
 export type Overlay =
   | { kind: "editor"; id: number }
   | { kind: "massEdit" }
@@ -25,8 +26,10 @@ export type Overlay =
   /** Export the models `ids` (a selection), or let the dialog offer every model listed. */
   | { kind: "export"; ids: number[] | null };
 
+/** The kinds of overlay. */
 export type OverlayKind = Overlay["kind"];
 
+/** What can happen to the overlay. */
 export type OverlayAction =
   | { type: "open"; overlay: Overlay }
   /** Close `kind` if it is what is open: a menu closing after one of its items opened a dialog leaves the dialog. */
@@ -36,6 +39,7 @@ export type OverlayAction =
   /** Everything (the page is left). */
   | { type: "reset" };
 
+/** The overlay open after `action`. */
 export function overlayReducer(state: Overlay | null, action: OverlayAction): Overlay | null {
   switch (action.type) {
     case "open":

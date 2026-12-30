@@ -3,11 +3,15 @@
 import type { Schemas } from "../api/client";
 import { baseName, formatDate, formatSize } from "../format";
 
+/** A card's width in pixels, unless the size slider was moved. */
 export const CARD_WIDTH = 180;
+/** The pixels between cards. */
 export const CARD_GAP = 10;
+/** How many cards are asked for at once. */
 export const GRID_PAGE = 120;
 /** The card widths the size slider offers (thumbnails are made up to 512 px). */
 export const CARD_MIN = 120;
+/** See `CARD_MIN`. */
 export const CARD_MAX = 480;
 const CARD_KEY = "stl.folderCardWidth";
 /** The image grid's card width (the Folders page keeps its own). */
@@ -30,6 +34,7 @@ export const CARD_INFO = [
   { value: "date", label: "Date" },
   { value: "added", label: "Added" },
 ] as const;
+/** A line a card can show below its image. */
 export type CardInfo = (typeof CARD_INFO)[number]["value"];
 
 /** How a card is marked: the open model (outlined), another selected one (tinted), or neither. */
@@ -79,6 +84,7 @@ export function loadCardInfo(): CardInfo[] {
   return ["creator"];
 }
 
+/** Remember the lines shown in this browser. */
 export function saveCardInfo(shown: readonly CardInfo[]): void {
   try {
     localStorage.setItem(INFO_KEY, JSON.stringify(shown));
@@ -102,6 +108,7 @@ export function loadCardWidth(key = CARD_KEY): number {
   }
 }
 
+/** Remember the card width in this browser. */
 export function saveCardWidth(width: number, key = CARD_KEY): void {
   try {
     localStorage.setItem(key, String(clampCard(width)));

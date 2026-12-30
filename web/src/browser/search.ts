@@ -20,11 +20,13 @@ export const SEARCH_FIELDS: { value: string; label: string }[] = [
 /** What the server searches when given no fields. */
 export const DEFAULT_FIELDS = ["title", "creator", "sculptor", "collection", "path", "tags"];
 
+/** Where the search looks, and whether it forgives typing mistakes. */
 export interface SearchOptions {
   fields: string[];
   fuzzy: boolean;
 }
 
+/** The options until the user changes them. */
 export const DEFAULT_OPTIONS: SearchOptions = { fields: DEFAULT_FIELDS, fuzzy: false };
 
 const KEY = "stl.search";
@@ -41,6 +43,7 @@ export function parseOptions(raw: string | null): SearchOptions {
   }
 }
 
+/** The options remembered in this browser. */
 export function loadOptions(): SearchOptions {
   try {
     return parseOptions(localStorage.getItem(KEY));
@@ -49,6 +52,7 @@ export function loadOptions(): SearchOptions {
   }
 }
 
+/** Remember the options in this browser. */
 export function saveOptions(o: SearchOptions) {
   try {
     localStorage.setItem(KEY, JSON.stringify(o));

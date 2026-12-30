@@ -15,6 +15,7 @@ import { FoldersTree } from "./FolderTree";
 /** The sections of the filter pane the server counts. */
 const SHOW = ["library", "author", "tags", "source", "date", "sculptor", "collection", "subcollection", "category", "release", "scale", "presupports", "path"];
 
+/** The left pane's tabs. */
 export type PaneTab = "filters" | "folders";
 
 /** The values each filter section offers under `filter`, with their counts; the last ones stay while new ones load. */

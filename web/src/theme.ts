@@ -16,6 +16,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 
+/** Mantine's defaults for the whole client. */
 export const theme = createTheme({
   // Inputs, table highlights, images and anything not listed below.
   defaultRadius: "md",

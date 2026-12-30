@@ -1,6 +1,7 @@
 // The user's own settings (`/api/me/settings`): key → any JSON value. The pure
 // parts of the optimistic writes `useUserSetting` makes.
 
+/** A user's settings by key, as the server has them. */
 export type Prefs = Record<string, unknown>;
 
 /** `prefs` with `key` set to `value`; `undefined` removes the key. */

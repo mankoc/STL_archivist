@@ -4,8 +4,10 @@ import type { Schemas } from "../api/client";
 export type Job = Schemas["JobInfo"];
 export type JobRequest = Schemas["JobRequest"];
 
+/** The states of a job that has not ended. */
 export const ACTIVE: Job["state"][] = ["queued", "running"];
 
+/** Whether a job waits or runs. */
 export function isActive(job: Job): boolean {
   return ACTIVE.includes(job.state);
 }
@@ -16,6 +18,7 @@ export function percent(job: Job): number | null {
   return Math.min(100, Math.round((job.done / job.total) * 100));
 }
 
+/** The colour of each state. */
 export const STATE_COLOR: Record<Job["state"], string> = {
   queued: "gray",
   running: "blue",
@@ -34,6 +37,7 @@ export function stateLabel(job: Job): string {
   return isPaused(job) ? "paused" : job.state;
 }
 
+/** A job's colour: its state's, or yellow while it is paused. */
 export function stateColor(job: Job): string {
   return isPaused(job) ? "yellow" : STATE_COLOR[job.state];
 }

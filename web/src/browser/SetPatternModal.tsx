@@ -18,6 +18,7 @@ import { SAVED_PATTERNS, savedPatterns, usedPatterns } from "./patterns";
 import { showError } from "../notify";
 import { LIBRARIES_QUERY } from "../jobs/queries";
 
+/** The folders a pattern is set for. */
 export interface PatternPlace {
   /** The library folder (`/api/libraries/folders/{id}`), and its root. */
   id: number;

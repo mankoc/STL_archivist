@@ -13,6 +13,7 @@ export function freeVisionModels(catalogue: Catalogue): string[] {
     .sort();
 }
 
+/** Ask OpenRouter for the free models that can look at pictures. */
 export async function fetchFreeVisionModels(): Promise<string[]> {
   const r = await fetch(OPENROUTER_MODELS_URL);
   if (!r.ok) throw new Error(`OpenRouter: HTTP ${r.status}`);

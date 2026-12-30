@@ -7,6 +7,7 @@ export const HIGHLIGHT_WARNINGS = "highlight_warnings";
 /** `stl_core::storage::crawl::WARNING_UNREADABLE`. */
 export const UNREADABLE = "Unreadable archive";
 
+/** How a row with warnings is highlighted. */
 export type Tone = "unreadable" | "warning";
 
 /** `stl_core::storage::warnings::CODES`: the warning filter's values, in its order, and their names. */

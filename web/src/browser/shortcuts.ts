@@ -2,11 +2,13 @@
 // keys shown in the menus and the shortcuts dialog (`?`). Keys the browser keeps
 // for itself (Ctrl+R, Ctrl+S, Ctrl+Shift+A, Ctrl+1…9) are not used.
 
+/** What a shortcut does. */
 export type ShortcutId =
   | "up" | "down" | "extendUp" | "extendDown" | "toggle" | "selectAll" | "clear" | "search"
   | "edit" | "massEdit" | "view" | "rename" | "sort" | "rescan" | "aiTagger" | "aiCheck"
   | "remove" | "deleteFiles" | "printQueue" | "printed" | "rate1" | "rate2" | "rate3" | "rate4" | "rate5" | "rate0" | "help";
 
+/** A keyboard shortcut of the Library page. */
 export interface Shortcut {
   id: ShortcutId;
   /** Mantine's `useHotkeys` spelling (`mod` = Ctrl, or ⌘ on a Mac). */
@@ -14,6 +16,7 @@ export interface Shortcut {
   label: string;
 }
 
+/** Every shortcut, in the order the help lists them. */
 export const SHORTCUTS: Shortcut[] = [
   { id: "up", hotkey: "ArrowUp", label: "Previous model" },
   { id: "down", hotkey: "ArrowDown", label: "Next model" },

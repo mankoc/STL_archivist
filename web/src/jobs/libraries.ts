@@ -57,6 +57,7 @@ export function loadOpenGroups(): Set<string> {
   }
 }
 
+/** Remember in this browser which libraries are unfolded. */
 export function saveOpenGroups(open: Set<string>): void {
   try {
     localStorage.setItem(OPEN_GROUPS, JSON.stringify([...open]));

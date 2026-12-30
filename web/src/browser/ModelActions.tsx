@@ -46,6 +46,7 @@ const key = (id: ShortcutId) => (
   </Text>
 );
 
+/** What can be done with models, from the toolbar, the menus and the keyboard. */
 export interface ModelActionHandlers {
   edit: (id: number) => void;
   massEdit: () => void;

@@ -10,6 +10,7 @@ import { useStartJob } from "./useStartJob";
 import { WorkersCard } from "./WorkersCard";
 import { WorkerTokensCard } from "./WorkerTokensCard";
 
+/** Settings → Sidecars. */
 export function SidecarsTab({ editor, admin }: { editor: boolean; admin: boolean }) {
   const { start, current } = useStartJob();
   return (
@@ -20,6 +21,7 @@ export function SidecarsTab({ editor, admin }: { editor: boolean; admin: boolean
   );
 }
 
+/** Settings → Workers. */
 export function WorkersTab({ editor }: { editor: boolean }) {
   return (
     <Stack gap="md" maw={980}>

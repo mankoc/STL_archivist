@@ -106,14 +106,19 @@ async function shellCall<T>(cmd: string, args?: Record<string, unknown>): Promis
   return (await invoke(cmd, args)) as T;
 }
 
+/** The components in the worker's folder on this computer. */
 export const workerComponents = () => shellCall<WorkerComponents>("worker_components");
+/** Install or remove components in the worker's folder; it goes on in the background. */
 export const changeWorkerComponents = (action: "install" | "remove", components: string[], variants: Record<string, string> = {}) =>
   shellCall<InstallState>("change_worker_components", { action, components, variants });
+/** How the last such change goes. */
 export const workerInstallState = () => shellCall<InstallState>("worker_install_state");
 /** Choose the worker's folder (a dialog in the shell); null when cancelled. */
 export const pickWorkerFolder = () => shellCall<string | null>("pick_worker_folder");
 
+/** Whether this computer computes for this server. */
 export const workerState = () => workerCall("worker_state");
 /** Run a worker for this server with `token` (from `POST /api/workers/token`). */
 export const startWorker = (token: string) => workerCall("start_worker", { token });
+/** Stop computing for this server. */
 export const stopWorker = () => workerCall("stop_worker");

@@ -13,6 +13,7 @@ import { formatSize } from "../format";
 import { fileTree } from "./fileTree";
 import { warningsByFile, whyText } from "./warnings";
 
+/** The files in a model's archive as a tree; model files open in the viewer. */
 export function FileList({ id, warned, onView }: { id: number; warned: boolean; onView: (file: string) => void }) {
   const q = useQuery({
     queryKey: ["model-files", id],

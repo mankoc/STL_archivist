@@ -3,6 +3,7 @@
 // topics written [label](topic-id).
 import splash from "./splash.jpg";
 
+/** A part of a topic: a paragraph, a list, a table, a remark. */
 export type Block =
   | { p: string }
   | { list: string[] }
@@ -13,6 +14,7 @@ export type Block =
   | { h: string }
   | { img: string; alt: string };
 
+/** A page of the help. */
 export interface Topic {
   id: string;
   group: string;
@@ -22,8 +24,10 @@ export interface Topic {
   blocks: Block[];
 }
 
+/** The headings topics are listed under, in order. */
 export const GROUPS = ["Getting started", "Collecting", "Browsing and editing", "Tools", "AI", "Maintenance", "Administration", "Reference"] as const;
 
+/** The whole help, in the order it is listed. */
 export const TOPICS: Topic[] = [
   // ── Getting started ──────────────────────────────────────────────────────
   {

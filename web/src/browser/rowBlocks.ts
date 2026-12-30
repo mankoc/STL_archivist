@@ -1,6 +1,7 @@
 // The table knows every matching id (in display order) but fetches rows in
 // blocks, only for what is on screen (plus a little overscan).
 
+/** How many rows are asked for at once. */
 export const BLOCK = 100;
 
 /** The block numbers covering rows `start..=end` (clamped to `total`). */

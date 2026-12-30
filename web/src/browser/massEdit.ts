@@ -5,6 +5,7 @@ import type { Schemas } from "../api/client";
 
 export type MassEdit = Schemas["MassEdit"];
 
+/** The fields that take a typed value or a template, with their labels. */
 export const MANUAL = [
   ["title", "Title"],
   ["creator", "Creator"],
@@ -12,10 +13,13 @@ export const MANUAL = [
   ["release_date", "Date"],
   ["url", "URL"],
 ] as const;
+/** One of the `MANUAL` fields. */
 export type ManualField = (typeof MANUAL)[number][0];
 
+/** The fields *Find and replace* works in. */
 export const FIND_FIELDS = ["title", "creator", "source", "url"] as const;
 
+/** What the mass edit drawer holds while it is filled in. */
 export interface MassForm {
   pattern: string;
   overwrite: boolean;
@@ -40,6 +44,7 @@ export interface MassForm {
   trim: boolean;
 }
 
+/** The presupports choice that clears them. */
 export const CLEAR_PRESUPPORTS = "(clear)";
 
 /** The form's presupports choice as sent: no change (null), cleared ("") or the value. */
@@ -55,6 +60,7 @@ export function parsedEffect(filled: readonly string[], field: string, overwrite
   return overwrite ? "replace" : "kept";
 }
 
+/** A form that changes nothing. */
 export function emptyForm(): MassForm {
   const blank = Object.fromEntries(MANUAL.map(([k]) => [k, ""])) as Record<ManualField, string>;
   const off = Object.fromEntries(MANUAL.map(([k]) => [k, false])) as Record<ManualField, boolean>;
@@ -71,6 +77,7 @@ export function startPattern(given: string | undefined, shared: string | null | 
   return given ?? shared ?? "";
 }
 
+/** The request the filled-in form means, for the models `ids`. */
 export function toRequest(form: MassForm, ids: number[]): MassEdit {
   const manual: Record<string, string | null> = {};
   for (const [k] of MANUAL) {

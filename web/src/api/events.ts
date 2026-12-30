@@ -5,6 +5,7 @@ import { useEffect } from "react";
 
 import type { Schemas } from "./client";
 
+/** A message of the server's event stream. */
 export type ServerEvent = Schemas["ServerEvent"];
 type Job = Schemas["JobInfo"];
 
@@ -78,6 +79,7 @@ export function coalesced(run: () => void, ms: number, first: number): { call: (
 /** Every event, for components that follow one (a job's log lines). */
 const bus = new EventTarget();
 
+/** Call `handler` with every server event while the component is mounted. Give it a stable function. */
 export function useServerEvent(handler: (e: ServerEvent) => void): void {
   useEffect(() => {
     const listener = (e: Event) => handler((e as CustomEvent<ServerEvent>).detail);

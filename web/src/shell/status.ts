@@ -1,6 +1,7 @@
 // The status bar's content: the running job and the size of the libraries.
 import { describe, type Job, percent, progressText, sortJobs } from "../jobs/jobs";
 
+/** What the status bar says. */
 export interface Status {
   /** The running job, if any. */
   job: { label: string; detail: string | null; percent: number | null } | null;

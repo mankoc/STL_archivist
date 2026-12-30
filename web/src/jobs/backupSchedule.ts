@@ -1,6 +1,7 @@
 // Scheduled backups (library settings `backup_schedule`, `backup_hour`, `backup_weekday`,
 // `backup_keep`): the server keeps time in UTC; the page shows the hour here too.
 
+/** The schedules offered (the server's `BACKUP_SCHEDULES`). */
 export const SCHEDULES = [
   { value: "off", label: "Off" },
   { value: "daily", label: "Daily" },

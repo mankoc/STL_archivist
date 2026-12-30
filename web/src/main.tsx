@@ -1,3 +1,4 @@
+// The client's start: the theme with the user's accent, the notices, the server's data cache, and the application.
 import "@mantine/core/styles.css";
 import "@mantine/notifications/styles.css";
 import "@mantine/dropzone/styles.css";

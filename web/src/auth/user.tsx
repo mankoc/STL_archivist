@@ -5,8 +5,10 @@ import type { Schemas } from "../api/client";
 
 export type User = Schemas["User"];
 
+/** The signed-in user; read it with `useUser`. */
 export const UserContext = createContext<User | null>(null);
 
+/** The signed-in user, inside the shell only. */
 export function useUser(): User {
   const user = useContext(UserContext);
   if (!user) throw new Error("useUser outside a signed-in shell");

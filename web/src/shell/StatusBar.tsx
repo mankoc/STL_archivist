@@ -10,8 +10,10 @@ import { UpdateAllButton } from "./UpdateAllButton";
 import { useNow } from "../useNow";
 import { JOBS_QUERY, LIBRARIES_QUERY } from "../jobs/queries";
 
+/** Its height in pixels, which the page leaves free. */
 export const STATUS_BAR_HEIGHT = 26;
 
+/** The line at the bottom: the running job, the archives catalogued. */
 export function StatusBar() {
   const jobs = useQuery(JOBS_QUERY);
   const libs = useQuery(LIBRARIES_QUERY);

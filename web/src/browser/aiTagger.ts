@@ -4,8 +4,10 @@ import type { Schemas } from "../api/client";
 export type Suggestion = Schemas["AiSuggestion"];
 export type Fields = Required<Omit<Schemas["AiFieldValues"], "year">> & { year: number | null };
 
+/** The sources offered. */
 export const SOURCES = ["patreon", "kickstarter", "myminifactory"];
 
+/** Nothing suggested. */
 export const EMPTY_FIELDS: Fields = {
   title: "", creator: "", sculptor: "", scale: "", description: "", source: "", year: null, collection: "", subcollection: "",
 };
@@ -27,16 +29,17 @@ export function addTag(tags: string[], tag: string): string[] {
   return [...tags, t];
 }
 
+/** `tags` without `tag`. */
 export function removeTag(tags: string[], tag: string): string[] {
   return tags.filter((t) => t !== tag);
 }
 
-/** The newest `ai_suggest` job for a model. */
 /** Whether a model needs a suggestion asked for: none was, or the last one failed or was cancelled. */
 export function needsSuggestion(job: Schemas["JobInfo"] | undefined): boolean {
   return job == null || job.state === "failed" || job.state === "cancelled";
 }
 
+/** The newest `ai_suggest` job for a model. */
 export function suggestJob(jobs: Schemas["JobInfo"][] | undefined, modelId: number): Schemas["JobInfo"] | undefined {
   return (jobs ?? [])
     .filter((j) => j.kind === "ai_suggest" && (j.request as { id?: number }).id === modelId)

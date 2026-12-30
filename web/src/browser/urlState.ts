@@ -5,6 +5,7 @@
 import { EMPTY, type FilterSpec, type FilterValue } from "./filters";
 import type { Sort } from "./ModelTable";
 
+/** What of the Library page its address holds. */
 export interface LibraryState {
   filter: FilterSpec;
   search: string;
@@ -17,6 +18,7 @@ export interface LibraryState {
   subfolders: boolean;
 }
 
+/** The page without a filter, a search or an open model. */
 export const EMPTY_STATE: LibraryState = { filter: EMPTY, search: "", sort: null, model: null, tab: "filters", folder: null, subfolders: false };
 
 /** Parameters that are not facets. */
@@ -107,10 +109,12 @@ export function pushes(before: LibraryState | null, after: LibraryState): boolea
 /** The address the Library last showed, for the shell's Library link and other pages' links into it. */
 let last = "#/library";
 
+/** The address the Library last showed. */
 export function lastLibraryHash(): string {
   return last;
 }
 
+/** Note the address the Library shows now. */
 export function rememberLibraryHash(hash: string) {
   last = hash;
 }

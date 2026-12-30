@@ -2,6 +2,7 @@
 // window and the model viewer's file list (Mantine's Tree).
 import type { TreeNodeData } from "@mantine/core";
 
+/** A file in an archive. */
 export interface ArchiveEntry {
   name: string;
   size?: number | null;
@@ -17,6 +18,7 @@ export interface NodeInfo {
   files?: string[];
 }
 
+/** The tree, and what is known of its nodes. */
 export interface FileTree {
   data: TreeNodeData[];
   /** By node value. */

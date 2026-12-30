@@ -21,6 +21,7 @@ export async function markChecked(queryClient: QueryClient, ids: number[], needs
   }
 }
 
+/** A change to the print queue or the prints of some models. */
 export type PrintChange = Omit<Schemas["PrintRequest"], "ids">;
 
 /** What a print change did, for its notification. */

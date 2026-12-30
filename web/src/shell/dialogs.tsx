@@ -9,6 +9,7 @@ import { api, unwrap } from "../api/client";
 import splash from "../help/splash.jpg";
 import { errorText } from "../notify";
 
+/** Change one's own password. */
 export function PasswordModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
   const [current, setCurrent] = useState("");
@@ -47,6 +48,7 @@ export function PasswordModal({ opened, onClose }: { opened: boolean; onClose: (
   );
 }
 
+/** About the program: its version, author and licence. */
 export function AboutModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const info = useQuery({ queryKey: ["system-info"], queryFn: async () => unwrap(await api.GET("/api/system/info")), enabled: opened });
   return (

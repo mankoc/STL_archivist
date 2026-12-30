@@ -4,11 +4,14 @@
 import { type ColumnChoice, idsFrom } from "./columns";
 import { encodeLibrary, type LibraryState } from "./urlState";
 
+/** The per-user setting (`/api/me/settings`) that holds the views. */
 export const SAVED_VIEWS_KEY = "saved_views";
 /** Views a user keeps at most. */
 export const MAX_VIEWS = 50;
+/** The longest name of a view, in characters. */
 export const MAX_NAME = 80;
 
+/** A filter, search, order and choice of columns, saved under a name. */
 export interface SavedView {
   name: string;
   /** The Library page's address (`#/library?…`). */
@@ -42,6 +45,7 @@ export function withView(views: SavedView[], view: SavedView): SavedView[] {
   return [...views.filter((v) => !same(v)), view].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The views without the one named `name`. */
 export function withoutView(views: SavedView[], name: string): SavedView[] {
   return views.filter((v) => v.name !== name);
 }

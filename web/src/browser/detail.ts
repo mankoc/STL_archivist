@@ -1,10 +1,12 @@
 // The detail pane's view logic: which facts it lists, how, and the tab it opens on.
 import { formatDate, formatSize } from "../format";
 
+/** A model's fields by name (`ModelDetail.fields`). */
 export type Fields = Record<string, string | number | null | undefined>;
 
 /** The pane's tabs; Images first, and the one it opens on. */
 export const TABS = ["images", "details", "files"] as const;
+/** A tab of the detail pane. */
 export type Tab = (typeof TABS)[number];
 const TAB_KEY = "stl.detailTab";
 
@@ -18,6 +20,7 @@ export function loadTab(): Tab {
   }
 }
 
+/** Open this tab the next time too. */
 export function saveTab(tab: Tab): void {
   try {
     localStorage.setItem(TAB_KEY, tab);

@@ -3,6 +3,7 @@ import { useEffect, useReducer, useRef } from "react";
 
 import { type Overlay, type OverlayKind, overlayReducer } from "./overlays";
 
+/** What `useOverlays` returns. */
 export type Overlays = ReturnType<typeof useOverlays>;
 
 /** The one dialog, drawer or menu open over the page. Leaving the page (`active` false) closes it. */

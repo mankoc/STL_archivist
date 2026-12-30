@@ -17,6 +17,7 @@ const ROWS_PER_REQUEST = 2000;
 /** Groups on a page (each a card). */
 const GROUPS_PER_PAGE = 20;
 
+/** Deletes archives of the groups, and tells how that goes. */
 export type GroupRemover = {
   shown: boolean;
   blocked: string | null;
