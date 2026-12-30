@@ -31,6 +31,7 @@ pub struct ArchiveMember {
     pub size: Option<u64>,
 }
 
+/// Why an archive could not be listed or read.
 #[derive(Debug)]
 pub enum ArchiveError {
     Io(std::io::Error),
@@ -58,6 +59,7 @@ impl From<std::io::Error> for ArchiveError {
     }
 }
 
+/// A damaged archive, or not one of the expected type.
 pub(crate) fn format_err(msg: impl Into<String>) -> ArchiveError {
     ArchiveError::Format(msg.into())
 }

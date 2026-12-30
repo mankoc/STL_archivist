@@ -72,6 +72,7 @@ impl Places {
         places
     }
 
+    /// The places of `c` in the text, one bit each.
     pub(crate) fn of(&self, c: char) -> u64 {
         match self.ascii.get(c as usize) {
             Some(at) => *at,

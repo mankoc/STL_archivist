@@ -10,6 +10,7 @@ use super::Result;
 use crate::control::Control;
 use crate::winpath::WinPath;
 
+/// The state of a record whose archive is as it was recorded.
 pub const STATUS_OK: &str = "OK";
 const STATUS_MISSING: &str = "Missing";
 const STATUS_FLAGGED: &str = "Flagged Missing";
@@ -253,6 +254,7 @@ pub fn embedding_targets(conn: &Connection, all: bool) -> Result<Vec<(i64, Optio
 /// `(id, archive_path, warning)` of every model, by id.
 pub type WarningRow = (i64, Option<String>, Option<String>);
 
+/// Every model's id, archive path and warning lines.
 pub fn warning_records(conn: &Connection) -> Result<Vec<WarningRow>> {
     let mut st = conn.prepare(&format!("SELECT id, {}, warning FROM models ORDER BY id", super::schema_sql::archive_path_sql("models")))?;
     st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect()
@@ -345,6 +347,7 @@ pub fn set_needs_check(tx: &Transaction, ids: &[i64], needs_check: bool) -> Resu
     Ok(changed)
 }
 
+/// A model's id, archive path, content hash and archive size.
 pub type LocationRow = (i64, Option<String>, Option<String>, Option<i64>);
 
 /// `(id, archive_path, archive_hash, archive_size)` of every model, by id.
@@ -380,6 +383,7 @@ pub fn merge_moved(tx: &Transaction, items: &[(i64, String)]) -> Result<(usize, 
 /// Delete models, then prune unused lookups: `(thumbnail refs, {table: rows pruned})`.
 pub type Removed = (Vec<String>, Vec<(&'static str, usize)>);
 
+/// Delete models and the lookup rows nothing uses any more.
 pub fn remove_records(tx: &Transaction, ids: &[i64]) -> Result<Removed> {
     let refs = super::model_files::delete_models(tx, ids)?;
     Ok((refs, super::writes::prune_unused_lookups(tx)?))
@@ -449,6 +453,7 @@ pub fn legacy_thumbnails(conn: &Connection, ids: &[i64]) -> Result<Vec<(i64, Vec
     st.query_map([json], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
 }
 
+/// Store perceptual hashes as `(image id, hash)`.
 pub fn set_dhashes(tx: &Transaction, rows: &[(i64, String)]) -> Result<()> {
     let mut st = tx.prepare("UPDATE images SET dhash = ?2 WHERE id = ?1")?;
     for (id, h) in rows {

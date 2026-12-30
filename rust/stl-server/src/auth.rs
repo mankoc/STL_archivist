@@ -17,6 +17,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use crate::accounts::{self, Role, User};
 use crate::{ApiError, AppState};
 
+/// The name of the session cookie.
 pub const COOKIE: &str = "stl_session";
 
 /// Failed sign-ins of a name from one address before the name is locked out
@@ -67,6 +68,7 @@ pub fn session_cookie(token: &str, headers: &HeaderMap) -> HeaderValue {
     HeaderValue::from_str(&v).expect("token is hex")
 }
 
+/// A `Set-Cookie` value that removes the session cookie.
 pub fn clear_cookie() -> HeaderValue {
     HeaderValue::from_static("stl_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")
 }
@@ -478,6 +480,7 @@ impl LoginThrottle {
         (t.counted(now_ms) >= MAX_FAILURES).then(|| secs(t.last_ms + LOCKOUT_MS - now_ms))
     }
 
+    /// Count a failed sign-in as `name` from `client`.
     pub fn failed(&self, name: &str, client: IpAddr, now_ms: i64) {
         let (name, client) = (name_key(name), crate::peer::throttle_key(client));
         let mut st = self.lock();

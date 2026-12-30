@@ -17,6 +17,7 @@ use crate::{ApiError, AppState};
 /// The largest page source accepted in a request (pasted page source).
 pub const MAX_REQUEST_BYTES: usize = web_fetch::MAX_PAGE_BYTES as usize + 64 * 1024;
 
+/// A model page to read metadata from.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WebPageRequest {
@@ -70,6 +71,7 @@ pub async fn read_page(me: CurrentUser, Json(req): Json<WebPageRequest>) -> Resu
 /// The side of a picture's preview.
 const PREVIEW_SIZE: u32 = 320;
 
+/// A picture of a model page.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WebPicture {
@@ -94,6 +96,7 @@ pub async fn preview(me: CurrentUser, Json(req): Json<WebPicture>) -> Result<Res
     Ok(([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "private, max-age=3600")], jpeg).into_response())
 }
 
+/// Pictures of a model page to add to a model.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WebImages {

@@ -32,6 +32,7 @@ pub struct State {
     pub tables: BTreeMap<String, BTreeMap<i64, u64>>,
 }
 
+/// Why a delta could not be made or applied.
 #[derive(Debug)]
 pub enum DeltaError {
     Db(rusqlite::Error),
@@ -59,6 +60,7 @@ impl From<rusqlite::Error> for DeltaError {
     }
 }
 
+/// A delta operation's result.
 pub type Result<T> = std::result::Result<T, DeltaError>;
 
 fn quote(name: &str) -> String {
@@ -169,6 +171,7 @@ pub fn encode(s: &State) -> Vec<u8> {
     out
 }
 
+/// Read the fingerprints another server sent (made by `encode`).
 pub fn decode(bytes: &[u8]) -> std::result::Result<State, String> {
     let bad = || "not a list of library fingerprints".to_string();
     let mut at = 0usize;

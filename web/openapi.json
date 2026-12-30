@@ -5364,6 +5364,7 @@
     "schemas": {
       "AddedImages": {
         "type": "object",
+        "description": "The images added to a model.",
         "required": [
           "added",
           "failed"
@@ -5386,6 +5387,7 @@
       },
       "AiCommit": {
         "type": "object",
+        "description": "Suggestions a user accepted for a model.",
         "required": [
           "fields"
         ],
@@ -5594,6 +5596,7 @@
       },
       "AiSaved": {
         "type": "object",
+        "description": "The answer to saving suggestions.",
         "required": [
           "saved"
         ],
@@ -5698,6 +5701,7 @@
       },
       "AuthStatus": {
         "type": "object",
+        "description": "What a client needs to know before signing in.",
         "required": [
           "version",
           "setup_required"
@@ -5725,6 +5729,7 @@
       },
       "Author": {
         "type": "object",
+        "description": "A creator with their number of models.",
         "required": [
           "name",
           "models"
@@ -5741,6 +5746,7 @@
       },
       "AuthorChange": {
         "type": "object",
+        "description": "A change to a creator's name in all of their models.",
         "required": [
           "action",
           "name"
@@ -5780,6 +5786,7 @@
       },
       "BackupFile": {
         "type": "object",
+        "description": "A backup on the server.",
         "required": [
           "name",
           "size",
@@ -5884,6 +5891,7 @@
       },
       "CellEdit": {
         "type": "object",
+        "description": "One value typed into the table.",
         "required": [
           "id",
           "field"
@@ -5909,6 +5917,7 @@
       },
       "CellEdits": {
         "type": "object",
+        "description": "Values typed into the table, saved together.",
         "required": [
           "edits"
         ],
@@ -5924,6 +5933,7 @@
       },
       "Changed": {
         "type": "object",
+        "description": "The answer to an edit.",
         "required": [
           "models"
         ],
@@ -5937,6 +5947,7 @@
       },
       "CheckRequest": {
         "type": "object",
+        "description": "Models to mark as checked, or to be checked again.",
         "required": [
           "ids"
         ],
@@ -5957,6 +5968,7 @@
       },
       "CollectionNode": {
         "type": "object",
+        "description": "A collection with its subcollections.",
         "required": [
           "id",
           "name",
@@ -5980,6 +5992,7 @@
       },
       "ColumnRow": {
         "type": "object",
+        "description": "A value and how many models have it.",
         "required": [
           "label",
           "count"
@@ -5996,6 +6009,7 @@
       },
       "ColumnStats": {
         "type": "object",
+        "description": "How often each value of a column occurs.",
         "required": [
           "rows",
           "total"
@@ -6084,6 +6098,7 @@
       },
       "ComponentsInfo": {
         "type": "object",
+        "description": "The components, and what this computer can use.",
         "required": [
           "components",
           "gpus",
@@ -6213,6 +6228,7 @@
       },
       "Count": {
         "type": "object",
+        "description": "A number of rows.",
         "required": [
           "count"
         ],
@@ -6225,6 +6241,7 @@
       },
       "CreatedFolder": {
         "type": "object",
+        "description": "The folder made.",
         "required": [
           "path"
         ],
@@ -6237,6 +6254,7 @@
       },
       "Credentials": {
         "type": "object",
+        "description": "A user name and password.",
         "required": [
           "name",
           "password"
@@ -6253,6 +6271,7 @@
       },
       "DateDto": {
         "type": "object",
+        "description": "A release date: a year, or a month of it.",
         "required": [
           "year"
         ],
@@ -6273,6 +6292,7 @@
       },
       "DeleteInfo": {
         "type": "object",
+        "description": "What deleting a named value would take with it.",
         "required": [
           "name",
           "models",
@@ -6304,6 +6324,7 @@
       },
       "EditorModel": {
         "type": "object",
+        "description": "A model's data as the editor shows it.",
         "required": [
           "id",
           "date",
@@ -6501,6 +6522,7 @@
       },
       "Entry": {
         "type": "object",
+        "description": "A folder or archive in a listing.",
         "required": [
           "name",
           "path",
@@ -6542,6 +6564,7 @@
       },
       "ExportRequest": {
         "type": "object",
+        "description": "What to export, and how.",
         "required": [
           "format"
         ],
@@ -6642,6 +6665,7 @@
       },
       "FilterTree": {
         "type": "object",
+        "description": "The values models can be filtered by, with their counts.",
         "required": [
           "counts",
           "scoped_counts",
@@ -6761,6 +6785,7 @@
       },
       "FilterTreeRequest": {
         "type": "object",
+        "description": "What the filter tree should show.",
         "properties": {
           "counts": {
             "type": "boolean",
@@ -6804,6 +6829,7 @@
       },
       "FindReplace": {
         "type": "object",
+        "description": "A replacement in a text field, over many models.",
         "required": [
           "find",
           "replace",
@@ -6836,6 +6862,7 @@
       },
       "FolderChange": {
         "type": "object",
+        "description": "Changes to a library folder; what is absent stays.",
         "properties": {
           "exclude": {
             "type": [
@@ -6983,6 +7010,7 @@
       },
       "FolderPatternsChange": {
         "type": "object",
+        "description": "A path pattern for folders of a library folder.",
         "required": [
           "folders",
           "pattern"
@@ -7008,6 +7036,7 @@
       },
       "FolderRequest": {
         "type": "object",
+        "description": "A folder whose models are wanted.",
         "required": [
           "folder"
         ],
@@ -7024,6 +7053,7 @@
       },
       "GridRequest": {
         "type": "object",
+        "description": "The models whose cards are wanted.",
         "required": [
           "ids"
         ],
@@ -7041,6 +7071,7 @@
       },
       "HaveId": {
         "type": "object",
+        "description": "The list was kept, under this id.",
         "required": [
           "id"
         ],
@@ -7053,6 +7084,7 @@
       },
       "IdList": {
         "type": "object",
+        "description": "The ids of the models found, in order.",
         "required": [
           "ids"
         ],
@@ -7068,6 +7100,7 @@
       },
       "IdsRequest": {
         "type": "object",
+        "description": "The models meant.",
         "required": [
           "ids"
         ],
@@ -7084,6 +7117,7 @@
       },
       "ImageOrder": {
         "type": "object",
+        "description": "A new order for a model's images.",
         "required": [
           "ids"
         ],
@@ -7172,6 +7206,7 @@
       },
       "ImageRef": {
         "type": "object",
+        "description": "An image of a model.",
         "required": [
           "id"
         ],
@@ -7191,6 +7226,7 @@
       },
       "ImageResult": {
         "type": "object",
+        "description": "Models with alike pictures.",
         "required": [
           "method",
           "images",
@@ -7372,6 +7408,7 @@
       },
       "JobCounts": {
         "type": "object",
+        "description": "The records a crawl changed so far.",
         "required": [
           "new",
           "updated",
@@ -7397,6 +7434,7 @@
       },
       "JobDetail": {
         "type": "object",
+        "description": "A job with its log and result.",
         "required": [
           "job",
           "log"
@@ -7438,6 +7476,7 @@
       },
       "JobInfo": {
         "type": "object",
+        "description": "A job as lists and events show it.",
         "required": [
           "id",
           "kind",
@@ -8720,6 +8759,7 @@
       },
       "JobState": {
         "type": "string",
+        "description": "Where a job is in its life.",
         "enum": [
           "queued",
           "running",
@@ -8730,6 +8770,7 @@
       },
       "LibraryChange": {
         "type": "object",
+        "description": "A library's new name.",
         "required": [
           "name"
         ],
@@ -8829,6 +8870,7 @@
       },
       "LibraryInfo": {
         "type": "object",
+        "description": "A library and its folders.",
         "required": [
           "id",
           "uuid",
@@ -8864,6 +8906,7 @@
       },
       "LibraryRemoved": {
         "type": "object",
+        "description": "What removing a library folder did with its records.",
         "required": [
           "moved",
           "deleted"
@@ -8890,6 +8933,7 @@
       },
       "LibraryStats": {
         "type": "object",
+        "description": "The numbers of the Statistics page.",
         "required": [
           "scalars",
           "rankings"
@@ -8923,6 +8967,7 @@
       },
       "Listing": {
         "type": "object",
+        "description": "A server folder's content.",
         "required": [
           "path",
           "entries",
@@ -8955,6 +9000,7 @@
       },
       "LookupRow": {
         "type": "object",
+        "description": "A tag, sculptor, collection or other named value.",
         "required": [
           "id",
           "name",
@@ -8991,6 +9037,7 @@
       },
       "MassEdit": {
         "type": "object",
+        "description": "One change to many models.",
         "properties": {
           "category": {
             "type": "string",
@@ -9090,6 +9137,7 @@
       },
       "MassResult": {
         "type": "object",
+        "description": "What a mass edit did.",
         "required": [
           "models",
           "pattern_matches"
@@ -9108,6 +9156,7 @@
       },
       "Match": {
         "type": "object",
+        "description": "A model with a picture like the one sent.",
         "required": [
           "model_id",
           "title",
@@ -9140,6 +9189,7 @@
       },
       "Merge": {
         "type": "object",
+        "description": "Two named values to make one.",
         "required": [
           "keep",
           "remove"
@@ -9160,6 +9210,7 @@
       },
       "MergeMoved": {
         "type": "object",
+        "description": "Moved archives whose two records become one.",
         "required": [
           "items"
         ],
@@ -9175,6 +9226,7 @@
       },
       "Merged": {
         "type": "object",
+        "description": "What merging moved records did.",
         "required": [
           "merged",
           "errors"
@@ -9218,6 +9270,7 @@
       },
       "MetadataModel": {
         "type": "object",
+        "description": "A model of a group with alike metadata.",
         "required": [
           "id",
           "title",
@@ -9238,6 +9291,7 @@
       },
       "ModelDetail": {
         "type": "object",
+        "description": "Everything about one model.",
         "required": [
           "id",
           "fields",
@@ -9269,6 +9323,7 @@
       },
       "ModelIds": {
         "type": "object",
+        "description": "Models, by id.",
         "required": [
           "ids"
         ],
@@ -9284,6 +9339,7 @@
       },
       "ModelQuery": {
         "type": "object",
+        "description": "Which models, in what order.",
         "properties": {
           "filter": {
             "oneOf": [
@@ -9334,6 +9390,7 @@
       },
       "MovedRecord": {
         "type": "object",
+        "description": "A missing record and the one crawled where its archive is now.",
         "required": [
           "id",
           "path"
@@ -9409,6 +9466,7 @@
       },
       "NamedId": {
         "type": "object",
+        "description": "A row of a lookup table.",
         "required": [
           "id",
           "name"
@@ -9425,6 +9483,7 @@
       },
       "NewFolder": {
         "type": "object",
+        "description": "A folder to make on the server.",
         "required": [
           "parent",
           "name"
@@ -9443,6 +9502,7 @@
       },
       "NewLibrary": {
         "type": "object",
+        "description": "A folder to add, to a library or as a new one.",
         "required": [
           "path"
         ],
@@ -9478,6 +9538,7 @@
       },
       "NewLookup": {
         "type": "object",
+        "description": "A named value to add.",
         "required": [
           "name"
         ],
@@ -9497,6 +9558,7 @@
       },
       "NewRemote": {
         "type": "object",
+        "description": "Another server to sync with.",
         "required": [
           "name",
           "url",
@@ -9529,6 +9591,7 @@
       },
       "NewUser": {
         "type": "object",
+        "description": "A user to add.",
         "required": [
           "name",
           "password",
@@ -9609,6 +9672,7 @@
       },
       "ParseRequest": {
         "type": "object",
+        "description": "A path pattern to try on models.",
         "required": [
           "ids",
           "pattern"
@@ -9629,6 +9693,7 @@
       },
       "Parsed": {
         "type": "object",
+        "description": "What a path pattern reads from one model's archive path.",
         "required": [
           "id",
           "archive_path",
@@ -9670,6 +9735,7 @@
       },
       "PasswordChange": {
         "type": "object",
+        "description": "A user's change of their own password.",
         "required": [
           "current",
           "new"
@@ -9703,6 +9769,7 @@
       },
       "Paths": {
         "type": "object",
+        "description": "Paths on the other server.",
         "required": [
           "paths"
         ],
@@ -9739,6 +9806,7 @@
       },
       "PatternScope": {
         "type": "object",
+        "description": "The folders whose models are meant.",
         "required": [
           "folders"
         ],
@@ -9803,6 +9871,7 @@
       },
       "PrintChanged": {
         "type": "object",
+        "description": "What a print change did.",
         "required": [
           "models"
         ],
@@ -9823,6 +9892,7 @@
       },
       "PrintRequest": {
         "type": "object",
+        "description": "A change to the print queue or the prints of models.",
         "required": [
           "ids"
         ],
@@ -9915,6 +9985,7 @@
       },
       "RankEntry": {
         "type": "object",
+        "description": "A value and how many models have it.",
         "required": [
           "value",
           "count"
@@ -10031,6 +10102,7 @@
       },
       "RemoteChange": {
         "type": "object",
+        "description": "Changes to a remote; what is absent stays.",
         "properties": {
           "backup_first": {
             "type": [
@@ -10116,6 +10188,7 @@
       },
       "RemoveRecords": {
         "type": "object",
+        "description": "Records to delete.",
         "required": [
           "ids"
         ],
@@ -10132,6 +10205,7 @@
       },
       "Removed": {
         "type": "object",
+        "description": "What deleting records did.",
         "required": [
           "removed",
           "pruned"
@@ -10163,6 +10237,7 @@
       },
       "RemovedModels": {
         "type": "object",
+        "description": "What removing models from the library did.",
         "required": [
           "models"
         ],
@@ -10220,6 +10295,7 @@
       },
       "Rename": {
         "type": "object",
+        "description": "The new name.",
         "required": [
           "name"
         ],
@@ -10232,6 +10308,7 @@
       },
       "RenameRequest": {
         "type": "object",
+        "description": "Archives to rename after their models.",
         "required": [
           "ids"
         ],
@@ -10248,6 +10325,7 @@
       },
       "RestoredModels": {
         "type": "object",
+        "description": "What restoring a package did.",
         "required": [
           "restored",
           "skipped"
@@ -10514,6 +10592,7 @@
       },
       "Rows": {
         "type": "object",
+        "description": "Table rows, in the order asked for.",
         "required": [
           "rows"
         ],
@@ -10528,6 +10607,7 @@
       },
       "RowsRequest": {
         "type": "object",
+        "description": "The models whose table rows are wanted.",
         "required": [
           "ids"
         ],
@@ -10544,6 +10624,7 @@
       },
       "SampleField": {
         "type": "object",
+        "description": "A field a pattern read, and its value.",
         "required": [
           "field",
           "value"
@@ -10559,6 +10640,7 @@
       },
       "SearchResult": {
         "type": "object",
+        "description": "The models found by a picture.",
         "required": [
           "method",
           "matches",
@@ -10687,6 +10769,7 @@
       },
       "ServerInfo": {
         "type": "object",
+        "description": "What runs here.",
         "required": [
           "name",
           "version",
@@ -10727,6 +10810,7 @@
       },
       "Session": {
         "type": "object",
+        "description": "A new session.",
         "required": [
           "token",
           "user"
@@ -10743,6 +10827,7 @@
       },
       "SessionsEnded": {
         "type": "object",
+        "description": "The answer to signing out everywhere else.",
         "required": [
           "ended"
         ],
@@ -11190,6 +11275,7 @@
       },
       "SharedPattern": {
         "type": "object",
+        "description": "The path pattern that several models have in common.",
         "properties": {
           "pattern": {
             "type": [
@@ -11202,6 +11288,7 @@
       },
       "SignIn": {
         "type": "object",
+        "description": "An administrator's sign-in on the other server.",
         "required": [
           "user",
           "password"
@@ -11218,6 +11305,7 @@
       },
       "SimilarName": {
         "type": "object",
+        "description": "One name of a similar pair.",
         "required": [
           "id",
           "name",
@@ -11241,6 +11329,7 @@
       },
       "SimilarNames": {
         "type": "object",
+        "description": "Names that may mean the same.",
         "required": [
           "pairs",
           "truncated"
@@ -11261,6 +11350,7 @@
       },
       "SimilarPair": {
         "type": "object",
+        "description": "Two names that may mean the same.",
         "required": [
           "a",
           "b",
@@ -11281,6 +11371,7 @@
       },
       "Sort": {
         "type": "object",
+        "description": "The order of the models.",
         "required": [
           "column"
         ],
@@ -11297,6 +11388,7 @@
       },
       "SortRequest": {
         "type": "object",
+        "description": "Archives to sort into folders.",
         "required": [
           "ids",
           "target_dir",
@@ -11330,6 +11422,7 @@
       },
       "SortRow": {
         "type": "object",
+        "description": "What sorting would do with one archive.",
         "required": [
           "id",
           "status",
@@ -11362,6 +11455,7 @@
       },
       "StlFile": {
         "type": "object",
+        "description": "A model file in an archive.",
         "required": [
           "filename"
         ],
@@ -11439,6 +11533,7 @@
       },
       "TagMerge": {
         "type": "object",
+        "description": "Tags to make one.",
         "required": [
           "ids",
           "target"
@@ -11460,6 +11555,7 @@
       },
       "UpdateInfo": {
         "type": "object",
+        "description": "This version and the latest release.",
         "required": [
           "current"
         ],
@@ -11492,6 +11588,7 @@
       },
       "User": {
         "type": "object",
+        "description": "A user, without the password.",
         "required": [
           "id",
           "name",
@@ -11516,6 +11613,7 @@
       },
       "UserChange": {
         "type": "object",
+        "description": "Changes to a user; what is absent stays.",
         "properties": {
           "disabled": {
             "type": [
@@ -11545,6 +11643,7 @@
       },
       "VariantSize": {
         "type": "object",
+        "description": "A component's variant and its download size.",
         "required": [
           "variant",
           "bytes"
@@ -11562,6 +11661,7 @@
       },
       "ViewRequest": {
         "type": "object",
+        "description": "The model files to show together.",
         "required": [
           "names"
         ],
@@ -11599,6 +11699,7 @@
       },
       "WarningDetails": {
         "type": "object",
+        "description": "Why a model has its warnings.",
         "required": [
           "sections"
         ],
@@ -11620,6 +11721,7 @@
       },
       "WarningMember": {
         "type": "object",
+        "description": "A file of an archive that causes a warning.",
         "required": [
           "name"
         ],
@@ -11639,6 +11741,7 @@
       },
       "WarningSection": {
         "type": "object",
+        "description": "One warning of a model and what causes it.",
         "required": [
           "warning",
           "members"
@@ -11665,6 +11768,7 @@
       },
       "WebImages": {
         "type": "object",
+        "description": "Pictures of a model page to add to a model.",
         "required": [
           "urls"
         ],
@@ -11734,6 +11838,7 @@
       },
       "WebPageRequest": {
         "type": "object",
+        "description": "A model page to read metadata from.",
         "required": [
           "url"
         ],
@@ -11754,6 +11859,7 @@
       },
       "WebPicture": {
         "type": "object",
+        "description": "A picture of a model page.",
         "required": [
           "url"
         ],
@@ -11865,6 +11971,7 @@
       },
       "WorkerToken": {
         "type": "object",
+        "description": "A new worker's session.",
         "required": [
           "token"
         ],
@@ -11877,6 +11984,7 @@
       },
       "WorkersStatus": {
         "type": "object",
+        "description": "The compute workers connected.",
         "required": [
           "compute",
           "workers"

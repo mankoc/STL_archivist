@@ -50,6 +50,7 @@ pub struct Hello {
     pub chat: Option<ChatInfo>,
 }
 
+/// A worker's CLIP encoder. Vectors are comparable only between equal files.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ClipInfo {
     /// SHA-256 of the encoder file.
@@ -58,6 +59,7 @@ pub struct ClipInfo {
     pub provider: String,
 }
 
+/// A worker's AI tagging model.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ChatInfo {
     pub model: String,
@@ -95,10 +97,12 @@ pub enum ToWorker {
     },
 }
 
+/// Bytes as base64, for the JSON messages.
 pub fn b64(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
+/// The bytes of a base64 text.
 pub fn unb64(s: &str) -> Result<Vec<u8>, String> {
     base64::engine::general_purpose::STANDARD.decode(s).map_err(|e| e.to_string())
 }
@@ -128,6 +132,7 @@ pub struct WorkerInfo {
     pub done: u64,
 }
 
+/// The compute workers connected.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct WorkersStatus {
     /// `local` or `workers` (see `server.json` → `compute`).
@@ -168,6 +173,7 @@ struct Hub {
     pending: HashMap<u64, (u64, mpsc::Sender<Result<Reply, Failed>>)>,
 }
 
+/// The connected compute workers and the work waiting for them.
 #[derive(Default)]
 pub struct Workers {
     hub: Mutex<Hub>,
@@ -187,6 +193,7 @@ impl Workers {
         self.next_id.fetch_add(1, Ordering::Relaxed) + 1
     }
 
+    /// The workers connected now.
     pub fn list(&self) -> Vec<WorkerInfo> {
         self.lock().workers.iter().map(|w| w.info.clone()).collect()
     }
@@ -433,6 +440,7 @@ pub fn ai_status(lib: &Library) -> AiStatus {
     }
 }
 
+/// What the Maintenance page shows of the workers.
 pub fn status(lib: &Library) -> WorkersStatus {
     WorkersStatus {
         compute: match lib.config.compute {

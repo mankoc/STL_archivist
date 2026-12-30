@@ -61,6 +61,7 @@ fn grow_step() -> usize {
 const REF_PREFIX: u8 = b'R';
 const BLOB_PREFIX: u8 = b'D';
 
+/// A store operation's result.
 pub type Result<T> = std::result::Result<T, heed::Error>;
 
 /// What the store holds; see `store_stats` in `thumbnailer.py`.
@@ -82,6 +83,7 @@ struct Inner {
     db: Database<Bytes, Bytes>,
 }
 
+/// The thumbnails, in LMDB: equal pictures are stored once.
 pub struct ThumbStore {
     /// Shared by every transaction, exclusive while the map grows or the file
     /// is compacted; `None` only when reopening after a compaction failed.
@@ -178,6 +180,7 @@ impl ThumbStore {
         Ok(ThumbStore { inner: RwLock::new(Some(inner)), dir: dir.to_path_buf(), digest: xxh3_digest })
     }
 
+    /// The store's folder.
     pub fn dir(&self) -> &Path {
         &self.dir
     }
@@ -330,6 +333,7 @@ impl ThumbStore {
         })
     }
 
+    /// Count what the store holds (reads all of it).
     pub fn stats(&self) -> Result<Stats> {
         let s = self.shared()?;
         let txn = s.env.read_txn()?;

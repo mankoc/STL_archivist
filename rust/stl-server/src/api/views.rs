@@ -49,6 +49,7 @@ fn first_thumb(lib: &Library, thumbs: &[Vec<Option<String>>]) -> Result<Vec<Opti
     Ok(firsts.into_iter().map(|f| f.map(|i| thumbnail_url(i, digests.get(&(i as u64)).and_then(|d| d.as_deref())))).collect())
 }
 
+/// The models whose cards are wanted.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GridRequest {
@@ -111,6 +112,7 @@ pub async fn folders(State(lib): State<AppState>, _me: CurrentUser) -> Result<Js
     Ok(Json(lib.run(|lib| Ok::<_, ApiError>(lib.db.with(model_views::archive_folders)?)).await?))
 }
 
+/// A folder whose models are wanted.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FolderRequest {

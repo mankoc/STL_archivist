@@ -65,6 +65,7 @@ impl Host for ServerHost<'_> {
     }
 }
 
+/// Crawl one folder and record what is in it.
 #[expect(clippy::too_many_arguments)]
 pub(super) fn crawl(
     lib: &Library,

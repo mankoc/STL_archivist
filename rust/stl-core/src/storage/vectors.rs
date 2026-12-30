@@ -18,6 +18,7 @@ const MAX_KNN: usize = 4096;
 /// (`vectors._CHUNK_LAYOUT_VERSIONS`).
 const CHUNK_LAYOUT_VERSIONS: &[&str] = &["v0.1.6", "v0.1.7", "v0.1.8", "v0.1.9"];
 
+/// The number of images with a CLIP vector.
 pub fn count(conn: &Connection) -> Result<usize> {
     conn.query_row(&format!("SELECT count(*) FROM {VECTOR_TABLE}"), [], |r| r.get::<_, i64>(0)).map(|n| n as usize)
 }

@@ -22,6 +22,7 @@ pub enum FilterValueDto {
     Date(DateDto),
 }
 
+/// A release date: a year, or a month of it.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
 pub struct DateDto {
     pub year: i64,
@@ -47,6 +48,7 @@ pub struct FilterSpecDto {
 }
 
 impl FilterSpecDto {
+    /// The filter as the core takes it; unknown facets and values of the wrong type are refused.
     pub fn to_spec(&self) -> Result<queries::FilterSpec, ApiError> {
         let mut spec = queries::FilterSpec::default();
         for (src, dst) in [(&self.include, &mut spec.include), (&self.exclude, &mut spec.exclude)] {
@@ -81,6 +83,7 @@ impl FilterSpecDto {
     }
 }
 
+/// What the filter tree should show.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FilterTreeRequest {
@@ -101,12 +104,14 @@ fn yes() -> bool {
     true
 }
 
+/// A row of a lookup table.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct NamedId {
     pub id: i64,
     pub name: String,
 }
 
+/// A collection with its subcollections.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct CollectionNode {
     pub id: i64,
@@ -138,6 +143,7 @@ pub struct FolderList {
     pub counts: Vec<i64>,
 }
 
+/// The values models can be filtered by, with their counts.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct FilterTree {
     pub counts: Counts,

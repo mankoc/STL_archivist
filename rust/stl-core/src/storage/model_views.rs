@@ -9,8 +9,10 @@ use rusqlite::{Connection, OptionalExtension};
 
 use super::Result;
 
+/// A model file of an archive: name, size and content hash.
 pub type StlFileRow = (String, Option<i64>, Option<String>);
 
+/// The model files in a model's archive, by name.
 pub fn stl_files(conn: &Connection, model_id: i64) -> Result<Vec<StlFileRow>> {
     let mut st =
         conn.prepare("SELECT filename, file_size, archive_hash FROM stl_files WHERE model_id = ?1 ORDER BY filename")?;
@@ -88,6 +90,7 @@ fn thumbs(conn: &Connection, ids: &[i64]) -> Result<HashMap<i64, Vec<Option<Stri
     Ok(out)
 }
 
+/// A model as the folder view shows it.
 pub struct FolderModel {
     pub id: i64,
     pub title: Option<String>,
@@ -177,6 +180,7 @@ fn scales_of(conn: &Connection, ids: &[i64]) -> Result<HashMap<i64, Vec<String>>
     )
 }
 
+/// What the grid's cards show of the given models, by id.
 pub fn grid_models(conn: &Connection, ids: &[i64]) -> Result<Vec<GridModel>> {
     let cols: Vec<String> =
         GRID_FIELDS.iter().map(|f| if *f == "archive_path" { archive_path_sql("models") } else { f.to_string() }).collect();
@@ -209,6 +213,7 @@ pub struct DuplicateRow {
     pub scales: Vec<String>,
 }
 
+/// Every model's names, for the metadata duplicate finder.
 pub fn duplicate_rows(conn: &Connection) -> Result<Vec<DuplicateRow>> {
     let mut st = conn.prepare(
         "SELECT m.id, m.title, m.creator, m.source, scu.name, col.name, sub.name, cat.name, rel.name \
@@ -255,6 +260,7 @@ pub fn image_hashes(conn: &Connection) -> Result<Vec<HashRow>> {
 /// Thumbnail, title and archive path, by image id.
 pub type ImageDetail = (Option<String>, Option<String>, Option<String>);
 
+/// The thumbnail and the model of the given images.
 pub fn image_details(conn: &Connection, ids: &[i64]) -> Result<HashMap<i64, ImageDetail>> {
     let json = super::id_json(ids);
     let mut st = conn.prepare(&format!(

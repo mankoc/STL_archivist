@@ -1,3 +1,5 @@
+//! The commands the shell's pages may be granted: one that is not listed here cannot be called.
+
 fn main() {
     // The launcher page may call its commands; a server's pages only `open_folder`,
     // the MeshPeek and packer ones and the worker's (granted per server at runtime, see `grant`).

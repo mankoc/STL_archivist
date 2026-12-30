@@ -59,6 +59,7 @@ pub struct RemovedPackage {
     pub sample: Vec<String>,
 }
 
+/// What restoring a package did.
 #[derive(Serialize, ToSchema)]
 pub struct RestoredModels {
     /// The models put back (new ids).

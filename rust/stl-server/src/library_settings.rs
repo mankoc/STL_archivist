@@ -5,14 +5,19 @@ use std::path::Path;
 
 use serde_json::Value;
 
+/// The settings' file, in the data directory.
 pub const FILE: &str = "settings.json";
 const MAX_THUMB_SIZE_DEFAULT: u32 = 512;
 /// The ranges the settings API accepts. The readers clamp to them too, so a hand-edited or
 /// imported `settings.json` (`max_workers: 1000`) is used within them.
 pub const THUMB_SIZE_MAX: u32 = 10_000;
+/// The highest value of `max_thumbnails`.
 pub const MAX_THUMBNAILS_MAX: usize = 1000;
+/// The highest value of `max_workers`.
 pub const MAX_WORKERS_MAX: usize = 64;
+/// The highest AI temperature.
 pub const AI_TEMPERATURE_MAX: f64 = 2.0;
+/// The most questions asked of the AI at once.
 pub const AI_AT_ONCE_MAX: u32 = 8;
 
 /// `(key, lowest, highest)` of the numbers above, for checking a file as written (a package's
@@ -26,12 +31,15 @@ const RANGES: [(&str, f64, f64); 7] = [
     ("ai_at_once", 1.0, AI_AT_ONCE_MAX as f64),
     ("low_compression_threshold", 0.0, 1.0),
 ];
+/// The values of `ai_provider`.
 pub const AI_PROVIDERS: [&str; 3] = ["local", "openrouter", "openai"];
 /// The model asked at the OpenAI-compatible endpoint (Gemini's by default).
 const OPENAI_MODEL_DEFAULT: &str = "gemini-flash-lite-latest";
 /// A free vision model; the settings page lists the current free ones.
 const OPENROUTER_MODEL_DEFAULT: &str = "nvidia/nemotron-3.5-super-vl:free";
 
+/// The library's settings as `settings.json` has them; each method gives the default when one is
+/// absent or makes no sense.
 pub struct LibrarySettings(Value);
 
 impl LibrarySettings {
@@ -67,6 +75,7 @@ impl LibrarySettings {
         self.0.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
     }
 
+    /// The longest side of a new thumbnail, in pixels.
     pub fn max_thumb_size(&self) -> u32 {
         self.get_positive_u32("max_thumb_size").unwrap_or(MAX_THUMB_SIZE_DEFAULT).min(THUMB_SIZE_MAX)
     }
@@ -81,10 +90,12 @@ impl LibrarySettings {
         self.get_bool("detect_changes_by_size", false)
     }
 
+    /// `METADATA.7z` sidecars are written beside the archives.
     pub fn sidecars_enabled(&self) -> bool {
         self.get_bool("metadata_sidecar_enabled", true)
     }
 
+    /// Sidecars hold the thumbnails too.
     pub fn sidecar_thumbnails(&self) -> bool {
         self.get_bool("metadata_thumbnails", true)
     }
@@ -105,6 +116,7 @@ impl LibrarySettings {
         self.get_bool("render_previews", true)
     }
 
+    /// How many pictures a model gets from its archive.
     pub fn max_thumbnails(&self) -> usize {
         self.0.get("max_thumbnails").and_then(Value::as_u64).map_or(MAX_THUMBS_DEFAULT, |n| n.min(MAX_THUMBNAILS_MAX as u64) as usize)
     }
@@ -119,10 +131,12 @@ impl LibrarySettings {
             .map_or_else(|| cpus.clamp(2, 32), |n| n.clamp(1, MAX_WORKERS_MAX as u64) as usize)
     }
 
+    /// Crawls go into sub-folders.
     pub fn recurse_subdirs(&self) -> bool {
         self.get_bool("recurse_subdirs", true)
     }
 
+    /// The warnings that crawls give.
     pub fn checks(&self) -> stl_core::rules::Checks {
         stl_core::rules::Checks {
             presupported: self.get_bool("warn_presupported_stl", true),
@@ -138,10 +152,12 @@ impl LibrarySettings {
         self.get_bool("warn_file_names", false)
     }
 
+    /// Off, crawls compute no CLIP vectors, whatever `ai_embeddings_during_crawl` says.
     pub fn ai_embeddings_enabled(&self) -> bool {
         self.get_bool("ai_embeddings_enabled", true)
     }
 
+    /// Crawls compute the CLIP vectors of new pictures.
     pub fn ai_embeddings_during_crawl(&self) -> bool {
         self.get_bool("ai_embeddings_during_crawl", false)
     }
@@ -151,6 +167,7 @@ impl LibrarySettings {
         self.ai_embeddings_enabled() && self.ai_embeddings_during_crawl()
     }
 
+    /// Archives hardly smaller than their files get a warning.
     pub fn warn_low_compression(&self) -> bool {
         self.get_bool("warn_low_compression", false)
     }
@@ -170,6 +187,7 @@ impl LibrarySettings {
         self.get_bool("use_trash_folder", true)
     }
 
+    /// Where deleted archives go; empty: not set.
     pub fn trash_folder_path(&self) -> String {
         self.0.get("trash_folder_path").and_then(Value::as_str).unwrap_or("").to_string()
     }
@@ -235,6 +253,7 @@ impl LibrarySettings {
         self.0.get(key).and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).filter(|&n| n < limit)
     }
 
+    /// The archive's share of its files' size from which `warn_low_compression` applies (0 to 1).
     pub fn low_compression_threshold(&self) -> f64 {
         self.0.get("low_compression_threshold").and_then(Value::as_f64).unwrap_or(0.95).clamp(0.0, 1.0)
     }
@@ -253,10 +272,12 @@ const MAX_THUMBS_DEFAULT: usize = 5;
 const MONITOR_INTERVAL_DEFAULT: u32 = 30;
 /// A day.
 pub const MONITOR_INTERVAL_MAX: u32 = 1440;
+/// The values of `backup_schedule`.
 pub const BACKUP_SCHEDULES: [&str; 3] = ["off", "daily", "weekly"];
 const BACKUP_HOUR_DEFAULT: u32 = 3;
 const BACKUP_WEEKDAY_DEFAULT: u32 = 6;
 const BACKUP_KEEP_DEFAULT: u32 = 7;
+/// The most scheduled backups kept.
 pub const BACKUP_KEEP_MAX: u32 = 365;
 
 /// `rules.LEGACY_PRESUPPORT_PATTERNS`: a saved list equal to it is upgraded to the defaults.

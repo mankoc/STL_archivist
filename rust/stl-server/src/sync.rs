@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS sync_remotes (
 );
 ";
 
+/// Make the table of remotes when it is missing.
 pub fn ensure_schema(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(SCHEMA)
 }
@@ -173,15 +174,18 @@ fn from_row(r: &rusqlite::Row) -> rusqlite::Result<Stored> {
     })
 }
 
+/// Every remote, by name.
 pub fn list(conn: &Connection) -> rusqlite::Result<Vec<Stored>> {
     let mut st = conn.prepare(&format!("SELECT {COLUMNS} FROM sync_remotes ORDER BY name COLLATE NOCASE"))?;
     st.query_map([], from_row)?.collect()
 }
 
+/// The remote `id`.
 pub fn get(conn: &Connection, id: i64) -> rusqlite::Result<Option<Stored>> {
     conn.query_row(&format!("SELECT {COLUMNS} FROM sync_remotes WHERE id = ?1"), [id], from_row).optional()
 }
 
+/// Add a remote; returns its id.
 pub fn insert(conn: &Connection, name: &str, url: &str, user: &str, token: &str, rules: &[PathRule]) -> rusqlite::Result<i64> {
     conn.execute(
         "INSERT INTO sync_remotes (name, url, user, token, rules) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -190,6 +194,7 @@ pub fn insert(conn: &Connection, name: &str, url: &str, user: &str, token: &str,
     Ok(conn.last_insert_rowid())
 }
 
+/// Change what is given of a remote.
 pub fn update(conn: &Connection, id: i64, name: Option<&str>, rules: Option<&[PathRule]>, backup_first: Option<bool>) -> rusqlite::Result<()> {
     if let Some(n) = name {
         conn.execute("UPDATE sync_remotes SET name = ?2 WHERE id = ?1", params![id, n])?;
@@ -203,11 +208,13 @@ pub fn update(conn: &Connection, id: i64, name: Option<&str>, rules: Option<&[Pa
     Ok(())
 }
 
+/// Store a new session on the remote.
 pub fn set_token(conn: &Connection, id: i64, user: &str, token: &str) -> rusqlite::Result<()> {
     conn.execute("UPDATE sync_remotes SET user = ?2, token = ?3 WHERE id = ?1", params![id, user, token])?;
     Ok(())
 }
 
+/// Forget a remote. False: there was none.
 pub fn delete(conn: &Connection, id: i64) -> rusqlite::Result<bool> {
     Ok(conn.execute("DELETE FROM sync_remotes WHERE id = ?1", [id])? > 0)
 }
@@ -270,6 +277,7 @@ pub fn encode_keys(keys: &[Vec<u8>]) -> Vec<u8> {
     out
 }
 
+/// Read a list of thumbnail keys (made by `encode_keys`).
 pub fn decode_keys(mut bytes: &[u8]) -> Result<HashSet<Vec<u8>>, String> {
     let mut out = HashSet::new();
     while let Some((&n, rest)) = bytes.split_first() {
@@ -446,11 +454,13 @@ impl Remote {
         serde_json::from_str(&text).map_err(|e| format!("{}: unexpected answer ({e})", self.name))
     }
 
+    /// GET `path` on the remote.
     pub fn get_json(&self, path: &str) -> Result<Value, String> {
         let resp = self.agent.get(self.url(path)).header("Authorization", self.auth()).call().map_err(|e| self.unreachable(e))?;
         self.json_of(self.ok(resp)?)
     }
 
+    /// POST `body` to `path` on the remote.
     pub fn post_json(&self, path: &str, body: &Value) -> Result<Value, String> {
         let resp = self
             .agent
@@ -462,6 +472,7 @@ impl Remote {
         self.json_of(self.ok(resp)?)
     }
 
+    /// DELETE `path` on the remote.
     pub fn delete(&self, path: &str) -> Result<(), String> {
         let resp = self.agent.delete(self.url(path)).header("Authorization", self.auth()).call().map_err(|e| self.unreachable(e))?;
         self.ok(resp).map(|_| ())

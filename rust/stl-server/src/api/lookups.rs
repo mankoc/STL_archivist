@@ -22,6 +22,7 @@ fn kind_ok(kind: &str) -> Result<(), ApiError> {
     if KINDS.contains(&kind) { Ok(()) } else { Err(ApiError::not_found(format!("no lookup kind {kind:?}"))) }
 }
 
+/// A tag, sculptor, collection or other named value.
 #[derive(Serialize, ToSchema)]
 pub struct LookupRow {
     pub id: i64,
@@ -49,6 +50,7 @@ pub async fn list(State(lib): State<AppState>, _me: CurrentUser, Path(kind): Pat
     ))
 }
 
+/// A named value to add.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NewLookup {
@@ -82,6 +84,7 @@ pub async fn add(
     if created { Ok(StatusCode::CREATED) } else { Err(ApiError::new(StatusCode::CONFLICT, "the name exists, or the collection does not")) }
 }
 
+/// The new name.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Rename {
@@ -125,6 +128,7 @@ pub async fn rename(
     }
 }
 
+/// What deleting a named value would take with it.
 #[derive(Serialize, ToSchema)]
 pub struct DeleteInfo {
     pub name: String,
@@ -169,6 +173,7 @@ pub async fn delete(State(lib): State<AppState>, me: CurrentUser, Path((kind, id
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Two named values to make one.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Merge {
@@ -213,6 +218,7 @@ pub async fn merge(
 /// Most pairs one search returns.
 const MAX_SIMILAR: usize = 2000;
 
+/// How alike names must be to be listed.
 #[derive(Deserialize, utoipa::IntoParams)]
 #[serde(deny_unknown_fields)]
 pub struct SimilarQuery {
@@ -223,6 +229,7 @@ pub struct SimilarQuery {
     pub threshold: Option<u32>,
 }
 
+/// One name of a similar pair.
 #[derive(Serialize, ToSchema)]
 pub struct SimilarName {
     /// The row's id (0 for a creator, who has a name only).
@@ -232,6 +239,7 @@ pub struct SimilarName {
     pub models: i64,
 }
 
+/// Two names that may mean the same.
 #[derive(Serialize, ToSchema)]
 pub struct SimilarPair {
     pub a: SimilarName,
@@ -240,6 +248,7 @@ pub struct SimilarPair {
     pub score: String,
 }
 
+/// Names that may mean the same.
 #[derive(Serialize, ToSchema)]
 pub struct SimilarNames {
     /// The closest first.
@@ -296,6 +305,7 @@ pub async fn similar(State(lib): State<AppState>, _me: CurrentUser, Path(kind): 
     Ok(Json(SimilarNames { pairs, truncated }))
 }
 
+/// Tags to make one.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TagMerge {
@@ -327,6 +337,7 @@ pub async fn merge_tags(State(lib): State<AppState>, me: CurrentUser, Json(m): J
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// A number of rows.
 #[derive(Serialize, ToSchema)]
 pub struct Count {
     pub count: i64,
@@ -346,6 +357,7 @@ pub async fn delete_unused(State(lib): State<AppState>, me: CurrentUser, Path(ki
 
 // ── creators ─────────────────────────────────────────────────────────────────
 
+/// A creator with their number of models.
 #[derive(Serialize, ToSchema)]
 pub struct Author {
     pub name: String,
@@ -359,6 +371,7 @@ pub async fn authors(State(lib): State<AppState>, _me: CurrentUser) -> Result<Js
     Ok(Json(rows.into_iter().map(|(name, models)| Author { name, models }).collect()))
 }
 
+/// A change to a creator's name in all of their models.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AuthorChange {
@@ -410,6 +423,7 @@ pub struct Profile {
     pub myminifactory_url: Option<String>,
 }
 
+/// The name asked about.
 #[derive(Deserialize, utoipa::IntoParams)]
 #[serde(deny_unknown_fields)]
 pub struct NameQuery {

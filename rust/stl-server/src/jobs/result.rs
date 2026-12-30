@@ -100,6 +100,7 @@ impl JobResult {
         }
     }
 
+    /// Nothing was found.
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }

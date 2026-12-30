@@ -8,6 +8,7 @@ use utoipa::ToSchema;
 use crate::auth::CurrentUser;
 use crate::{ApiError, AppState};
 
+/// What runs here.
 #[derive(Serialize, ToSchema)]
 pub struct ServerInfo {
     /// Always `"stlLibrary"`.

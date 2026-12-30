@@ -313,6 +313,7 @@ pub fn merge_tags(tx: &Transaction, tag_ids: &[i64], target: &str) -> Result<()>
 
 // ── creators ─────────────────────────────────────────────────────────────────
 
+/// Every creator's name with their number of models, by name.
 pub fn author_counts(conn: &Connection) -> Result<Vec<(String, i64)>> {
     let mut st = conn.prepare(
         "SELECT creator, count(id) FROM models WHERE creator IS NOT NULL GROUP BY creator ORDER BY creator",
@@ -324,6 +325,7 @@ fn profile_exists(tx: &Connection, name: &str) -> Result<bool> {
     Ok(tx.query_row("SELECT 1 FROM creators WHERE name = ?1", [name], |_| Ok(())).optional()?.is_some())
 }
 
+/// Rename a creator in their models; the profile goes along, unless the new name has one.
 pub fn rename_author(tx: &Transaction, old_name: &str, new_name: &str) -> Result<()> {
     tx.execute(
         "UPDATE models SET creator = ?1, updated_at = ?3 WHERE creator = ?2",
@@ -339,12 +341,14 @@ pub fn rename_author(tx: &Transaction, old_name: &str, new_name: &str) -> Result
     Ok(())
 }
 
+/// Clear a creator from their models and delete the profile.
 pub fn delete_author(tx: &Transaction, name: &str) -> Result<()> {
     tx.execute("UPDATE models SET creator = NULL, updated_at = ?2 WHERE creator = ?1", params![name, utc_now_text()])?;
     tx.execute("DELETE FROM creators WHERE name = ?1", [name])?;
     Ok(())
 }
 
+/// Give `delete_name`'s models to `keep_name`, which keeps its own profile.
 pub fn merge_authors(tx: &Transaction, keep_name: &str, delete_name: &str) -> Result<()> {
     tx.execute(
         "UPDATE models SET creator = ?1, updated_at = ?3 WHERE creator = ?2",
@@ -357,6 +361,7 @@ pub fn merge_authors(tx: &Transaction, keep_name: &str, delete_name: &str) -> Re
 /// Profile columns, in `lookup_admin.PROFILE_FIELDS` order.
 const PROFILE_FIELDS: [&str; 5] = ["full_name", "patreon_url", "artstation_url", "gumroad_url", "myminifactory_url"];
 
+/// A creator's profile in the order of `PROFILE_FIELDS`, when there is one.
 pub fn creator_profile(conn: &Connection, name: &str) -> Result<Option<[Option<String>; 5]>> {
     conn.query_row(
         &format!("SELECT {} FROM creators WHERE name = ?1", PROFILE_FIELDS.join(", ")),
@@ -366,6 +371,7 @@ pub fn creator_profile(conn: &Connection, name: &str) -> Result<Option<[Option<S
     .optional()
 }
 
+/// Store a creator's profile (in the order of `PROFILE_FIELDS`), made when new.
 pub fn save_creator_profile(tx: &Transaction, name: &str, values: &[Option<String>; 5]) -> Result<()> {
     if !profile_exists(tx, name)? {
         tx.execute("INSERT INTO creators (name) VALUES (?1)", [name])?;

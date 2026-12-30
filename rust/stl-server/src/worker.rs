@@ -62,6 +62,7 @@ impl Engines {
         Engines { config, tools, ai, hello }
     }
 
+    /// What this worker offers, sent when it connects.
     pub fn hello(&self) -> &Hello {
         &self.hello
     }
@@ -240,6 +241,7 @@ fn parse_args(args: &[String]) -> Result<(String, Option<String>, Vec<String>), 
     Ok((server.ok_or(USAGE)?, name, rest))
 }
 
+/// Run `stl-server worker` until it is stopped, connecting again after a lost connection.
 pub async fn run(args: &[String]) -> Result<(), String> {
     let usage = USAGE;
     let (server, name, rest) = parse_args(args)?;

@@ -14,6 +14,7 @@ use crate::accounts::Role;
 use crate::auth::CurrentUser;
 use crate::{ApiError, AppState};
 
+/// A missing record and the one crawled where its archive is now.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MovedRecord {
@@ -23,12 +24,14 @@ pub struct MovedRecord {
     pub path: String,
 }
 
+/// Moved archives whose two records become one.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MergeMoved {
     pub items: Vec<MovedRecord>,
 }
 
+/// What merging moved records did.
 #[derive(Serialize, ToSchema)]
 pub struct Merged {
     pub merged: usize,
@@ -55,12 +58,14 @@ pub async fn merge_moved(State(lib): State<AppState>, me: CurrentUser, Json(req)
     Ok(Json(Merged { merged, errors }))
 }
 
+/// Records to delete.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RemoveRecords {
     pub ids: Vec<i64>,
 }
 
+/// What deleting records did.
 #[derive(Serialize, ToSchema)]
 pub struct Removed {
     pub removed: usize,

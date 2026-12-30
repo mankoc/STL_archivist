@@ -94,6 +94,7 @@ pub fn check_access(lib: &Library, me: &CurrentUser, path: &Path) -> Result<(), 
     if ok { Ok(()) } else { Err(outside()) }
 }
 
+/// The server folder to list.
 #[derive(Deserialize, utoipa::IntoParams)]
 #[serde(deny_unknown_fields)]
 pub struct BrowseQuery {
@@ -102,6 +103,7 @@ pub struct BrowseQuery {
     pub path: String,
 }
 
+/// A folder or archive in a listing.
 #[derive(Serialize, ToSchema)]
 pub struct Entry {
     pub name: String,
@@ -113,6 +115,7 @@ pub struct Entry {
     pub size: Option<u64>,
 }
 
+/// A server folder's content.
 #[derive(Serialize, ToSchema)]
 pub struct Listing {
     /// The listed folder (empty for the starting points).
@@ -189,6 +192,7 @@ pub async fn browse(State(lib): State<AppState>, me: CurrentUser, Query(q): Quer
     Ok(Json(listing))
 }
 
+/// A folder to make on the server.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NewFolder {
@@ -198,6 +202,7 @@ pub struct NewFolder {
     pub name: String,
 }
 
+/// The folder made.
 #[derive(Serialize, ToSchema)]
 pub struct CreatedFolder {
     /// The new folder, spelled like the listing's entries.

@@ -58,6 +58,7 @@ pub const COLUMNS: [&str; 35] = [
 /// Without columns asked for: these.
 const DEFAULT_COLUMNS: [&str; 9] = ["title", "creator", "sculptor", "collection", "category", "release", "tags", "archive_path", "archive_size"];
 
+/// What to export, and how.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ExportRequest {

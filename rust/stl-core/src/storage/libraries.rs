@@ -56,6 +56,7 @@ pub struct FolderPatterns {
 }
 
 impl FolderPatterns {
+    /// The patterns of library folder `id` and of the folders below it.
     pub fn load(conn: &Connection, id: i64) -> Result<FolderPatterns> {
         let library = conn.query_row("SELECT pattern FROM libraries WHERE id = ?1", [id], |r| r.get(0)).optional()?.flatten();
         let mut st = conn.prepare("SELECT rel_folder, pattern FROM folder_patterns WHERE library_id = ?1")?;
@@ -231,6 +232,7 @@ pub fn list(conn: &Connection) -> Result<Vec<Folder>> {
     st.query_map([], from_row)?.collect()
 }
 
+/// The library folder `id`.
 pub fn get(conn: &Connection, id: i64) -> Result<Option<Folder>> {
     conn.query_row(&format!("SELECT {COLUMNS} FROM libraries l WHERE l.id = ?1"), [id], from_row).optional()
 }
@@ -293,6 +295,7 @@ pub fn groups(conn: &Connection) -> Result<Vec<Group>> {
     Ok(out)
 }
 
+/// The library (`library_groups` row) `id`.
 pub fn group(conn: &Connection, id: i64) -> Result<Option<Group>> {
     Ok(groups(conn)?.into_iter().find(|g| g.id == id))
 }
@@ -311,6 +314,7 @@ pub fn new_group(tx: &Transaction, name: &str) -> Result<i64> {
     Ok(tx.last_insert_rowid())
 }
 
+/// Rename a library; returns the name it got (numbered when another has it).
 pub fn rename_group(tx: &Transaction, id: i64, name: &str) -> Result<String> {
     let name = unique_group_name(tx, name, Some(id))?;
     tx.execute("UPDATE library_groups SET name = ?2 WHERE id = ?1", params![id, name])?;
@@ -343,6 +347,7 @@ pub struct Roots {
 }
 
 impl Roots {
+    /// The roots of every library folder.
     pub fn load(conn: &Connection) -> Result<Roots> {
         let mut st = conn.prepare("SELECT id, root FROM libraries")?;
         let libs = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<Vec<(i64, String)>>>()?;
@@ -354,6 +359,7 @@ impl Roots {
         Roots { libs }
     }
 
+    /// The root of library folder `id`.
     pub fn root(&self, id: i64) -> Option<&str> {
         self.libs.iter().find(|(i, _)| *i == id).map(|(_, r)| r.as_str())
     }
@@ -543,16 +549,19 @@ pub fn locate_or_create(tx: &Transaction, abs: &str, fallback_root: Option<&str>
     rel.map(|r| (id, r)).ok_or_else(|| rusqlite::Error::InvalidParameterName(format!("{abs} is not a usable archive path")))
 }
 
+/// Rename a library folder; returns the name it got (numbered when another has it).
 pub fn rename(tx: &Transaction, id: i64, name: &str) -> Result<String> {
     let name = unique_name(tx, name, Some(id))?;
     tx.execute("UPDATE libraries SET name = ?2 WHERE id = ?1", params![id, name])?;
     Ok(name)
 }
 
+/// Set a library folder's path pattern; a blank one clears it. False: no such folder.
 pub fn set_pattern(tx: &Transaction, id: i64, pattern: Option<&str>) -> Result<bool> {
     Ok(tx.execute("UPDATE libraries SET pattern = ?2 WHERE id = ?1", params![id, pattern.filter(|p| !p.trim().is_empty())])? > 0)
 }
 
+/// Turn a library folder's monitoring on or off. False: no such folder.
 pub fn set_monitored(tx: &Transaction, id: i64, monitored: bool) -> Result<bool> {
     Ok(tx.execute("UPDATE libraries SET monitored = ?2 WHERE id = ?1", params![id, monitored as i64])? > 0)
 }

@@ -80,6 +80,8 @@ impl CrawlConfig {
     }
 }
 
+/// What a worker read from one archive: its catalog, and the members a crawl uses (pictures,
+/// texts).
 #[derive(Debug, Default)]
 pub struct Extracted {
     pub contents: Vec<(String, Vec<u8>)>,
@@ -103,6 +105,7 @@ pub enum Event {
     Deleted(String),
 }
 
+/// What a crawl needs from the program that runs it.
 pub trait Host: Sync {
     /// A thumbnail of a PDF's first page; `None` without a PDF library.
     fn pdf_thumbnail(&self, pdf: &[u8]) -> Option<Vec<u8>>;
@@ -112,6 +115,7 @@ pub trait Host: Sync {
     fn should_stop(&self) -> bool;
 }
 
+/// Why a crawl ended early.
 #[derive(Debug)]
 pub enum CrawlError {
     Db(rusqlite::Error),
@@ -250,6 +254,7 @@ pub fn list_archives_stat(root: &str, recurse: bool, skip: &[String]) -> Listing
 
 // ── phase 1 ──────────────────────────────────────────────────────────────────
 
+/// What stands for the content hash of an archive that cannot be read: its size and time.
 pub(crate) fn fallback_fingerprint(path: &str) -> String {
     match db::stat(path) {
         Some((size, mtime)) => format!("fallback:{size}:{mtime}"),

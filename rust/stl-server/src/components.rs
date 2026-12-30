@@ -37,6 +37,7 @@ pub struct Place<'a> {
 }
 
 impl crate::Library {
+    /// This library's data directory and the parts that hold its component files.
     pub fn place(&self) -> Place<'_> {
         Place { config: &self.config, ai: Some(&self.ai), tools: Some(&self.tools) }
     }
@@ -315,12 +316,14 @@ pub struct ComponentStatus {
     pub variant: Option<String>,
 }
 
+/// A component's variant and its download size.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct VariantSize {
     pub variant: String,
     pub bytes: u64,
 }
 
+/// The components, and what this computer can use.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ComponentsInfo {
     pub components: Vec<ComponentStatus>,
@@ -394,6 +397,7 @@ mod imp {
 
     use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 
+    /// The free space on the disk of `path`, for this user.
     pub(super) fn free_bytes(path: &Path) -> Option<u64> {
         let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
         let mut free = 0u64;
@@ -409,10 +413,12 @@ mod imp {
     use std::os::unix::ffi::OsStrExt;
     use std::path::Path;
 
+    /// The free space on the disk of `path`, for this user.
     pub fn free_bytes(path: &Path) -> Option<u64> {
         let c = CString::new(path.as_os_str().as_bytes()).ok()?;
-        // SAFETY: `c` is a valid C string and `st` a properly sized out value.
+        // SAFETY: all zeroes is a valid `statvfs`, which holds only numbers.
         let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+        // SAFETY: `c` is a valid C string and `st` a properly sized out value.
         let ok = unsafe { libc::statvfs(c.as_ptr(), &mut st) } == 0;
         ok.then(|| st.f_bavail as u64 * st.f_frsize as u64)
     }
@@ -420,6 +426,7 @@ mod imp {
 
 #[cfg(not(any(windows, unix)))]
 mod imp {
+    /// Not known on this system.
     pub fn free_bytes(_: &std::path::Path) -> Option<u64> {
         None
     }

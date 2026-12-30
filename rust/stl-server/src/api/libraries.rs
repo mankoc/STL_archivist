@@ -19,6 +19,7 @@ use crate::accounts::Role;
 use crate::auth::CurrentUser;
 use crate::{ApiError, AppState, Library};
 
+/// A library and its folders.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct LibraryInfo {
     pub id: i64,
@@ -113,6 +114,7 @@ pub async fn list(State(lib): State<AppState>, _me: CurrentUser) -> Result<Json<
     Ok(Json(rows.into_iter().map(LibraryInfo::from).collect()))
 }
 
+/// A folder to add, to a library or as a new one.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NewLibrary {
@@ -170,6 +172,7 @@ pub async fn add(State(lib): State<AppState>, me: CurrentUser, Json(req): Json<N
     Ok((if created { StatusCode::CREATED } else { StatusCode::OK }, Json(info)))
 }
 
+/// A library's new name.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LibraryChange {
@@ -195,6 +198,7 @@ pub async fn change(State(lib): State<AppState>, me: CurrentUser, Path(id): Path
     Ok(Json(info))
 }
 
+/// Changes to a library folder; what is absent stays.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FolderChange {
@@ -216,6 +220,7 @@ pub struct FolderChange {
     pub include: Option<String>,
 }
 
+/// A path pattern for folders of a library folder.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FolderPatternsChange {
@@ -373,6 +378,7 @@ pub async fn folder_patterns(State(lib): State<AppState>, _me: CurrentUser, Path
     Ok(Json(rows.into_iter().map(|(folder, archives, pattern)| FolderPatternRow { folder, archives, pattern }).collect()))
 }
 
+/// The folders whose models are meant.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PatternScope {
@@ -383,6 +389,7 @@ pub struct PatternScope {
     pub below: bool,
 }
 
+/// Models, by id.
 #[derive(Serialize, ToSchema)]
 pub struct ModelIds {
     pub ids: Vec<i64>,
@@ -408,6 +415,7 @@ pub async fn pattern_models(State(lib): State<AppState>, _me: CurrentUser, Path(
 /// Archives shown as a pattern's sample.
 const SAMPLES: i64 = 3;
 
+/// A path pattern to try on a folder's archives.
 #[derive(Deserialize, utoipa::IntoParams)]
 #[serde(deny_unknown_fields)]
 pub struct SampleQuery {
@@ -417,6 +425,7 @@ pub struct SampleQuery {
     pub pattern: String,
 }
 
+/// A field a pattern read, and its value.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct SampleField {
     pub field: String,
@@ -447,6 +456,7 @@ pub async fn pattern_sample(State(lib): State<AppState>, me: CurrentUser, Query(
     Ok(Json(rows.into_iter().map(sample).collect()))
 }
 
+/// What the file name check should look at.
 #[derive(Deserialize, utoipa::IntoParams)]
 #[serde(deny_unknown_fields)]
 pub struct NameCheckQuery {
@@ -513,6 +523,7 @@ pub async fn name_check(State(lib): State<AppState>, me: CurrentUser, Query(q): 
     Ok(Json(check))
 }
 
+/// What removing a library folder did with its records.
 #[derive(Serialize, ToSchema)]
 pub struct LibraryRemoved {
     /// The folder (of another library) around it that took its records.

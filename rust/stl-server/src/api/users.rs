@@ -18,6 +18,7 @@ pub async fn list(State(lib): State<AppState>, me: CurrentUser) -> Result<Json<V
     Ok(Json(lib.run(|lib| Ok(lib.accounts.with(accounts::list_users)?)).await?))
 }
 
+/// A user to add.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NewUser {
@@ -40,6 +41,7 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(user)))
 }
 
+/// Changes to a user; what is absent stays.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UserChange {

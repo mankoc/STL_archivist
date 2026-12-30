@@ -34,6 +34,7 @@ pub(super) fn chosen_program(chosen: Option<&str>, find: fn() -> Option<PathBuf>
     }
 }
 
+/// The MeshPeek the shell would run.
 pub(super) fn meshpeek_program(chosen: Option<&str>) -> Option<PathBuf> {
     chosen_program(chosen, find_meshpeek)
 }
@@ -45,15 +46,18 @@ pub(super) struct ProgramState {
     program: Option<String>,
 }
 
+/// The state of a program chosen as `chosen`, or else found by `find`.
 pub(super) fn program_state(chosen: Option<String>, find: fn() -> Option<PathBuf>) -> ProgramState {
     let program = chosen_program(chosen.as_deref(), find).map(|p| p.to_string_lossy().into_owned());
     ProgramState { chosen, program }
 }
 
+/// [`meshpeek_state`], for the shell itself.
 pub(super) fn meshpeek_state_of(app: &AppHandle) -> ProgramState {
     program_state(load_saved(app).meshpeek_path, find_meshpeek)
 }
 
+/// [`packer_state`], for the shell itself.
 pub(super) fn packer_state_of(app: &AppHandle) -> ProgramState {
     program_state(load_saved(app).packer_path, find_packer)
 }
@@ -68,6 +72,7 @@ pub(super) fn pick_program(app: &AppHandle, title: &str) -> Result<Option<String
     Ok(Some(picked.into_path().map_err(|e| e.to_string())?.to_string_lossy().into_owned()))
 }
 
+/// The MeshPeek chosen and the one "Open in MeshPeek" starts.
 #[tauri::command]
 pub(super) fn meshpeek_state(app: AppHandle) -> ProgramState {
     meshpeek_state_of(&app)
@@ -124,6 +129,7 @@ pub(super) async fn open_in_meshpeek(app: AppHandle, webview: tauri::Webview, pa
     Ok(())
 }
 
+/// The archive program chosen and the one "Open in packer" starts.
 #[tauri::command]
 pub(super) fn packer_state(app: AppHandle) -> ProgramState {
     packer_state_of(&app)

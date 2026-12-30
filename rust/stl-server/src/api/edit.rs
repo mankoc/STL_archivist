@@ -38,6 +38,7 @@ fn editor(me: &CurrentUser) -> Result<(), ApiError> {
 
 // ── cell edits ───────────────────────────────────────────────────────────────
 
+/// One value typed into the table.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CellEdit {
@@ -50,12 +51,14 @@ pub struct CellEdit {
     pub value: Option<String>,
 }
 
+/// Values typed into the table, saved together.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CellEdits {
     pub edits: Vec<CellEdit>,
 }
 
+/// The answer to an edit.
 #[derive(Serialize, ToSchema)]
 pub struct Changed {
     /// How many of the listed models exist (and were changed).
@@ -88,6 +91,7 @@ pub async fn cells(State(lib): State<AppState>, me: CurrentUser, Json(req): Json
 
 // ── model editor ─────────────────────────────────────────────────────────────
 
+/// A model's data as the editor shows it.
 #[derive(Serialize, ToSchema)]
 pub struct EditorModel {
     pub id: i64,
@@ -230,6 +234,7 @@ pub async fn choices(State(lib): State<AppState>, _me: CurrentUser) -> Result<Js
     Ok(Json(c.into_iter().map(|(k, v)| (k.to_string(), v)).collect()))
 }
 
+/// The collection whose subcollections are asked for.
 #[derive(Deserialize, utoipa::IntoParams)]
 #[serde(deny_unknown_fields)]
 pub struct CollectionQuery {
@@ -252,6 +257,7 @@ pub async fn subcollections(
 /// Fields the mass editor sets directly, in the order they are applied.
 const MANUAL_FIELDS: &[&str] = &["source", "creator", "release_date", "url", "title"];
 
+/// A replacement in a text field, over many models.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FindReplace {
@@ -268,6 +274,7 @@ pub struct FindReplace {
     pub fields: Vec<String>,
 }
 
+/// One change to many models.
 #[derive(Deserialize, ToSchema, Default)]
 #[serde(default, deny_unknown_fields)]
 pub struct MassEdit {
@@ -297,6 +304,7 @@ pub struct MassEdit {
     pub trim: bool,
 }
 
+/// What a mass edit did.
 #[derive(Serialize, ToSchema)]
 pub struct MassResult {
     pub models: usize,
@@ -357,6 +365,7 @@ pub async fn mass_edit(State(lib): State<AppState>, me: CurrentUser, Json(m): Js
     Ok(Json(result))
 }
 
+/// A path pattern to try on models.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ParseRequest {
@@ -364,6 +373,7 @@ pub struct ParseRequest {
     pub pattern: String,
 }
 
+/// What a path pattern reads from one model's archive path.
 #[derive(Serialize, ToSchema)]
 pub struct Parsed {
     pub id: i64,
@@ -402,6 +412,7 @@ pub async fn parse_paths(State(lib): State<AppState>, _me: CurrentUser, Json(req
     Ok(Json(out))
 }
 
+/// The path pattern that several models have in common.
 #[derive(Serialize, ToSchema)]
 pub struct SharedPattern {
     /// The path pattern the models' archives are read with (their folder's own, else their
@@ -422,12 +433,14 @@ pub async fn shared_pattern(State(lib): State<AppState>, _me: CurrentUser, Json(
 
 // ── removing models ──────────────────────────────────────────────────────────
 
+/// The models meant.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct IdsRequest {
     pub ids: Vec<i64>,
 }
 
+/// What removing models from the library did.
 #[derive(Serialize, ToSchema)]
 pub struct RemovedModels {
     /// How many of the listed models existed (and were removed).
@@ -473,6 +486,7 @@ pub async fn clear_warnings(State(lib): State<AppState>, me: CurrentUser, Json(r
     Ok(Json(Changed { models }))
 }
 
+/// Models to mark as checked, or to be checked again.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CheckRequest {
@@ -507,6 +521,7 @@ pub enum QueueChange {
     Toggle,
 }
 
+/// A change to the print queue or the prints of models.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PrintRequest {
@@ -522,6 +537,7 @@ pub struct PrintRequest {
     pub rating: Option<i64>,
 }
 
+/// What a print change did.
 #[derive(Serialize, ToSchema)]
 pub struct PrintChanged {
     /// The models that changed.
@@ -575,6 +591,7 @@ pub const MAX_IMAGE_BYTES: usize = 64 * 1024 * 1024;
 /// Largest request of images (the route's body limit; axum's default is 2 MB).
 pub const MAX_IMAGES_REQUEST_BYTES: usize = 4 * MAX_IMAGE_BYTES;
 
+/// The images added to a model.
 #[derive(Serialize, ToSchema)]
 pub struct AddedImages {
     pub added: Vec<ImageRef>,
@@ -582,6 +599,7 @@ pub struct AddedImages {
     pub failed: Vec<String>,
 }
 
+/// How to treat the images sent.
 #[derive(Deserialize, utoipa::IntoParams)]
 #[serde(deny_unknown_fields)]
 pub struct ImagesQuery {
@@ -668,6 +686,7 @@ fn base_name(name: &str) -> &str {
     name.rsplit(['/', '\\', ':']).next().map(str::trim).filter(|n| !n.is_empty()).unwrap_or("image")
 }
 
+/// A new order for a model's images.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ImageOrder {

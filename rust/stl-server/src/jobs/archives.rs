@@ -4,6 +4,7 @@ use super::*;
 
 // ── components ───────────────────────────────────────────────────────────────
 
+/// An unknown component is named, or a variant it does not have.
 pub(super) fn bad_components(ids: &[String], variants: &BTreeMap<String, String>) -> bool {
     use crate::components::{IDS, variants as offered};
     ids.is_empty()
@@ -11,6 +12,7 @@ pub(super) fn bad_components(ids: &[String], variants: &BTreeMap<String, String>
         || variants.iter().any(|(id, v)| !offered(id).contains(&v.as_str()))
 }
 
+/// What may be named instead of [`bad_components`].
 pub(super) fn components_hint() -> String {
     use crate::components::{IDS, variants};
     let v: Vec<String> = IDS.iter().filter(|id| !variants(id).is_empty()).map(|id| format!("{id}: {:?}", variants(id))).collect();
@@ -18,6 +20,7 @@ pub(super) fn components_hint() -> String {
     format!("choose components among {IDS:?}{v}")
 }
 
+/// Download and install optional components.
 pub(super) fn install_components(lib: &Library, job: &Job, ids: &[String], variants: &BTreeMap<String, String>) -> Result<String, String> {
     let log = |line: String| lib.job_log(job, line);
     let n = crate::components::install(&lib.place(), &job.ctl, &log, ids, variants)?;
@@ -26,6 +29,7 @@ pub(super) fn install_components(lib: &Library, job: &Job, ids: &[String], varia
 
 // ── archive tools ────────────────────────────────────────────────────────────
 
+/// Read the models' archives again.
 pub(super) fn rescan(lib: &Library, job: &Job, ids: &[i64]) -> Result<String, String> {
     let log = |line: String| lib.job_log(job, line);
     let out = crate::archive_tools::rescan_models(lib, &job.ctl, &log, ids)?;
@@ -33,6 +37,7 @@ pub(super) fn rescan(lib: &Library, job: &Job, ids: &[i64]) -> Result<String, St
     Ok(format!("{} of {} model(s) updated", out.done, ids.len()))
 }
 
+/// Make the models' pictures from their archives again, at most `max` each.
 pub(super) fn generate_thumbnails(lib: &Library, job: &Job, ids: &[i64], max: Option<usize>) -> Result<String, String> {
     let log = |line: String| lib.job_log(job, line);
     let max = max.unwrap_or_else(|| LibrarySettings::load(&lib.config.data_dir).max_thumbnails());
@@ -57,6 +62,7 @@ pub(super) fn render_previews(lib: &Library, job: &Job) -> Result<String, String
     Ok(format!("{} of {} model(s) now have a picture", ids.len().saturating_sub(left), ids.len()))
 }
 
+/// Delete the models' archives (or move them to the trash folder), and their records.
 pub(super) fn delete_files(lib: &Library, job: &Job, ids: &[i64]) -> Result<String, String> {
     let log = |line: String| lib.job_log(job, line);
     let (deleted, failed, paths) = crate::archive_tools::delete_files(lib, &job.ctl, &log, ids)?;
@@ -108,6 +114,7 @@ pub(super) fn relocate_library(lib: &Library, job: &Job, id: i64, root: &str, ap
     Ok(summary)
 }
 
+/// Move the models' archives into folders built from `pattern`.
 pub(super) fn sort_files(lib: &Library, job: &Job, ids: &[i64], target_dir: &str, pattern: &str, missing: &str) -> Result<String, String> {
     if !LibrarySettings::load(&lib.config.data_dir).file_sorting_enabled() {
         return Err("sorting files is disabled in the library settings (file sorting)".into());
@@ -192,6 +199,7 @@ pub(super) fn rename_files(lib: &Library, job: &Job, ids: &[i64]) -> Result<Stri
 
 // ── AI tagger ────────────────────────────────────────────────────────────────
 
+/// Ask the AI for a model's tags, and more.
 pub(super) fn ai_suggest(lib: &Library, job: &Job, id: i64, max_tags: usize, ignore_meta: bool, collections: bool) -> Result<String, String> {
     let log = |line: String| lib.job_log(job, line);
     job.ctl.set_total(1);
@@ -202,6 +210,7 @@ pub(super) fn ai_suggest(lib: &Library, job: &Job, id: i64, max_tags: usize, ign
     Ok(msg)
 }
 
+/// Ask the AI for a model's metadata.
 pub(super) fn ai_fields(lib: &Library, job: &Job, id: i64) -> Result<String, String> {
     let log = |line: String| lib.job_log(job, line);
     job.ctl.set_total(1);
@@ -212,6 +221,7 @@ pub(super) fn ai_fields(lib: &Library, job: &Job, id: i64) -> Result<String, Str
     Ok(msg)
 }
 
+/// Ask the AI for a path pattern that fits a folder's archives.
 pub(super) fn ai_pattern(lib: &Library, job: &Job, folder: &str, ids: &[i64]) -> Result<String, String> {
     let log = |line: String| lib.job_log(job, line);
     job.ctl.set_total(1);

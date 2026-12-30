@@ -22,11 +22,13 @@ use crate::ahead;
 use crate::thumbstore::ThumbStore;
 use crate::winpath::WinPath;
 
+/// The name of the sidecar in an archive's folder.
 pub const METADATA_FILENAME: &str = "METADATA.7z";
 const JSON_MEMBER: &str = "metadata.json";
 const THUMBS_DIR: &str = "thumbnails";
 const SCHEMA_VERSION: i64 = 1;
 
+/// Why a sidecar could not be written or read.
 #[derive(Debug)]
 pub enum SidecarError {
     Db(rusqlite::Error),

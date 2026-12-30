@@ -12,6 +12,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior};
 /// on: opening one takes longer than most of its sections.
 const MAX_IDLE: usize = 16;
 
+/// Connections to one database, reused.
 pub struct Pool {
     path: PathBuf,
     idle: Mutex<Vec<Connection>>,
@@ -28,6 +29,7 @@ impl Pool {
         Pool { path: path.to_path_buf(), idle: Mutex::new(Vec::new()) }
     }
 
+    /// The database file.
     pub fn path(&self) -> &Path {
         &self.path
     }

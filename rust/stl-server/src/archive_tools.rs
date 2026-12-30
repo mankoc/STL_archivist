@@ -247,12 +247,14 @@ pub fn delete_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), ids: &[i
     Ok((done.len(), failed, paths))
 }
 
+/// A file of an archive that causes a warning.
 #[derive(Serialize, ToSchema)]
 pub struct WarningMember {
     pub name: String,
     pub size: Option<u64>,
 }
 
+/// One warning of a model and what causes it.
 #[derive(Serialize, ToSchema)]
 pub struct WarningSection {
     pub warning: String,
@@ -263,6 +265,7 @@ pub struct WarningSection {
     pub note: Option<String>,
 }
 
+/// Why a model has its warnings.
 #[derive(Serialize, ToSchema)]
 pub struct WarningDetails {
     pub sections: Vec<WarningSection>,

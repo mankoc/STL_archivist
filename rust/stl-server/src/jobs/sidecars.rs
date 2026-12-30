@@ -19,6 +19,7 @@ fn sidecar_folders(lib: &Library, job: &Job) -> Result<Vec<String>, String> {
     Ok(folders)
 }
 
+/// Write the sidecar of every folder with records.
 pub(super) fn generate_sidecars(lib: &Library, job: &Job) -> Result<String, String> {
     let settings = LibrarySettings::load(&lib.config.data_dir);
     if !settings.sidecars_enabled() {
@@ -60,6 +61,7 @@ pub(super) fn generate_sidecars(lib: &Library, job: &Job) -> Result<String, Stri
     Ok(msg)
 }
 
+/// Delete the sidecars of every folder with records.
 pub(super) fn remove_sidecars(lib: &Library, job: &Job) -> Result<String, String> {
     let folders = sidecar_folders(lib, job)?;
     let mut removed = 0usize;
@@ -116,6 +118,8 @@ fn folders_with_sidecars(roots: &[String], job: &Job) -> Vec<std::path::PathBuf>
     found
 }
 
+/// Go through the sidecars below the crawled folders: rewrite those out of date, delete useless
+/// ones.
 pub(super) fn clean_sidecars(lib: &Library, job: &Job) -> Result<String, String> {
     let settings = LibrarySettings::load(&lib.config.data_dir);
     // Folders with records, by their case-folded spelling: the stored spelling and
@@ -219,6 +223,7 @@ fn clean_sidecar(lib: &Library, settings: &LibrarySettings, dir: &Path, path: &P
     }))
 }
 
+/// Make a backup; a scheduled one also lets old scheduled ones go.
 pub(super) fn backup(lib: &Library, job: &Job, scheduled: bool) -> Result<String, String> {
     let name = if scheduled { crate::backup_schedule::scheduled_name() } else { crate::api::backups::new_name() };
     let dir = crate::api::backups::dir(&lib.config.data_dir);

@@ -12,14 +12,17 @@ pub struct Pairs<S> {
 }
 
 impl<S> Pairs<S> {
+    /// The number of pairs.
     pub fn len(&self) -> usize {
         self.i.len()
     }
 
+    /// There are no pairs.
     pub fn is_empty(&self) -> bool {
         self.i.is_empty()
     }
 
+    /// Add the pair of items `i` and `j`.
     pub(crate) fn push(&mut self, i: usize, j: usize, score: S) {
         self.i.push(i as u32);
         self.j.push(j as u32);

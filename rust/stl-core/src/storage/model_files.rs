@@ -37,6 +37,7 @@ pub fn add_images(tx: &Transaction, model_id: i64, filenames: &[String]) -> Resu
         .collect()
 }
 
+/// Store the thumbnails of images as `(image id, thumbnail reference)`.
 pub fn set_image_thumbnails(tx: &Transaction, items: &[(i64, String)]) -> Result<()> {
     let mut st = tx.prepare("UPDATE images SET thumbnail_path = ?2 WHERE id = ?1")?;
     for (id, path) in items {
@@ -71,6 +72,7 @@ pub struct SortSource {
     pub release: Option<String>,
 }
 
+/// What *Sort files* needs of the given models, by id.
 pub fn sort_sources(conn: &Connection, ids: &[i64]) -> Result<Vec<SortSource>> {
     let json = super::id_json(ids);
     let mut st = conn.prepare(&format!(
@@ -88,6 +90,7 @@ pub fn sort_sources(conn: &Connection, ids: &[i64]) -> Result<Vec<SortSource>> {
 pub(crate) const SORT_COLUMNS: &str = "m.id, m.title, m.source, m.creator, m.release_year, m.release_month, m.url, \
      m.sequence, scu.name, col.name, sub.name, rel.name";
 
+/// The tables that hold the names [`sort_sources`] reads.
 pub(crate) const SORT_JOINS: &str = "LEFT JOIN sculptors scu ON m.sculptor_id = scu.id \
      LEFT JOIN collections col ON m.collection_id = col.id \
      LEFT JOIN subcollections sub ON m.subcollection_id = sub.id \
@@ -132,6 +135,7 @@ pub fn set_archive_paths(tx: &Transaction, items: &[(i64, String)], fallback_roo
 /// (archive deletion and its trash recovery sidecar).
 pub type DeletionRow = (i64, Option<String>, Option<String>, Option<String>, Option<String>);
 
+/// What deleting the given models' archives needs to know of them, by id.
 pub fn deletion_rows(conn: &Connection, ids: &[i64]) -> Result<Vec<DeletionRow>> {
     let json = super::id_json(ids);
     let mut st = conn.prepare(&format!(

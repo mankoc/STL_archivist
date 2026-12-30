@@ -49,6 +49,7 @@ use std::sync::Once;
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
+/// A database operation's result.
 pub type Result<T> = rusqlite::Result<T>;
 
 /// Register sqlite-vec for every connection this process opens (once).

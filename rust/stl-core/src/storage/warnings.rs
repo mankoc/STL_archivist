@@ -16,6 +16,7 @@ use super::names::{WARNING_MISMATCH, WARNING_NEEDS};
 use crate::rules::{WARNING_NESTED, WARNING_NO_IMAGES, WARNING_NO_PRINTABLE, WARNING_PRESUPPORTED};
 
 const PRESUPPORTED: &str = "presupported";
+/// The name clients use for [`crate::rules::WARNING_NO_IMAGES`].
 pub const NO_IMAGES: &str = "no_images";
 const NESTED: &str = "nested";
 const NO_PRINTABLE: &str = "no_printable";

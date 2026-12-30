@@ -57,6 +57,7 @@ pub fn utc_now_text() -> String {
     )
 }
 
+/// Why an edit was refused.
 #[derive(Debug)]
 pub enum EditError {
     Db(rusqlite::Error),

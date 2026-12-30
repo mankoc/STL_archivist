@@ -14,6 +14,7 @@ const LEAST: u64 = 16 << 10;
 const END: u64 = 128 << 10;
 /// What is expected is read along when no more than this lies before it, and this much in all.
 const GAP: u64 = 256 << 10;
+/// The most bytes one request takes.
 pub(crate) const MOST: u64 = 8 << 20;
 
 /// A file, with the part of it that was read last in memory.

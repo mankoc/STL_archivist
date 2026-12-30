@@ -10,6 +10,7 @@ use std::fmt;
 
 use unicode_normalization::UnicodeNormalization;
 
+/// A path below a library folder's root, in its one stored spelling: `/` separators, NFC, no `..`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RelPath(String);
 

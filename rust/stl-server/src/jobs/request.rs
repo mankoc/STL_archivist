@@ -322,6 +322,7 @@ impl JobRequest {
         brief
     }
 
+    /// The name of the kind of job, as clients spell it.
     pub fn kind(&self) -> &'static str {
         match self {
             JobRequest::Crawl { .. } => "crawl",
@@ -418,6 +419,7 @@ impl JobRequest {
         }
     }
 
+    /// The job changes nothing in the library.
     pub fn read_only(&self) -> bool {
         matches!(
             self,
