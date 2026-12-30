@@ -37,10 +37,11 @@ import {
   type Relocation,
   relocationText,
 } from "./libraries";
+import { showError } from "../notify";
+import { LIBRARIES_QUERY, postJob } from "./queries";
 
 const ADD_HASH = "#/libraries/add";
 
-const fail = (title: string) => (err: unknown) => notifications.show({ color: "red", title, message: (err as Error).message });
 
 /** What is being removed: a whole library, or one of its folders. */
 type Removal = { lib: LibraryInfo; folder?: LibraryFolder };
@@ -69,7 +70,7 @@ export function LibrariesCard({ editor, onCrawl, start }: {
   start: (r: JobRequest) => Promise<void>;
 }) {
   const queryClient = useQueryClient();
-  const libs = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
+  const libs = useQuery(LIBRARIES_QUERY);
   const all = libs.data ?? [];
   const refresh = () => reloadAfterWrite(queryClient, ["libraries"]);
   const { dialog, open, close } = useDialog<Dialog>();
@@ -106,7 +107,7 @@ export function LibrariesCard({ editor, onCrawl, start }: {
     try {
       unwrap(await api.PATCH("/api/libraries/{id}", { params: { path: { id } }, body: { name } }));
     } catch (err) {
-      fail("Library")(err);
+      showError(err, "Library");
     }
     await refresh();
   };
@@ -114,7 +115,7 @@ export function LibrariesCard({ editor, onCrawl, start }: {
     try {
       unwrap(await api.PATCH("/api/libraries/folders/{id}", { params: { path: { id } }, body }));
     } catch (err) {
-      fail("Library folder")(err);
+      showError(err, "Library folder");
     }
     await refresh();
   };
@@ -310,7 +311,7 @@ export function LibrariesCard({ editor, onCrawl, start }: {
           if (!f) return;
           const rel = relativeTo(f.root, path);
           if (rel === null) {
-            fail("Exclude a folder")(new Error(`Choose a folder inside ${f.root}`));
+            showError(new Error(`Choose a folder inside ${f.root}`), "Exclude a folder");
             return;
           }
           setExclusion({ folder: f, rel });
@@ -328,7 +329,7 @@ export function LibrariesCard({ editor, onCrawl, start }: {
             const f = folderAt(l, path);
             if (f) onCrawl(f.root, f.pattern ?? "");
           } catch (err) {
-            fail(into ? `Add a folder to ${into.name}` : "Add library")(err);
+            showError(err, into ? `Add a folder to ${into.name}` : "Add library");
           }
         }}
       />
@@ -398,7 +399,7 @@ export function LibrariesCard({ editor, onCrawl, start }: {
                     if (r.folder) unwrap(await api.POST("/api/libraries/folders/{id}/remove", { params: { path: { id: r.folder.id } } }));
                     else unwrap(await api.POST("/api/libraries/{id}/remove", { params: { path: { id: r.lib.id } } }));
                   } catch (err) {
-                    fail("Remove")(err);
+                    showError(err, "Remove");
                   }
                   await refresh();
                 }}
@@ -500,7 +501,7 @@ function MoveFolder({ folder, onClose }: { folder: LibraryFolder; onClose: () =>
 
   const submit = async (apply: boolean) => {
     try {
-      const j = unwrap(await api.POST("/api/jobs", { body: { kind: "relocate_library", id: folder.id, root: root.trim(), apply, fix_case: fixCase } }));
+      const j = await postJob({ kind: "relocate_library", id: folder.id, root: root.trim(), apply, fix_case: fixCase });
       if (apply) {
         notifications.show({ message: `Moving ${folder.root}: follow the job on the right.` });
         onClose();
@@ -508,7 +509,7 @@ function MoveFolder({ folder, onClose }: { folder: LibraryFolder; onClose: () =>
         setCheckJob(j.id);
       }
     } catch (err) {
-      fail("Move folder")(err);
+      showError(err, "Move folder");
     }
   };
 

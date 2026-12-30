@@ -11,8 +11,9 @@ import { api, unwrap } from "../api/client";
 import { EMPTY } from "../browser/filters";
 import { useUser } from "../auth/user";
 import { PALETTE_KEY } from "../browser/shortcuts";
-import { addJob, type Job } from "../jobs/jobs";
 import { modelHash, type PaletteItem, type PaletteRun, paletteItems } from "./palette";
+import { showError } from "../notify";
+import { LIBRARIES_QUERY, startJob } from "../jobs/queries";
 
 /** Models listed for a query. */
 const MODELS = 8;
@@ -22,7 +23,7 @@ export function CommandPalette() {
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const [debounced] = useDebouncedValue(query.trim(), 250);
-  const libraries = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")), enabled: user.role !== "viewer" });
+  const libraries = useQuery({ ...LIBRARIES_QUERY, enabled: user.role !== "viewer" });
   const models = useQuery({
     queryKey: ["palette", debounced],
     enabled: debounced.length >= 2,
@@ -41,11 +42,10 @@ export function CommandPalette() {
     else if ("model" in r) location.hash = modelHash(r.model);
     else {
       try {
-        const job = unwrap(await api.POST("/api/jobs", { body: r.job }));
-        queryClient.setQueryData<Job[]>(["jobs"], (old) => addJob(old, job));
+        await startJob(queryClient, r.job);
         notifications.show({ title: r.title, message: "Started: follow it on the Jobs page." });
       } catch (err) {
-        notifications.show({ color: "red", title: "Could not start", message: (err as Error).message });
+        showError(err, "Could not start");
       }
     }
   };

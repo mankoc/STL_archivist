@@ -7,17 +7,16 @@ import {
   ActionIcon, Alert, Anchor, Badge, Box, Button, Card, Checkbox, Group, Modal, NumberInput, Pagination, Progress, SegmentedControl,
   SimpleGrid, Stack, Table, Tabs, Text, TextInput, Tooltip,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { IconTrash } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
 
-import { api, unwrap } from "../api/client";
+import { api } from "../api/client";
 import { hasRole, useUser } from "../auth/user";
 import { DetailPane } from "../browser/DetailPane";
 import { PathText } from "../PathText";
 import { formatSize } from "../format";
-import { addJob, type Job, type JobRequest, isActive, percent, progressText } from "../jobs/jobs";
+import { type JobRequest, isActive, percent, progressText } from "../jobs/jobs";
 import { SETTINGS_QUERY } from "../settings/librarySettings";
 import { type GroupRemover, ResolveGroups } from "./ResolveGroups";
 import {
@@ -25,10 +24,10 @@ import {
   scoreLabel, sortPairs,
 } from "./duplicates";
 import { count } from "../plural";
+import { errorText, showError } from "../notify";
+import { jobResultQuery, JOBS_QUERY, startJob } from "../jobs/queries";
 
 type Compare = number[];
-
-const JOBS_QUERY = { queryKey: ["jobs"], queryFn: async () => unwrap(await api.GET("/api/jobs")) };
 
 /** An archive as a result list shows it. */
 type Target = { id: number; title: string | null | undefined; path?: string | null };
@@ -100,11 +99,10 @@ function useRemover(): { remover: Remover; confirm: ReactNode } {
   const trash = s?.use_trash_folder && s.trash_folder_path ? s.trash_folder_path : null;
   const removeMany = async (ids: number[]) => {
     try {
-      const created = unwrap(await api.POST("/api/jobs", { body: { kind: "delete_files", ids } }));
-      queryClient.setQueryData<Job[]>(["jobs"], (old) => addJob(old, created));
+      const created = await startJob(queryClient, { kind: "delete_files", ids });
       setQueued((q) => new Map([...q, ...ids.map((id) => [id, created.id] as const)]));
     } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
+      showError(err);
     }
   };
   const remover: Remover = {
@@ -145,18 +143,16 @@ function useFinder(finder: Finder) {
   const job = latestJob(jobs.data, finder);
   const done = job?.state === "done" || job?.state === "cancelled";
   const detail = useQuery({
-    queryKey: ["job-result", job?.id],
-    queryFn: async () => unwrap(await api.GET("/api/jobs/{id}", { params: { path: { id: job!.id } } })),
+    ...jobResultQuery(job?.id),
     enabled: job != null && done,
   });
   const [error, setError] = useState<string | null>(null);
   const start = async (request: JobRequest) => {
     setError(null);
     try {
-      const created = unwrap(await api.POST("/api/jobs", { body: request }));
-      queryClient.setQueryData<Job[]>(["jobs"], (old) => addJob(old, created));
+      await startJob(queryClient, request);
     } catch (err) {
-      setError((err as Error).message);
+      setError(errorText(err));
     }
   };
   const cancel = async () => {

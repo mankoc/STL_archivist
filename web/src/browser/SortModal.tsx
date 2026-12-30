@@ -13,6 +13,8 @@ import { PatternChips } from "./PatternChips";
 import { PatternTools } from "./PatternTools";
 import classes from "./SortModal.module.css";
 import { count } from "../plural";
+import { LIBRARIES_QUERY, postJob } from "../jobs/queries";
+import { errorText } from "../notify";
 
 const PATTERN_KEY = "stl.sort.pattern";
 const TARGET_KEY = "stl.sort.target";
@@ -75,7 +77,7 @@ export function SortModal({ ids, opened, onClose }: { ids: number[]; opened: boo
   const [pattern, setPattern] = useState(() => stored(PATTERN_KEY, "{collection}/{creator}/{title}"));
   // Typed or picked here: choosing another target no longer replaces it.
   const [patternChosen, setPatternChosen] = useState(false);
-  const libraries = useQuery({ queryKey: ["libraries"], queryFn: async () => unwrap(await api.GET("/api/libraries")) });
+  const libraries = useQuery(LIBRARIES_QUERY);
   const [missing, setMissing] = useState(storedMissing);
   const [picker, setPicker] = useState(false);
   const [rows, setRows] = useState<Schemas["SortRow"][] | null>(null);
@@ -113,16 +115,16 @@ export function SortModal({ ids, opened, onClose }: { ids: number[]; opened: boo
       }
     } catch (err) {
       setRows(null);
-      setError((err as Error).message);
+      setError(errorText(err));
     }
   };
   const move = async () => {
     try {
-      unwrap(await api.POST("/api/jobs", { body: { kind: "sort_files", ids, target_dir: target, pattern, missing: missingValue(missing) } }));
+      await postJob({ kind: "sort_files", ids, target_dir: target, pattern, missing: missingValue(missing) });
       notifications.show({ message: "Moving the archives: follow it on the Jobs page" });
       onClose();
     } catch (err) {
-      setError((err as Error).message);
+      setError(errorText(err));
     }
   };
 

@@ -147,6 +147,9 @@
   The installer holds the same files as before.
 - **Web tests on a busy computer (development):** a test may take 30 s instead of 5 before it counts as hanging. Beside a
   compiler that uses every processor, one could stand still that long and fail.
+- **Tidier web client (development):** the error notice, the job and library queries, starting a job and the clock of a
+  running job are each written once instead of in up to 50 places. An error the desktop shell reports as plain text now
+  always shows its text.
 
 ## 2026.52.2 — 2026-12-27
 

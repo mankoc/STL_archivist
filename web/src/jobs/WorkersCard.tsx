@@ -3,7 +3,6 @@
 // this computer one of them. The components it computes with are downloaded
 // in Settings → Components.
 import { Alert, Anchor, Badge, Card, Divider, Group, Stack, Switch, Text, Title } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -11,8 +10,9 @@ import { api, unwrap } from "../api/client";
 import { inDesktopShell, startWorker, stopWorker, workerState } from "../desktop";
 import { HelpLink } from "../help/HelpPage";
 import { modeText, workerSummary } from "./workers";
+import { showError } from "../notify";
 
-const fail = (err: unknown) => notifications.show({ color: "red", title: "Compute worker", message: (err as Error).message });
+const fail = (err: unknown) => showError(err, "Compute worker");
 
 export function WorkersCard({ editor }: { editor: boolean }) {
   const queryClient = useQueryClient();

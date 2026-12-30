@@ -14,22 +14,15 @@ import { jobFromHash } from "./notices";
 import classes from "./JobsPage.module.css";
 import { useShortPath } from "../paths";
 import { count as counted } from "../plural";
-
-function useNow(active: boolean) {
-  const [now, setNow] = useState(() => Date.now() / 1000);
-  useEffect(() => {
-    if (!active) return;
-    const t = setInterval(() => setNow(Date.now() / 1000), 1000);
-    return () => clearInterval(t);
-  }, [active]);
-  return now;
-}
+import { showError } from "../notify";
+import { useNow } from "../useNow";
+import { JOBS_QUERY } from "./queries";
 
 export function JobsPage() {
   const short = useShortPath();
   const user = useUser();
   const editor = hasRole(user, "editor");
-  const jobs = useQuery({ queryKey: ["jobs"], queryFn: async () => unwrap(await api.GET("/api/jobs")) });
+  const jobs = useQuery(JOBS_QUERY);
   // A notice's "Open result" names the job in the address (`#/jobs?job=12`).
   const [selected, setSelected] = useState<number | null>(() => jobFromHash(location.hash));
   useEffect(() => {
@@ -50,7 +43,7 @@ export function JobsPage() {
       notifications.show({ message: count ? `Cleared ${counted(count, "finished job")}` : "Nothing to clear: the jobs left hold results" });
       await queryClient.invalidateQueries({ queryKey: ["jobs"] });
     } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
+      showError(err);
     }
   };
 

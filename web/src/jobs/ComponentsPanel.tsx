@@ -4,9 +4,8 @@
 // worker — unless the worker uses the same folder (a local library), when the
 // server's list already is the worker's.
 import { Alert, Button, Card, Code, Group, Progress, Stack, Text, Title } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import { api, unwrap } from "../api/client";
 import { changeWorkerComponents, inDesktopShell, pickWorkerFolder, workerComponents, workerInstallState } from "../desktop";
@@ -15,34 +14,24 @@ import { HelpLink } from "../help/HelpPage";
 import { ComponentsCard } from "./ComponentsCard";
 import { ComponentsTable, GpuLine } from "./ComponentsTable";
 import { sameFolder } from "./components";
-import { addJob, type Job, type JobRequest } from "./jobs";
 import { JobLog } from "./JobsPage";
 import { installProgress } from "./workers";
+import { showError } from "../notify";
+import { useStartJob } from "./useStartJob";
 
-const fail = (err: unknown) => notifications.show({ color: "red", title: "Components", message: (err as Error).message });
+const fail = (err: unknown) => showError(err, "Components");
 
 export function ComponentsPanel({ admin }: { admin: boolean }) {
   const queryClient = useQueryClient();
   const desktop = inDesktopShell();
-  const jobs = useQuery({ queryKey: ["jobs"], queryFn: async () => unwrap(await api.GET("/api/jobs")), enabled: admin });
+  const { jobs, start, current } = useStartJob({ errorTitle: "Components", enabled: admin });
   const server = useQuery({ queryKey: ["components-dir"], queryFn: async () => unwrap(await api.GET("/api/components")).data_dir, enabled: admin });
   const local = useQuery({ queryKey: ["worker-components"], queryFn: workerComponents, enabled: desktop });
-  const [last, setLast] = useState<number | null>(null);
-  const start = async (request: JobRequest) => {
-    try {
-      const job = unwrap(await api.POST("/api/jobs", { body: request }));
-      queryClient.setQueryData<Job[]>(["jobs"], (old) => addJob(old, job));
-      setLast(job.id);
-    } catch (err) {
-      fail(err);
-    }
-  };
-  const current = (jobs.data ?? []).find((j) => j.id === last);
   const shared = sameFolder(server.data, local.data?.data_dir);
 
   return (
     <Stack gap="md" maw={980}>
-      {admin && <ComponentsCard jobs={jobs.data} start={start} />}
+      {admin && <ComponentsCard jobs={jobs} start={start} />}
       {current && <JobLog id={current.id} job={current} />}
       {desktop && (
         <Card withBorder data-testid="local-components-card">

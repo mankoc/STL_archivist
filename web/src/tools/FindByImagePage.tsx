@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { postForm, type Schemas } from "../api/client";
 import { DetailPane } from "../browser/DetailPane";
 import { count } from "../plural";
+import { errorText } from "../notify";
 
 type Result = Schemas["SearchResult"];
 
@@ -47,7 +48,7 @@ export function FindByImagePage() {
       } catch (err) {
         if (current) {
           setResult(null);
-          setError((err as Error).message);
+          setError(errorText(err));
         }
       } finally {
         if (current) setBusy(false);

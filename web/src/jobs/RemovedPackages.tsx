@@ -8,6 +8,7 @@ import { useState } from "react";
 import { api, unwrap } from "../api/client";
 import { reloadAfterWrite } from "../api/events";
 import { packageLabel, restoredMessage } from "./removed";
+import { showError } from "../notify";
 
 /** Put a package's records back, with a notice. */
 export async function restorePackage(queryClient: QueryClient, id: string): Promise<void> {
@@ -16,7 +17,7 @@ export async function restorePackage(queryClient: QueryClient, id: string): Prom
     notifications.show({ title: "Restore", color: r.skipped.length ? "yellow" : undefined, message: restoredMessage(r) });
     await reloadAfterWrite(queryClient, ["ids", "rows", "tree", "removed"]);
   } catch (err) {
-    notifications.show({ color: "red", title: "Could not restore", message: (err as Error).message });
+    showError(err, "Could not restore");
   }
 }
 
@@ -64,7 +65,7 @@ export function RemovedCard({ editor }: { editor: boolean }) {
       unwrap(await api.DELETE("/api/maintenance/removed/{id}", { params: { path: { id } } }));
       await queryClient.invalidateQueries({ queryKey: ["removed"] });
     } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
+      showError(err);
     } finally {
       setBusy(null);
     }

@@ -9,6 +9,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { api, unwrap } from "../api/client";
 import { formatSize } from "../format";
 import { count } from "../plural";
+import { errorText } from "../notify";
 
 export function FolderPicker(props: { opened: boolean; onClose: () => void; onPick: (path: string) => void; canCreate?: boolean; start?: string }) {
   const [path, setPath] = useState("");
@@ -29,7 +30,7 @@ export function FolderPicker(props: { opened: boolean; onClose: () => void; onPi
       const made = unwrap(await api.POST("/api/files/folder", { body: { parent: path, name: newName ?? "" } }));
       go(made.path);
     } catch (err) {
-      setCreateError((err as Error).message);
+      setCreateError(errorText(err));
     }
   };
   const listing = useQuery({

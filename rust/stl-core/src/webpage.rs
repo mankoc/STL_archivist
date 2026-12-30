@@ -170,7 +170,7 @@ fn absolute(base: Option<&url::Url>, images: &[String]) -> Vec<String> {
 }
 
 /// The pictures in the attribute `attr` of the nodes `selector`, in their largest form
-/// (\`_xs\` thumbnails named as the full picture; the first URL of a srcset).
+/// (`_xs` thumbnails named as the full picture; the first URL of a srcset).
 fn pictures(doc: &Document, selector: &str, attrs: &[&str]) -> Vec<String> {
     doc.select(selector)
         .nodes()

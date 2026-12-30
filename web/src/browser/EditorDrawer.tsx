@@ -12,6 +12,8 @@ import { StickyActions } from "../shell/StickyActions";
 import { formOf, mergeAiFields } from "./aiFields";
 import { uniqueOptions } from "./suggest";
 import { WebImportDialog } from "./WebImportDialog";
+import { showError } from "../notify";
+import { jobResultQuery, JOBS_QUERY, postJob } from "../jobs/queries";
 
 type Form = Required<Schemas["EditorSave"]>;
 
@@ -52,11 +54,10 @@ export function EditorDrawer({ id, onClose }: { id: number | null; onClose: () =
   const [aiJob, setAiJob] = useState<number | null>(null);
   const formRef = useRef(form);
   formRef.current = form;
-  const jobs = useQuery({ queryKey: ["jobs"], queryFn: async () => unwrap(await api.GET("/api/jobs")), enabled: aiJob != null });
+  const jobs = useQuery({ ...JOBS_QUERY, enabled: aiJob != null });
   const job = (jobs.data ?? []).find((j) => j.id === aiJob);
   const aiResult = useQuery({
-    queryKey: ["job-result", aiJob],
-    queryFn: async () => unwrap(await api.GET("/api/jobs/{id}", { params: { path: { id: aiJob! } } })),
+    ...jobResultQuery(aiJob),
     enabled: job?.state === "done",
   });
   useEffect(() => {
@@ -75,9 +76,9 @@ export function EditorDrawer({ id, onClose }: { id: number | null; onClose: () =
   }, [aiResult.data, id]);
   const askAi = async () => {
     try {
-      setAiJob(unwrap(await api.POST("/api/jobs", { body: { kind: "ai_fields", id: id! } })).id);
+      setAiJob((await postJob({ kind: "ai_fields", id: id! })).id);
     } catch (err) {
-      notifications.show({ color: "red", title: "AI data", message: (err as Error).message });
+      showError(err, "AI data");
     }
   };
   useEffect(() => setAiJob(null), [id]);
@@ -93,7 +94,7 @@ export function EditorDrawer({ id, onClose }: { id: number | null; onClose: () =
       await reloadAfterWrite(queryClient, ["rows", "tree", "model", "editor", "lookups"]);
       onClose();
     } catch (err) {
-      notifications.show({ color: "red", title: "Could not save", message: (err as Error).message });
+      showError(err, "Could not save");
     } finally {
       setSaving(false);
     }

@@ -11,7 +11,7 @@ export type Overlay =
   /** *Set pattern…* for a folder (the Folders tab's bar, the Path section's menu). */
   | { kind: "setPattern"; folder: string }
   | { kind: "aiTagger" }
-  /** The models the AI check is about; \`editing\`: the editor open over it. */
+  /** The models the AI check is about; `editing`: the editor open over it. */
   | { kind: "aiCheck"; ids: number[]; editing?: number }
   | { kind: "confirmRemove" }
   | { kind: "confirmDelete" }
@@ -29,7 +29,7 @@ export type OverlayKind = Overlay["kind"];
 
 export type OverlayAction =
   | { type: "open"; overlay: Overlay }
-  /** Close \`kind\` if it is what is open: a menu closing after one of its items opened a dialog leaves the dialog. */
+  /** Close `kind` if it is what is open: a menu closing after one of its items opened a dialog leaves the dialog. */
   | { type: "close"; kind: OverlayKind }
   /** The editor: over the AI check when that is open, else on its own. */
   | { type: "edit"; id: number }
@@ -50,7 +50,7 @@ export function overlayReducer(state: Overlay | null, action: OverlayAction): Ov
   }
 }
 
-/** The overlay of \`kind\`, if it is the one open. */
+/** The overlay of `kind`, if it is the one open. */
 export function shown<K extends OverlayKind>(state: Overlay | null, kind: K): Extract<Overlay, { kind: K }> | null {
   return state?.kind === kind ? (state as Extract<Overlay, { kind: K }>) : null;
 }

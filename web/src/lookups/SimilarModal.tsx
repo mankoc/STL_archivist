@@ -1,12 +1,12 @@
 // Merge similar: the near-duplicates of a lookup or of the creators, each pair
 // merged with one click on the name to keep.
 import { Button, Group, Loader, Modal, NumberInput, ScrollArea, Select, Stack, Table, Text } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, type Schemas, unwrap } from "../api/client";
 import { defaultThreshold, METHODS, type Method, thresholdLabel, thresholdRange, usedFirst } from "./similar";
+import { showError } from "../notify";
 
 type Name = Schemas["SimilarName"];
 
@@ -41,7 +41,7 @@ export function SimilarModal({ kind, label, opened, onClose, onMerged }: Props) 
       await merge(kind, keep, remove);
       await onMerged();
     } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
+      showError(err);
     }
     setBusy(false);
   };

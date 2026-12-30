@@ -10,6 +10,7 @@ import { api, unwrap } from "../api/client";
 import { reloadAfterWrite } from "../api/events";
 import type { EditorForm } from "./aiFields";
 import { applyWebChoices, type WebChoice, webChoices, type WebPage } from "./webImport";
+import { errorText, showError } from "../notify";
 
 /** A picture on the web, through the server (the page shows only its own server's pictures). */
 function WebPicture({ url }: { url: string }) {
@@ -71,7 +72,7 @@ export function WebImportDialog({
       setChoices(webChoices(form, p));
       setPictures(new Set(p.images));
     } catch (err) {
-      setError((err as Error).message);
+      setError(errorText(err));
       setShowSource(true);
     } finally {
       setBusy(false);
@@ -97,7 +98,7 @@ export function WebImportDialog({
       }
       onClose();
     } catch (err) {
-      notifications.show({ color: "red", title: "From web page", message: (err as Error).message });
+      showError(err, "From web page");
     } finally {
       setBusy(false);
     }

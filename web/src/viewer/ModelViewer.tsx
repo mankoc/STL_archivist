@@ -32,8 +32,8 @@ import {
   COLORS, currentOf, type FileStyle, folderState, MATERIALS, restyle, stepFile, styleOf, toggleFile, toggleFiles, viewImageName,
 } from "./state";
 import { type FileStatus, ViewerCanvas, type ViewerHandle } from "./ViewerCanvas";
+import { showError } from "../notify";
 
-const notify = (e: unknown) => notifications.show({ color: "red", message: String(e) });
 const leaf = (name: string) => name.split("/").pop() ?? name;
 
 export function ModelViewer({ id, title, file, clientPath, onAddImage, onClose }: {
@@ -100,7 +100,7 @@ export function ModelViewer({ id, title, file, clientPath, onAddImage, onClose }
       await onAddImage(new File([png], viewImageName(current), { type: "image/png" }));
       notifications.show({ message: "The view was added to the model's images." });
     } catch (e) {
-      notifications.show({ color: "red", message: e instanceof Error ? e.message : String(e) });
+      showError(e);
     } finally {
       setAdding(false);
     }
@@ -146,7 +146,7 @@ export function ModelViewer({ id, title, file, clientPath, onAddImage, onClose }
     window.addEventListener("pointerup", up);
   };
 
-  const openHere = (name: string) => openInMeshPeek(clientPath!, name).catch(notify);
+  const openHere = (name: string) => openInMeshPeek(clientPath!, name).catch(showError);
   const canOpen = Boolean(clientPath && meshpeek.data?.program);
   const folder = current && current.includes("/") ? current.slice(0, current.lastIndexOf("/")) : null;
 

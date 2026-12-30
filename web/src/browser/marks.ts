@@ -6,6 +6,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { api, type Schemas, unwrap } from "../api/client";
 import { reloadAfterWrite } from "../api/events";
 import { count } from "../plural";
+import { showError } from "../notify";
 
 const refresh = (queryClient: QueryClient) => reloadAfterWrite(queryClient, ["rows", "tree", "model", "ids"]);
 
@@ -16,7 +17,7 @@ export async function markChecked(queryClient: QueryClient, ids: number[], needs
     notifications.show({ message: needsCheck ? `Marked ${count(r.models, "model")} to check.` : `Marked ${count(r.models, "model")} checked.` });
     await refresh(queryClient);
   } catch (err) {
-    notifications.show({ color: "red", message: (err as Error).message });
+    showError(err);
   }
 }
 
@@ -38,6 +39,6 @@ export async function setPrintMarks(queryClient: QueryClient, ids: number[], cha
     if (!quiet) notifications.show({ message: printMessage(change, r.models, r.to_print) });
     await refresh(queryClient);
   } catch (err) {
-    notifications.show({ color: "red", message: (err as Error).message });
+    showError(err);
   }
 }

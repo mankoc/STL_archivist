@@ -9,6 +9,8 @@ import { api, unwrap } from "../api/client";
 import { useShortPath } from "../paths";
 import { archives, renamePlan } from "./patterns";
 import classes from "./SortModal.module.css";
+import { errorText } from "../notify";
+import { postJob } from "../jobs/queries";
 
 /** Rows shown of each kind: a whole library can be selected. */
 const SHOWN = 200;
@@ -27,11 +29,11 @@ export function RenameModal({ ids, onClose }: { ids: number[]; onClose: () => vo
 
   const rename = async () => {
     try {
-      unwrap(await api.POST("/api/jobs", { body: { kind: "rename_files", ids: plan!.renames.map((r) => r.id) } }));
+      await postJob({ kind: "rename_files", ids: plan!.renames.map((r) => r.id) });
       notifications.show({ message: "Renaming the archives: follow it on the Jobs page" });
       onClose();
     } catch (err) {
-      setError((err as Error).message);
+      setError(errorText(err));
     }
   };
 

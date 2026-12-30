@@ -13,16 +13,17 @@ import { PathText } from "../PathText";
 import { percent } from "../jobs/jobs";
 import { type AiIssue, applyIssues, canApply, formOf } from "./aiFields";
 import { count } from "../plural";
+import { errorText, showError } from "../notify";
+import { jobResultQuery, JOBS_QUERY, postJob } from "../jobs/queries";
 
 export function AiCheckDrawer({ ids, opened, onClose, onEdit }: { ids: number[]; opened: boolean; onClose: () => void; onEdit: (id: number) => void }) {
   const queryClient = useQueryClient();
   const [jobId, setJobId] = useState<number | null>(null);
-  const jobs = useQuery({ queryKey: ["jobs"], queryFn: async () => unwrap(await api.GET("/api/jobs")), enabled: jobId != null });
+  const jobs = useQuery({ ...JOBS_QUERY, enabled: jobId != null });
   const job = (jobs.data ?? []).find((j) => j.id === jobId);
   const finished = job != null && (job.state === "done" || job.state === "failed" || job.state === "cancelled");
   const detail = useQuery({
-    queryKey: ["job-result", jobId],
-    queryFn: async () => unwrap(await api.GET("/api/jobs/{id}", { params: { path: { id: jobId! } } })),
+    ...jobResultQuery(jobId),
     enabled: finished,
   });
   const rows = useMemo(() => (detail.data?.result?.type === "ai_issues" ? detail.data.result.rows : []), [detail.data]);
@@ -48,9 +49,9 @@ export function AiCheckDrawer({ ids, opened, onClose, onEdit }: { ids: number[];
 
   const start = async () => {
     try {
-      setJobId(unwrap(await api.POST("/api/jobs", { body: { kind: "ai_check", ids } })).id);
+      setJobId((await postJob({ kind: "ai_check", ids })).id);
     } catch (err) {
-      notifications.show({ color: "red", title: "AI check", message: (err as Error).message });
+      showError(err, "AI check");
     }
   };
 
@@ -71,7 +72,7 @@ export function AiCheckDrawer({ ids, opened, onClose, onEdit }: { ids: number[];
         unwrap(await api.PUT("/api/models/{id}/editor", { params: { path: { id } }, body }));
         done.push(...list.map((l) => l.index));
       } catch (err) {
-        failed.push(`${list[0].issue.title}: ${(err as Error).message}`);
+        failed.push(`${list[0].issue.title}: ${errorText(err)}`);
       }
     }
     setApplied((a) => new Set([...a, ...done]));
