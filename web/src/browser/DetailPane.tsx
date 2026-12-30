@@ -22,7 +22,7 @@ import { DetailFacts } from "./DetailFacts";
 import { DetailImages, uploadImages } from "./DetailImages";
 import { DetailPrinting } from "./DetailPrinting";
 import { DetailSplit } from "./DetailSplit";
-import { presupportedFiles } from "./notPresupported";
+import { presupportedStl } from "./notPresupported";
 import { PointerMenu } from "./PointerMenu";
 import { toggleFiles } from "./removeFiles";
 import { WARNING_LABELS, warningLines } from "./warnings";
@@ -103,7 +103,7 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
   const path = (f.archive_path as string | null) ?? "";
   const title = (f.title as string) || baseName(path);
   const missing = f.is_missing === 1;
-  const presupported = removable && warnings.includes(WARNING_LABELS.presupported) ? presupportedFiles(files.data ?? []) : [];
+  const presupported = removable && warnings.includes(WARNING_LABELS.presupported) ? presupportedStl(files.data ?? []) : [];
   const fileCount = typeof f.file_count === "number" ? f.file_count : 0;
   const cover = viewable[0];
   const local = d.client_path ?? null;
@@ -115,7 +115,7 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
     setTab("files");
     setShowFile(file);
   };
-  // Tick the presupported files, beside those ticked already, and show them in the Files tab.
+  // Tick the presupported .stl files, beside those ticked already, and show them in the Files tab.
   const tickPresupported = () => {
     setTicks({ id, names: new Set([...ticked, ...presupported]) });
     setTab("files");
@@ -186,7 +186,7 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
             )}
             {presupported.length > 0 && (
               <Button size="compact-xs" variant="light" color="orange" mt={4} leftSection={<IconListCheck size={12} />} style={{ alignSelf: "flex-start" }} onClick={tickPresupported} data-testid="tick-presupported">
-                Select {presupported.length === 1 ? "the presupported file" : `the ${presupported.length} presupported files`}
+                Select {presupported.length === 1 ? "the presupported STL file" : `the ${presupported.length} presupported STL files`}
               </Button>
             )}
           </Stack>

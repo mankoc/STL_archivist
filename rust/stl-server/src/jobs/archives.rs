@@ -90,9 +90,9 @@ pub(super) fn delete_files(lib: &Library, job: &Job, ids: &[i64]) -> Result<Stri
 }
 
 /// Take files out of a model's archive.
-pub(super) fn remove_archive_files(lib: &Library, job: &Job, id: i64, names: &[String]) -> Result<String, String> {
+pub(super) fn remove_archive_files(lib: &Library, job: &Job, id: i64, names: &[String], check: bool) -> Result<String, String> {
     let log = |line: String| lib.job_log(job, line);
-    let (path, summary) = crate::archive_tools::remove_archive_files(lib, &job.ctl, &log, id, names)?;
+    let (path, summary) = crate::archive_tools::remove_archive_files(lib, &job.ctl, &log, id, names, check)?;
     job.touch_sidecars([path]);
     Ok(summary)
 }

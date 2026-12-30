@@ -2,6 +2,7 @@
 //! Rescan, Generate Thumbnails, Delete Files, and Warning Details; removing files from
 //! inside one archive.
 
+use std::collections::{HashMap, HashSet};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
@@ -208,7 +209,7 @@ pub fn check_supports(lib: &Library, ctl: &Control, log: &dyn Fn(String), ids: &
         }
         let record = lib.db.with(|c| jobs_db::rescan_state(c, id)).map_err(db_err)?;
         if let Some((Some(path), ..)) = record {
-            match look_for_supports(&path, ctl, &pool, &opts) {
+            match look_for_supports(&path, &|_| true, ctl, &pool, &opts) {
                 Ok((names, checked, unread)) => {
                     if unread > 0 {
                         log(format!("{}: {unread} .stl file(s) could not be read", file_name(&path)));
@@ -239,15 +240,16 @@ pub fn check_supports(lib: &Library, ctl: &Control, log: &dyn Fn(String), ids: &
     Ok(out)
 }
 
-/// The names in the archive at `path`, its `.stl` files that were looked at, and how many could not be.
-fn look_for_supports(path: &str, ctl: &Control, pool: &rayon::ThreadPool, opts: &Options) -> Result<(Vec<String>, Vec<supports::Checked>, usize), String> {
+/// The names in the archive at `path`, its `.stl` files that were looked at (of those `which` takes, by
+/// name), and how many could not be.
+fn look_for_supports(path: &str, which: &dyn Fn(&str) -> bool, ctl: &Control, pool: &rayon::ThreadPool, opts: &Options) -> Result<(Vec<String>, Vec<supports::Checked>, usize), String> {
     let path = stl_core::relpath::on_disk(path);
     let path = Path::new(&path);
     if !path.is_file() {
         return Err("archive not found".into());
     }
     let members = stl_core::archive::list_members(path).map_err(|e| e.to_string())?;
-    let wanted: Vec<&stl_core::archive::ArchiveMember> = members.iter().filter(|m| rules::is_stl(&m.name) && m.size != Some(0)).collect();
+    let wanted: Vec<&stl_core::archive::ArchiveMember> = members.iter().filter(|m| rules::is_stl(&m.name) && m.size != Some(0) && which(&m.name)).collect();
     let (mut checked, mut unread) = (Vec::new(), 0);
     let mut rest = wanted.as_slice();
     while !rest.is_empty() && !ctl.is_stopped() {
@@ -321,12 +323,46 @@ fn put_in_place(new: &Path, file: &Path, kept: PathBuf) -> Result<(), String> {
     })
 }
 
+/// Of the files `names` to remove from the archive at `path`, those to keep after all: the `.stl` files
+/// that count as presupported and in whose shape no supports are seen, or that cannot be read. Each
+/// is logged. Files of other types cannot be checked, and one not taken for presupported was
+/// chosen for another reason: both go.
+fn without_supports(lib: &Library, ctl: &Control, log: &dyn Fn(String), path: &str, names: &[String], (marks, settings, opts): (&Marks, &LibrarySettings, &Options)) -> Result<HashSet<String>, String> {
+    let presupported = |n: &str| !marks.dismissed.contains(n) && (marks.found.contains_key(n) || rules::looks_presupported(n, &opts.patterns));
+    let asked: HashSet<&str> = names.iter().map(String::as_str).filter(|n| rules::is_stl(n) && presupported(n)).collect();
+    if asked.is_empty() {
+        return Ok(HashSet::new());
+    }
+    log(format!("Checking {} presupported file(s) for supports…", asked.len()));
+    let pool = ahead::workers(lib.job_workers(settings)).map_err(|e| e.to_string())?;
+    let (members, checked, _) = look_for_supports(path, &|n| asked.contains(n), ctl, &pool, opts)?;
+    if ctl.is_stopped() {
+        return Err("nothing was removed".into());
+    }
+    let seen: HashMap<&str, bool> = checked.iter().map(|c| (c.name.as_str(), c.supports)).collect();
+    let mut keep = HashSet::new();
+    // A name the archive does not have is left to the removal, which refuses it.
+    for name in members.into_iter().filter(|n| asked.contains(n.as_str())) {
+        let why = match seen.get(name.as_str()) {
+            Some(true) => continue,
+            Some(false) => "no supports seen",
+            None => "could not be read",
+        };
+        if !keep.contains(&name) {
+            log(format!("Kept, {why}: {name}"));
+            keep.insert(name);
+        }
+    }
+    Ok(keep)
+}
+
 /// Remove the files `names` from inside a model's archive: a new archive without them is
 /// written beside it, checked, and put in its place; then the record follows (file list,
 /// hash, warnings, the images made from the files). The whole archive as it was always goes to
 /// the trash folder, whatever *use trash folder* says of deleted archives. Needs that folder and
-/// *allow archive edit* in the library settings. Returns the archive's path and what was done.
-pub fn remove_archive_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), id: i64, names: &[String]) -> Result<(String, String), String> {
+/// *allow archive edit* in the library settings. `check`: presupported files in which no supports
+/// are seen stay ([`without_supports`]). Returns the archive's path and what was done.
+pub fn remove_archive_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), id: i64, names: &[String], check: bool) -> Result<(String, String), String> {
     let settings = LibrarySettings::load(&lib.config.data_dir);
     if !settings.allow_archive_edit() {
         return Err("removing files from archives is not allowed in Settings → Archive files".into());
@@ -348,13 +384,21 @@ pub fn remove_archive_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), 
     let md = std::fs::metadata(&file).map_err(|_| "the archive is not on disk".to_string())?;
     let before: Vec<String> = stl_core::archive::list_members(&file).map_err(|e| e.to_string())?.into_iter().map(|m| m.name).collect();
 
+    let marks = lib.db.with(|c| supports::marks(c, id)).map_err(db_err)?;
+    let keep = if check { without_supports(lib, ctl, log, &path, names, (&marks, &settings, &opts))? } else { HashSet::new() };
+    let names: Vec<String> = names.iter().filter(|n| !keep.contains(*n)).cloned().collect();
+    let kept_note = if keep.is_empty() { String::new() } else { format!("; {} kept, without supports seen (see the log)", keep.len()) };
+    if names.is_empty() {
+        return Ok((path, format!("0 file(s) removed{kept_note}")));
+    }
+
     // Beside the archive, so that taking its place is a rename; no archive by its name, so
     // that a crawl passes it over. One left by a server that was killed is overwritten.
     let mut new = file.clone().into_os_string();
     new.push(".stlarchivist-tmp");
     let new = PathBuf::from(new);
     log(format!("Writing {} without {} file(s)…", file_name(&path), names.len()));
-    let files = stl_core::archive::edit::remove_members(&file, names, &new, ctl).map_err(|e| if ctl.is_stopped() { "nothing was removed".to_string() } else { e })?;
+    let files = stl_core::archive::edit::remove_members(&file, &names, &new, ctl).map_err(|e| if ctl.is_stopped() { "nothing was removed".to_string() } else { e })?;
     let size = std::fs::metadata(&new).map_or(0, |m| m.len());
     let placed = (|| {
         let now = std::fs::metadata(&file).map_err(|e| e.to_string())?;
@@ -373,15 +417,16 @@ pub fn remove_archive_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), 
     }
 
     names.iter().for_each(|n| log(format!("Removed: {n}")));
+    // Read again: the marks may have changed while the archive was written.
     let (state, marks) = lib.db.with(|c| Ok((jobs_db::removal_state(c, id)?, supports::marks(c, id)?))).map_err(db_err)?;
     let (warning, presupports) = state.unwrap_or_default();
     let values = rescan::after_removal(&path, (&before, &marks), files, warning.as_deref(), presupports.as_deref(), &opts);
-    let applied = lib.db.with_tx(|tx| jobs_db::apply_removal(tx, id, names, &values).map_err(ApiError::internal));
+    let applied = lib.db.with_tx(|tx| jobs_db::apply_removal(tx, id, &names, &values).map_err(ApiError::internal));
     let drops = applied.map_err(|e| format!("the files were removed, but the record was not updated (rescan the model): {}", e.message))?;
     lib.drop_thumbs(&drops.unwrap_or_default()).map_err(db_err)?;
     opts.patterns.gave_up().into_iter().for_each(log);
     let mb = |n: u64| format!("{:.1} MB", n as f64 / (1 << 20) as f64);
-    Ok((path, format!("{} file(s) removed, {} before, {} now", names.len(), mb(md.len()), mb(size))))
+    Ok((path, format!("{} file(s) removed, {} before, {} now{kept_note}", names.len(), mb(md.len()), mb(size))))
 }
 
 /// Delete Files: move each archive to the trash folder (or delete it), then

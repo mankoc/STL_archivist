@@ -8348,13 +8348,16 @@
           },
           {
             "type": "object",
-            "description": "Remove files (`names`, as `/api/models/{id}/archive-files` lists them) from inside a\nmodel's archive (administrators). The archive is written anew without them and replaced;\nthe whole one before always goes to the trash folder. Images made from the files go too.\nNeeds *allow archive edit* and a trash folder. Solid `.rar` archives are refused.",
+            "description": "Remove files (`names`, as `/api/models/{id}/archive-files` lists them) from inside a\nmodel's archive (administrators). The archive is written anew without them and replaced;\nthe whole one before always goes to the trash folder. Images made from the files go too.\nNeeds *allow archive edit* and a trash folder. Solid `.rar` archives are refused.\nWith `check_supports`, the shape of the `.stl` files among them that count as presupported is\nlooked at first, and those without supports, or that cannot be read, stay in the archive.",
             "required": [
               "id",
               "names",
               "kind"
             ],
             "properties": {
+              "check_supports": {
+                "type": "boolean"
+              },
               "id": {
                 "type": "integer",
                 "format": "int64"
