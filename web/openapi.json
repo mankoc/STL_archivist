@@ -4000,63 +4000,6 @@
           }
         }
       },
-      "put": {
-        "tags": [
-          "settings"
-        ],
-        "summary": "Replace the library settings (administrators): every field. Deprecated: use\n`PATCH`, which sends only what changed; this goes in a later release.",
-        "operationId": "put_settings_library",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Settings"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "headers": {
-              "ETag": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "The new revision"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Settings"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      },
       "patch": {
         "tags": [
           "settings"
@@ -4118,6 +4061,16 @@
           },
           "403": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The settings file is damaged or cannot be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -8325,7 +8278,7 @@
           },
           {
             "type": "object",
-            "description": "Move the models' archive files to the trash folder (or delete them,\nwithout one) and remove the records. Needs *allow file delete*.",
+            "description": "Move the models' archive files to the trash folder (or delete them,\nwhen that is turned off) and remove the records. Needs *allow file delete*.",
             "required": [
               "ids",
               "kind"
@@ -11193,7 +11146,7 @@
           },
           "use_trash_folder": {
             "type": "boolean",
-            "description": "Deleted archives go to `trash_folder_path` (when set) instead of being deleted."
+            "description": "Deleted archives go to `trash_folder_path` instead of being deleted; without that set, none are deleted."
           },
           "view_thumb_size": {
             "type": "integer",
