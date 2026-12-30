@@ -293,8 +293,8 @@ pages are in one menu at the top (Alt+4 opens it).
   it. Ticks stay while you mark more, and marked thumbnails have a red outline. The menu names
   the file; it is off for images that are none in the archive (added by hand, lying beside it, or drawn from a
   model file). A dialog lists the files before anything happens.
-  With presupported `.stl` files among them, *Check that presupported files really have supports* (on
-  unless you switch it off) looks at their shape first and keeps those where no supports are seen, or that
+  With presupported `.stl` files among them, *Check that presupported files really have supports* (off
+  unless you tick it) looks at their shape first and keeps those where no supports are seen, or that
   cannot be read; the job's log names them. Files of other types cannot be checked and are removed. A
   job then writes the archive anew without them, checks the new one and puts it in the old one's place.
   The whole archive as it was always goes to the trash folder (with a small `.json` note), so a trash

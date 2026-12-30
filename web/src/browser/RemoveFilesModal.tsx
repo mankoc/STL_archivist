@@ -24,9 +24,9 @@ export function RemoveFilesModal({ id, archive, files, size, onClose, onRemoved 
 }) {
   const settings = useQuery(SETTINGS_QUERY);
   const trash = settings.data ? trashFolder(settings.data) : null;
-  // On unless switched off: a file that only its name calls supported may be the only copy.
+  // Off unless asked for: it unpacks the files first. The whole archive goes to the trash anyway.
   const checkable = presupportedStl(files).length > 0;
-  const [check, setCheck] = useState(true);
+  const [check, setCheck] = useState(false);
   const remove = () => {
     onRemoved();
     void queueJob({ kind: "remove_archive_files", id, names: [...new Set(files.map((f) => f.name))], check_supports: checkable && check }, "Removing files");
