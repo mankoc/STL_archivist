@@ -370,6 +370,17 @@ test("mark a file as not presupported", async () => {
   await expect(pane.getByTestId("warning-sections")).toContainText("Models with presupported stl");
 });
 
+test("select the presupported files from the warning", async () => {
+  await page.goto("/#/library");
+  await rows().filter({ hasText: "Orc" }).first().click();
+  const pane = page.getByTestId("detail-pane");
+  await pane.getByRole("tab", { name: /^Images/ }).click();
+  await pane.getByTestId("tick-presupported").click();
+  await expect(pane.getByRole("checkbox", { name: "Select orc_supported.stl" })).toBeChecked();
+  await expect(pane.getByTestId("remove-files")).toContainText("Remove 1 ");
+  await expect(page.getByTestId("remove-files-modal")).toHaveCount(0);
+});
+
 test("check models for supports", async () => {
   await page.goto("/#/library");
   await rows().filter({ hasText: "Orc" }).first().click({ button: "right" });
