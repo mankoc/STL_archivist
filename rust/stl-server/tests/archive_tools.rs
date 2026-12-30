@@ -1,5 +1,6 @@
 //! Archive tools on selected models: Show Files, Warning Details, Rescan,
-//! Generate Thumbnails and Delete Files; the model viewer's files.
+//! Generate Thumbnails and Delete Files; removing files from inside an archive; the model
+//! viewer's files.
 
 use std::io::Write;
 use std::path::Path;
@@ -195,6 +196,74 @@ async fn delete_files_to_the_trash() {
     assert_eq!(v["job"]["state"], "failed", "{v}");
     assert!(v["job"]["message"].as_str().unwrap().starts_with("could not delete "), "{v}");
     assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM models"), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_are_removed_from_inside_an_archive() {
+    let lib = empty_library();
+    let (admin, ed) = (lib.user("admin", Role::Admin), lib.user("ed", Role::Editor));
+    let root = lib.dir.path().join("archives");
+    let archive = root.join("Studio").join("Dragon.zip");
+    let (red, green) = (png([200, 0, 0]), png([0, 200, 0]));
+    write_zip(&archive, &[("sup/dragon_presupported.stl", b"solid s\nendsolid\n"), ("dragon.stl", b"solid d\nendsolid\n"), ("a.png", &red), ("wrong.png", &green)]);
+    run(&lib, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy()})).await;
+    let dragon: i64 = scalar(&lib, "SELECT id FROM models");
+    assert_eq!(scalar::<String>(&lib, "SELECT warning FROM models"), "Models with presupported stl");
+    assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM images"), 2);
+    lib.state.db.with(|c| c.execute("UPDATE models SET title = 'My dragon'", [])).unwrap();
+    let original = std::fs::read(&archive).unwrap();
+    let body = json!({"kind": "remove_archive_files", "id": dragon, "names": ["sup/dragon_presupported.stl", "wrong.png"]});
+
+    // Administrators only, and off by default.
+    let r = call(&lib.state, "POST", "/api/jobs", Some(&ed), Some(body.clone())).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let v = finish(&lib, &admin, body.clone()).await;
+    assert_eq!(v["job"]["state"], "failed", "{v}");
+    assert!(v["job"]["message"].as_str().unwrap().contains("disabled in the library settings"), "{v}");
+    let none = json!({"kind": "remove_archive_files", "id": dragon, "names": []});
+    assert_eq!(call(&lib.state, "POST", "/api/jobs", Some(&admin), Some(none)).await.status, StatusCode::BAD_REQUEST);
+    assert!(std::fs::read(&archive).unwrap() == original);
+
+    let trash = lib.dir.path().join("trash");
+    let settings = json!({"allow_archive_edit": true, "trash_folder_path": trash.to_string_lossy()});
+    std::fs::write(lib.dir.path().join("settings.json"), settings.to_string()).unwrap();
+    // A file the archive does not have: nothing changes.
+    let v = finish(&lib, &admin, json!({"kind": "remove_archive_files", "id": dragon, "names": ["dragon.stl", "other.stl"]})).await;
+    assert_eq!(v["job"]["state"], "failed", "{v}");
+    assert!(std::fs::read(&archive).unwrap() == original);
+
+    let v = run(&lib, &admin, body).await;
+    assert!(v["job"]["message"].as_str().unwrap().starts_with("2 file(s) removed"), "{v}");
+    let left: Vec<String> = stl_core::archive::list_members(&archive).unwrap().into_iter().map(|m| m.name).collect();
+    assert_eq!(left, ["dragon.stl", "a.png"]);
+    assert!(std::fs::read(trash.join("Dragon.zip")).unwrap() == original, "the archive as it was");
+    assert!(trash.join("Dragon.zip.json").is_file());
+    let beside = std::fs::read_dir(archive.parent().unwrap()).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains("tmp")).count();
+    assert_eq!(beside, 0, "no temporary file stays");
+
+    // The record follows: files, warning, presupports, hash and size, the image; the edited title stays.
+    let files = call(&lib.state, "GET", &format!("/api/models/{dragon}/archive-files"), Some(&ed), None).await.json();
+    assert_eq!(files.as_array().unwrap().iter().map(|f| f["name"].as_str().unwrap()).collect::<Vec<_>>(), ["a.png", "dragon.stl"]);
+    assert_eq!(scalar::<Option<String>>(&lib, "SELECT warning FROM models"), None);
+    assert_eq!(scalar::<String>(&lib, "SELECT presupports FROM models"), "No");
+    assert_eq!(scalar::<String>(&lib, "SELECT archive_hash FROM models"), stl_core::archive::fingerprint(&archive).unwrap());
+    assert_eq!(scalar::<String>(&lib, "SELECT group_concat(filename) FROM images"), "a.png");
+    assert_eq!(scalar::<String>(&lib, "SELECT group_concat(filename) FROM stl_files"), "dragon.stl");
+    assert_eq!(scalar::<String>(&lib, "SELECT title FROM models"), "My dragon");
+    // A crawl finds the archive unchanged.
+    let v = run(&lib, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy()})).await;
+    assert_eq!(v["job"]["message"], "0 new, 0 updated, 1 unchanged");
+
+    // Without a trash folder the archive is replaced.
+    std::fs::write(lib.dir.path().join("settings.json"), json!({"allow_archive_edit": true}).to_string()).unwrap();
+    run(&lib, &admin, json!({"kind": "remove_archive_files", "id": dragon, "names": ["a.png"]})).await;
+    assert_eq!(stl_core::archive::list_members(&archive).unwrap().len(), 1);
+    assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM images"), 0);
+    assert_eq!(scalar::<String>(&lib, "SELECT warning FROM models"), "Archive without images");
+    // The last file: the archive itself would have to go.
+    let v = finish(&lib, &admin, json!({"kind": "remove_archive_files", "id": dragon, "names": ["dragon.stl"]})).await;
+    assert_eq!(v["job"]["state"], "failed", "{v}");
+    assert_eq!(std::fs::read_dir(&trash).unwrap().count(), 2, "the trash has the first one and its note alone");
 }
 
 #[tokio::test(flavor = "multi_thread")]

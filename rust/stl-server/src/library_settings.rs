@@ -182,6 +182,11 @@ impl LibrarySettings {
         self.get_bool("allow_file_delete", false)
     }
 
+    /// Administrators may take files out of archives (`remove_archive_files`).
+    pub fn allow_archive_edit(&self) -> bool {
+        self.get_bool("allow_archive_edit", false)
+    }
+
     /// Deleted archives go to the trash folder (`get_use_trash_folder`).
     pub fn use_trash_folder(&self) -> bool {
         self.get_bool("use_trash_folder", true)

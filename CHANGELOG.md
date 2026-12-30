@@ -163,6 +163,12 @@
 - **Details pane:** the tabs no longer lie over the warnings and the rest of the text above them. The two parts scroll
   on their own, and the edge between them can be dragged up and down (or moved with ↑ / ↓; a double-click resets it).
   The height is remembered in the browser.
+- **Remove files from inside an archive:** administrators can tick files and folders in the details pane's *Files* tab
+  (presupported copies, wrong images) and remove them from the `.zip`, `.7z` or `.rar`, after a dialog that lists them.
+  Off until *Allow administrators to remove files from inside archives* is turned on in Settings → Library. The archive
+  is written anew beside the old one, checked, then put in its place; the old one goes to the trash folder when one is
+  set. File list, warnings, presupports and hash follow, images made from the files go, edits stay. Solid `.7z`
+  archives are compressed again; solid, locked, signed or encrypted `.rar` archives are refused.
 
 ## 2026.52.2 — 2026-12-27
 

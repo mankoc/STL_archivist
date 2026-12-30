@@ -269,6 +269,15 @@ pages are in one menu at the top (Alt+4 opens it).
   rescan read the archive's catalog (a crawl reads only new and changed archives: a record
   without a list gets it from *Rescan* or *Settings → Maintenance → Read missing file
   lists*). The cube beside a model file opens it in the model viewer.
+  Administrators can **remove files from the archive** here (presupported copies, wrong images…), once
+  *Allow administrators to remove files from inside archives* is on in the library settings: tick files,
+  or a folder for all its files, then **Remove…**. A dialog lists the files before anything happens. A
+  job then writes the archive anew without them, checks the new one and puts it in the old one's place;
+  with a trash folder set, the archive as it was goes there, otherwise the files are gone for good.
+  The file list, warnings, presupports and hash follow, images made from the files are removed, and your
+  edits stay. What remains is copied as it is packed (`.zip`, `.rar`, most `.7z`); a *solid* `.7z` is
+  compressed again, which can take minutes and change its size. Solid, locked, signed, encrypted and
+  multi-part `.rar` archives are refused, unchanged: only WinRAR can write those.
 - **View model** opens the model viewer: the archive's 3D model files (STL, OBJ, PLY, 3MF,
   Lychee `.lys`, CHITUBOX `.chitubox`, `.ctp` and `.ctb`, `.ags` support projects) on the left, the chosen one drawn
   with MeshPeek's renderer (WebGPU, or WebGL2 in browsers without it). The server unpacks the
@@ -633,8 +642,9 @@ at the bottom of the page.
     many archives it would mark), the low-compression threshold, and the file name patterns that
     mark presupported STLs (regular expressions: one too complex for a file name skips that name,
     and the crawl or job log says which pattern gave up and how often);
-  - *Archive files* — allow *Sort files* and *Rename to match pattern*, allow *Delete files*, and the trash folder deleted
-    archives go to;
+  - *Archive files* — allow *Sort files* and *Rename to match pattern*, allow *Delete files*, allow
+    administrators to remove files from inside archives (the details pane's **Files** tab), and the trash
+    folder that deleted archives, and archives as they were before files were removed, go to;
   - *AI tagger* — where its model runs, the temperature (lower keeps suggestions literal), and how
     many models jobs ask about at once (more is faster with a hosted model that allows it, or a
     graphics card with about 1 GB to spare for each).

@@ -8245,6 +8245,33 @@
           },
           {
             "type": "object",
+            "description": "Remove files (`names`, as `/api/models/{id}/archive-files` lists them) from inside a\nmodel's archive (administrators). The archive is written anew without them and replaced;\nthe one before goes to the trash folder, or is gone without one. Images made from the\nfiles go too. Needs *allow archive edit*. Solid `.rar` archives are refused.",
+            "required": [
+              "id",
+              "names",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "remove_archive_files"
+                ]
+              },
+              "names": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Ask the AI tagger for one model's tags and metadata; nothing is saved\n(save the reviewed result with `/api/ai/commit/{id}`).",
             "required": [
               "id",
@@ -10865,6 +10892,7 @@
           "ai_embeddings_enabled",
           "ai_embeddings_during_crawl",
           "allow_file_delete",
+          "allow_archive_edit",
           "use_trash_folder",
           "trash_folder_path",
           "file_sorting_enabled",
@@ -10900,6 +10928,10 @@
             "type": "number",
             "format": "double",
             "description": "The AI tagger's sampling temperature (0 to 2; lower is more literal)."
+          },
+          "allow_archive_edit": {
+            "type": "boolean",
+            "description": "Administrators may remove files from inside archives (`remove_archive_files`)."
           },
           "allow_file_delete": {
             "type": "boolean",
@@ -11005,7 +11037,7 @@
           },
           "use_trash_folder": {
             "type": "boolean",
-            "description": "Deleted archives go to `trash_folder_path` (when set) instead of being deleted."
+            "description": "Deleted archives, and archives as they were before files were removed from them, go to\n`trash_folder_path` (when set) instead of being deleted."
           },
           "view_thumb_size": {
             "type": "integer",
@@ -11071,6 +11103,12 @@
               "null"
             ],
             "format": "double"
+          },
+          "allow_archive_edit": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "allow_file_delete": {
             "type": [

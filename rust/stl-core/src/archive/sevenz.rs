@@ -4,11 +4,14 @@
 //! names as strict UTF-16LE and then replaces `\` with `/`
 //! (`archiveinfo.py`); entries without a stored CRC report 0.
 
+use std::collections::HashSet;
+use std::io::{Seek, Write};
 use std::path::Path;
 
-use sevenz_rust2::{Archive, BlockDecoder, Password};
+use sevenz_rust2::encoder_options::Lzma2Options;
+use sevenz_rust2::{Archive, ArchiveWriter, BlockDecoder, Password};
 
-use super::{ArchiveError, ArchiveMember};
+use super::{ArchiveError, ArchiveMember, edit};
 use crate::reads::{self, Source};
 
 /// The signature header, which an archive begins with.
@@ -71,7 +74,7 @@ pub(super) fn read_members(
 }
 
 fn read_from(f: &mut Source, wanted: &[String], mut budget: super::ReadBudget) -> Result<Vec<(String, Vec<u8>)>, ArchiveError> {
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashMap;
 
     let Some(archive) = catalog(f)? else { return Ok(Vec::new()) };
     let asked: HashSet<&str> = wanted.iter().map(String::as_str).collect();
@@ -99,21 +102,10 @@ fn read_from(f: &mut Source, wanted: &[String], mut budget: super::ReadBudget) -
     let mut blocks: Vec<(usize, (usize, usize))> = per_block.into_iter().collect();
     blocks.sort_unstable();
 
-    // `BlockDecoder` visits files `first .. first + num_unpack_sub_streams`, so an
-    // entry without a stream (directory, empty file) inside a solid block hides
-    // the block's last files (py7zr writes such archives). Those are refused.
-    let mut streams = vec![0usize; archive.blocks.len()];
-    for (f, b) in archive.files.iter().zip(&archive.stream_map.file_block_index) {
-        if let Some(b) = *b
-            && f.has_stream
-        {
-            streams[b] += 1;
-        }
-    }
     let mut failed = over.then(|| ArchiveError::Unsupported(super::OVER_READ_LIMIT.into()));
+    let streams = streams(&archive);
     blocks.retain(|&(block, _)| {
-        let first = archive.stream_map.block_first_file_index[block];
-        let readable = !archive.files[first..first + streams[block]].iter().any(|f| !f.has_stream);
+        let readable = decodable(&archive, block, streams[block]);
         if !readable {
             failed = Some(ArchiveError::Unsupported("7z block interleaves empty entries".into()));
         }
@@ -164,6 +156,67 @@ fn read_from(f: &mut Source, wanted: &[String], mut budget: super::ReadBudget) -
     let mut out: Vec<(String, Vec<u8>)> = out.into_iter().filter(|(_, d)| !d.is_empty()).collect();
     out.sort_unstable_by(|a, b| a.0.cmp(&b.0));
     Ok(out)
+}
+
+/// How many files with data each block has.
+fn streams(archive: &Archive) -> Vec<usize> {
+    let mut streams = vec![0usize; archive.blocks.len()];
+    for (f, b) in archive.files.iter().zip(&archive.stream_map.file_block_index) {
+        if let Some(b) = *b
+            && f.has_stream
+        {
+            streams[b] += 1;
+        }
+    }
+    streams
+}
+
+/// Whether `BlockDecoder` gives all of a block's `streams` files. It visits files `first ..
+/// first + num_unpack_sub_streams`, so an entry without a stream (directory, empty file) inside
+/// a solid block hides the block's last files (py7zr writes such archives). Those are refused.
+fn decodable(archive: &Archive, block: usize, streams: usize) -> bool {
+    let first = archive.stream_map.block_first_file_index[block];
+    archive.files[first..first + streams].iter().all(|f| f.has_stream)
+}
+
+/// What each thread packs on its own: larger packs better and takes more memory.
+const CHUNK: u64 = 32 << 20;
+
+/// Write the archive to `out` without the members in `gone`. A block that keeps all its files
+/// is copied as it is packed; what stays of any other is packed again (LZMA2).
+pub(super) fn write_without<W: Write + Seek>(old: &mut edit::Old, gone: &HashSet<String>, out: W) -> Result<W, ArchiveError> {
+    let password = Password::empty();
+    let archive = Archive::read(old, &password).map_err(map_err)?;
+    let goes = |name: &str| gone.contains(&name.replace('\\', "/"));
+    let mut w = ArchiveWriter::new(out).map_err(map_err)?;
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8)) as u32;
+    w.set_content_methods(vec![Lzma2Options::from_level_mt(6, threads, CHUNK).into()]);
+    let streams = streams(&archive);
+    for (block, &streams) in streams.iter().enumerate() {
+        let files = archive.files.iter().zip(&archive.stream_map.file_block_index).filter(|(f, b)| f.has_stream && **b == Some(block));
+        let going = files.filter(|(f, _)| goes(&f.name)).count();
+        if going == 0 {
+            w.push_raw_block(&archive, block, old, |e| e.name.clone()).map_err(map_err)?;
+        } else if going < streams {
+            if !decodable(&archive, block, streams) {
+                return Err(ArchiveError::Unsupported("7z block interleaves empty entries".into()));
+            }
+            BlockDecoder::new(1, block, &archive, &password, old)
+                .for_each_entries(&mut |entry, reader| {
+                    if goes(&entry.name) {
+                        std::io::copy(reader, &mut std::io::sink())?;
+                    } else {
+                        w.push_archive_entry(entry.clone(), Some(reader))?;
+                    }
+                    Ok(true)
+                })
+                .map_err(map_err)?;
+        }
+    }
+    for f in archive.files.iter().filter(|f| !f.has_stream && !goes(&f.name)) {
+        w.push_archive_entry(f.clone(), None::<&[u8]>).map_err(map_err)?;
+    }
+    Ok(w.finish()?)
 }
 
 fn map_err(e: sevenz_rust2::Error) -> ArchiveError {

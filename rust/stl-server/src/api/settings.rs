@@ -62,7 +62,10 @@ pub struct Settings {
     pub ai_embeddings_during_crawl: bool,
     /// *Delete files* may remove archives from disk.
     pub allow_file_delete: bool,
-    /// Deleted archives go to `trash_folder_path` (when set) instead of being deleted.
+    /// Administrators may remove files from inside archives (`remove_archive_files`).
+    pub allow_archive_edit: bool,
+    /// Deleted archives, and archives as they were before files were removed from them, go to
+    /// `trash_folder_path` (when set) instead of being deleted.
     pub use_trash_folder: bool,
     pub trash_folder_path: String,
     /// *Sort files* may move archives.
@@ -142,6 +145,8 @@ pub struct SettingsPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_file_delete: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow_archive_edit: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub use_trash_folder: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trash_folder_path: Option<String>,
@@ -195,6 +200,7 @@ impl Settings {
             ai_embeddings_enabled: s.ai_embeddings_enabled(),
             ai_embeddings_during_crawl: s.ai_embeddings_during_crawl(),
             allow_file_delete: s.allow_file_delete(),
+            allow_archive_edit: s.allow_archive_edit(),
             use_trash_folder: s.use_trash_folder(),
             trash_folder_path: s.trash_folder_path(),
             file_sorting_enabled: s.file_sorting_enabled(),

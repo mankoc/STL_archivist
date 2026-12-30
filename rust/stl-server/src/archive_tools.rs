@@ -1,5 +1,6 @@
 //! Archive tools on selected models (the desktop browser's context menu):
-//! Rescan, Generate Thumbnails, Delete Files, and Warning Details.
+//! Rescan, Generate Thumbnails, Delete Files, and Warning Details; removing files from
+//! inside one archive.
 
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -14,7 +15,7 @@ use stl_core::storage::{model_files, names, crawl as crawl_db, jobs as jobs_db};
 use utoipa::ToSchema;
 
 use crate::Library;
-use crate::error::db_err;
+use crate::error::{ApiError, db_err};
 use crate::library_settings::LibrarySettings;
 
 /// The rescan settings, the presupport patterns compiled once for the job.
@@ -167,8 +168,9 @@ fn trash(settings: &LibrarySettings) -> Option<PathBuf> {
 }
 
 /// `_move_to_trash`: move the archive into the trash folder (a free name: a file
-/// already there is never replaced) and write a JSON recovery note beside it.
-fn move_to_trash(file: &Path, trash: &Path, title: Option<&str>, creator: Option<&str>, hash: Option<&str>) -> Result<(), String> {
+/// already there is never replaced) and write a JSON recovery note beside it. Returns
+/// where it is now.
+fn move_to_trash(file: &Path, trash: &Path, title: Option<&str>, creator: Option<&str>, hash: Option<&str>) -> Result<PathBuf, String> {
     let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let suffix = file.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
     let mut dest = trash.join(file.file_name().ok_or("no file name")?);
@@ -195,7 +197,89 @@ fn move_to_trash(file: &Path, trash: &Path, title: Option<&str>, creator: Option
     if let Err(e) = std::fs::write(&sidecar, serde_json::to_string_pretty(&note).unwrap_or_default()) {
         tracing::warn!("could not write the recovery note {}: {e}", Path::new(&sidecar).display());
     }
-    Ok(())
+    Ok(dest)
+}
+
+/// Put the file `new` in the place of the archive `file`, which goes to the trash folder first
+/// (`to_trash`, which says where it went) or is replaced. When that fails, `file` is as before.
+fn put_in_place(new: &Path, file: &Path, to_trash: Option<impl FnOnce() -> Result<PathBuf, String>>) -> Result<(), String> {
+    let Some(to_trash) = to_trash else { return std::fs::rename(new, file).map_err(|e| e.to_string()) };
+    let kept = to_trash()?;
+    stl_core::fsmove::move_no_replace(new, file).map_err(|e| match stl_core::fsmove::move_no_replace(&kept, file) {
+        Ok(()) => {
+            let mut note = kept.into_os_string();
+            note.push(".json");
+            let _ = std::fs::remove_file(note);
+            e.to_string()
+        }
+        Err(back) => format!("{e}; the archive is in the trash folder, {}, and could not be moved back: {back}", kept.display()),
+    })
+}
+
+/// Remove the files `names` from inside a model's archive: a new archive without them is
+/// written beside it, checked, and put in its place; then the record follows (file list,
+/// hash, warnings, the images made from the files). Needs *allow archive edit* in the library
+/// settings. Returns the archive's path and what was done.
+pub fn remove_archive_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), id: i64, names: &[String]) -> Result<(String, String), String> {
+    let settings = LibrarySettings::load(&lib.config.data_dir);
+    if !settings.allow_archive_edit() {
+        return Err("removing files from archives is disabled in the library settings (allow archive edit)".into());
+    }
+    let opts = options(lib, &settings)?;
+    let row = lib.db.with(|c| model_files::deletion_rows(c, &[id])).map_err(db_err)?.pop();
+    let (_, path, title, creator, hash) = row.ok_or_else(|| format!("no model {id}"))?;
+    let path = path.unwrap_or_default();
+    let mut file = PathBuf::from(stl_core::relpath::on_disk(&path));
+    if file.is_symlink() {
+        // The archive it points to is the one to change, not the link.
+        file = file.canonicalize().map_err(|e| format!("{path}: {e}"))?;
+    }
+    let md = std::fs::metadata(&file).map_err(|_| "the archive is not on disk".to_string())?;
+    let before: Vec<String> = stl_core::archive::list_members(&file).map_err(|e| e.to_string())?.into_iter().map(|m| m.name).collect();
+
+    // Beside the archive, so that taking its place is a rename; no archive by its name, so
+    // that a crawl passes it over. One left by a server that was killed is overwritten.
+    let mut new = file.clone().into_os_string();
+    new.push(".stlarchivist-tmp");
+    let new = PathBuf::from(new);
+    log(format!("Writing {} without {} file(s)…", file_name(&path), names.len()));
+    let files = stl_core::archive::edit::remove_members(&file, names, &new, ctl).map_err(|e| if ctl.is_stopped() { "nothing was removed".to_string() } else { e })?;
+    let size = std::fs::metadata(&new).map_or(0, |m| m.len());
+    let placed = (|| {
+        let now = std::fs::metadata(&file).map_err(|e| e.to_string())?;
+        if crawl_db::stat_of(&now) != crawl_db::stat_of(&md) {
+            return Err("the archive was changed by another program meanwhile; nothing was removed".to_string());
+        }
+        #[cfg(unix)]
+        std::fs::set_permissions(&new, md.permissions()).map_err(|e| e.to_string())?;
+        let trash = trash(&settings);
+        if let Some(t) = &trash {
+            std::fs::create_dir_all(t).map_err(|e| format!("trash folder {}: {e}", t.display()))?;
+        }
+        let to_trash = trash.as_ref().map(|t| {
+            || {
+                let kept = move_to_trash(&file, t, title.as_deref(), creator.as_deref(), hash.as_deref())?;
+                log(format!("The archive as it was: {}", kept.display()));
+                Ok(kept)
+            }
+        });
+        put_in_place(&new, &file, to_trash)
+    })();
+    if let Err(e) = placed {
+        let _ = std::fs::remove_file(&new);
+        return Err(format!("{}: {e}", file_name(&path)));
+    }
+
+    names.iter().for_each(|n| log(format!("Removed: {n}")));
+    let state = lib.db.with(|c| jobs_db::removal_state(c, id)).map_err(db_err)?;
+    let (warning, presupports) = state.unwrap_or_default();
+    let values = rescan::after_removal(&path, &before, files, warning.as_deref(), presupports.as_deref(), &opts);
+    let applied = lib.db.with_tx(|tx| jobs_db::apply_removal(tx, id, names, &values).map_err(ApiError::internal));
+    let drops = applied.map_err(|e| format!("the files were removed, but the record was not updated (rescan the model): {}", e.message))?;
+    lib.drop_thumbs(&drops.unwrap_or_default()).map_err(db_err)?;
+    opts.patterns.gave_up().into_iter().for_each(log);
+    let mb = |n: u64| format!("{:.1} MB", n as f64 / (1 << 20) as f64);
+    Ok((path, format!("{} file(s) removed, {} before, {} now", names.len(), mb(md.len()), mb(size))))
 }
 
 /// Delete Files: move each archive to the trash folder (or delete it), then
@@ -225,7 +309,7 @@ pub fn delete_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), ids: &[i
         let step = if !file.exists() {
             Ok(())
         } else if let Some(t) = &trash {
-            move_to_trash(file, t, title.as_deref(), creator.as_deref(), hash.as_deref())
+            move_to_trash(file, t, title.as_deref(), creator.as_deref(), hash.as_deref()).map(|_| ())
         } else {
             std::fs::remove_file(file).map_err(|e| e.to_string())
         };

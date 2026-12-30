@@ -280,6 +280,31 @@ test("save a library setting", async () => {
   await expect(page.getByLabel(/^Draw a picture of the largest model file/)).toBeChecked({ checked: !before });
 });
 
+test("remove a file from inside an archive", async () => {
+  await page.goto("/#/library");
+  await rows().filter({ hasText: "Dragon" }).first().click();
+  const pane = page.getByTestId("detail-pane");
+  await pane.getByRole("tab", { name: /^Files/ }).click();
+  const list = pane.getByTestId("file-list");
+  const box = list.getByRole("checkbox", { name: "Select info.json" });
+  await expect(list).toContainText("info.json");
+  await expect(box).toHaveCount(0); // until the library settings allow it
+  const saved = await page.request.patch("/api/settings/library", { data: { allow_archive_edit: true }, headers: HEADERS });
+  expect(saved.ok(), await saved.text()).toBeTruthy();
+  await page.reload();
+  await box.check();
+  await pane.getByTestId("remove-files").click();
+  await expect(page.getByTestId("remove-files-list")).toHaveText(/^info\.json/);
+  await expect(page.getByRole("dialog", { name: /Remove files/ })).toContainText("gone for good");
+  await page.getByTestId("confirm-remove-files").click();
+  await expect(list).not.toContainText("info.json");
+  await expect(list).toContainText("dragon.stl");
+  // All that is left cannot go: that is the archive itself.
+  await list.getByRole("checkbox", { name: "Select dragon.stl" }).check();
+  await pane.getByTestId("remove-files").click();
+  await expect(page.getByTestId("confirm-remove-files")).toHaveCount(0);
+});
+
 test("open a page and a model from the command palette", async () => {
   await page.goto("/#/library");
   await page.keyboard.press("Control+K");

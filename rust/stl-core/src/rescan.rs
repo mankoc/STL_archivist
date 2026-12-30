@@ -1,6 +1,7 @@
 //! Rescan and Generate Thumbnails for one archive: an archive the readers refuse
 //! is reported, not guessed at. The results go to `storage::jobs::apply_rescan` / `replace_thumbnails`.
 
+use crate::archive::ArchiveMember;
 use crate::crawler::{SIZE_LIMIT_IMAGE, fallback_fingerprint};
 use crate::metadata;
 use crate::path_pattern;
@@ -88,6 +89,58 @@ pub fn rescan(path: &str, old_size: Option<i64>, old_mtime: Option<i64>, old_has
         stl_files,
         files: members,
     })
+}
+
+/// `stored` (a model's warning lines) once its archive's files `before` became `after`: the
+/// lines the files no longer give go, those they give now for the first time come. The others
+/// stay as they are, and one that was cleared does not come back.
+fn warnings_after(stored: Option<&str>, before: &[String], after: &[String], opts: &Options) -> Option<String> {
+    let lines = |names: &[String], checks| -> Vec<&str> { rules::explain_warnings(names, checks, &opts.patterns).into_iter().map(|(w, _)| w).collect() };
+    let (all_before, all_after) = (lines(before, Checks::default()), lines(after, Checks::default()));
+    let mut out: Vec<&str> = stored.unwrap_or_default().split('\n').filter(|l| !l.trim().is_empty()).collect();
+    out.retain(|l| !all_before.contains(l) || all_after.contains(l));
+    for line in lines(after, opts.warn) {
+        if !all_before.contains(&line) && !out.contains(&line) {
+            out.push(line);
+        }
+    }
+    (!out.is_empty()).then(|| out.join("\n"))
+}
+
+/// The record's values after files were taken out of its archive, now at `path` with `files`;
+/// `before`: the names it had. `warning` and `presupports` are the record's. What a person may
+/// have edited stays: only a presupport value that came from the files follows them.
+pub fn after_removal(path: &str, before: &[String], files: Vec<ArchiveMember>, warning: Option<&str>, presupports: Option<&str>, opts: &Options) -> Rescan {
+    let (size, mtime) = stat(&crate::relpath::on_disk(path)).unzip();
+    let names: Vec<String> = files.iter().map(|m| m.name.clone()).collect();
+    let unpacked: u64 = files.iter().filter_map(|m| m.size).sum();
+    let rate = size.filter(|_| unpacked > 0).map(|s| round4(s as f64 / unpacked as f64));
+    let mut warning = warnings_after(warning, before, &names, opts);
+    if opts.low_compression.is_some_and(|t| rate.is_some_and(|r| r < t)) {
+        warning = crate::storage::maintenance::without_warning(warning.as_deref(), WARNING_LOW_COMPRESSION);
+    }
+    let detected = |names: &[String]| rules::detect_presupport(names);
+    let edited = presupports.filter(|p| *p != detected(before));
+    let mut stl_files: Vec<String> = names.iter().filter(|n| rules::is_printable(n)).cloned().collect();
+    stl_files.sort();
+    stl_files.dedup();
+    Rescan {
+        archive_hash: crate::archive::fingerprint_of(&files),
+        archive_size: size,
+        archive_mtime_ns: mtime,
+        compression_rate: rate,
+        title: None,
+        creator: None,
+        source: None,
+        release: None,
+        url: None,
+        description: None,
+        presupports: edited.unwrap_or_else(|| detected(&names)).to_string(),
+        warning,
+        scales: Vec::new(),
+        stl_files,
+        files: Some(files),
+    }
 }
 
 /// What Generate Thumbnails stores for one archive.
@@ -189,6 +242,27 @@ mod tests {
         let mut out = std::io::Cursor::new(Vec::new());
         img.write_to(&mut out, image::ImageFormat::Png).unwrap();
         out.into_inner()
+    }
+
+    #[test]
+    fn warnings_follow_the_files_removed() {
+        let opts = Options {
+            unrar: String::new(),
+            warn: Checks { nested_archive: false, ..Checks::default() },
+            patterns: PresupportPatterns::new::<&str>(None).unwrap(),
+            low_compression: None,
+            slicer_previews: false,
+            render_previews: false,
+        };
+        let names = |n: &[&str]| n.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let before = names(&["a_supported.stl", "a.stl", "a.png", "b.zip"]);
+        let after = |stored: Option<&str>, left: &[&str]| warnings_after(stored, &before, &names(left), &opts);
+        let supported = rules::WARNING_PRESUPPORTED;
+        let both = format!("{supported}\nSomething else");
+        assert_eq!(after(Some(&both), &["a.stl", "a.png"]).as_deref(), Some("Something else"));
+        assert_eq!(after(Some(&both), &["a_supported.stl", "a.png"]), Some(both), "still true");
+        assert_eq!(after(None, &["a_supported.stl", "a.png"]), None, "cleared stays cleared");
+        assert_eq!(after(Some(supported), &["a.stl"]).as_deref(), Some(rules::WARNING_NO_IMAGES));
     }
 
     fn zip(path: &std::path::Path, members: &[(&str, &[u8])]) {

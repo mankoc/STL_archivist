@@ -181,6 +181,25 @@ pub fn apply_rescan(tx: &Transaction, model_id: i64, r: &Rescan) -> std::result:
     Ok(true)
 }
 
+/// What the record says of its archive's files, for `rescan::after_removal`: the warning and presupports.
+pub fn removal_state(conn: &Connection, model_id: i64) -> Result<Option<(Option<String>, Option<String>)>> {
+    conn.query_row("SELECT warning, presupports FROM models WHERE id = ?1", [model_id], |r| Ok((r.get(0)?, r.get(1)?))).optional()
+}
+
+/// The files `gone` were taken out of the model's archive: delete the images made from them,
+/// then store `r`. Returns the images' store keys, for [`super::crawl::drop_unused_thumbs`]
+/// after the commit; `None` without the model.
+pub fn apply_removal(tx: &Transaction, model_id: i64, gone: &[String], r: &Rescan) -> std::result::Result<Option<Vec<u64>>, String> {
+    let images = || -> Result<Vec<(i64, Option<String>)>> {
+        let mut st = tx.prepare("SELECT id, thumbnail_path FROM images WHERE model_id = ?1 AND filename IN (SELECT value FROM json_each(?2))")?;
+        st.query_map(params![model_id, serde_json::json!(gone).to_string()], |q| Ok((q.get(0)?, q.get(1)?)))?.collect()
+    };
+    let (ids, refs): (Vec<i64>, Vec<Option<String>>) = images().map_err(|e| e.to_string())?.into_iter().unzip();
+    super::maintenance::delete_images(tx, &ids).map_err(|e| e.to_string())?;
+    let refs: Vec<String> = refs.into_iter().flatten().collect();
+    Ok(apply_rescan(tx, model_id, r)?.then(|| super::crawl::ref_ids(&refs)))
+}
+
 /// Update Crawled Folders' cross-folder pass: missing records whose hash
 /// matches exactly one new archive (and no other missing record) are merged
 /// into it. Returns `(old path, new path)` per move and the thumbnail refs.

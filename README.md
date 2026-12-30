@@ -72,6 +72,9 @@ Version: 2026.53.0
   right-click → *Set as cover*, is the cover), downloads and image drag-and-drop, and a
   *Folders* tab listing a folder's archives to select, rescan, mass edit or give the folder a path pattern
   (a crawl marks the models it adds *to check* until someone marks them checked); on small screens the filters slide out and the details open full-screen
+- **Archive clean-up** — administrators tick files in the details pane's *Files* tab (presupported copies, wrong
+  images) and remove them from inside the `.zip`, `.7z` or `.rar`, after a dialog that lists them (off until the
+  library settings allow it; the archive as it was goes to the trash folder when one is set)
 - **Printing** — a print queue, the prints made (how often, the last date) and a 1–5 rating, set from the
   details pane, the menus, Mass edit or the keyboard, filtered and sorted in the browser
 - **Export** — the selection or every model listed, as CSV (for spreadsheets) or JSON, with the

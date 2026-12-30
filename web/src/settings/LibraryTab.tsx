@@ -150,10 +150,11 @@ export function LibrarySettingsForm({ editable }: { editable: boolean }) {
         <Stack gap="xs">
           {check("file_sorting_enabled", "Allow Sort files and Rename to match pattern (moves and renames archives)")}
           {check("allow_file_delete", "Allow Delete files")}
-          {check("use_trash_folder", "Move deleted archives to the trash folder instead of deleting them")}
+          {check("allow_archive_edit", "Allow administrators to remove files from inside archives (a model's Files tab)")}
+          {check("use_trash_folder", "Move deleted archives, and archives as they were before files were removed, to the trash folder")}
           <TextInput
             label="Trash folder"
-            description="A folder on the server; without one, deleted archives are gone for good"
+            description="A folder on the server; without one, deleted archives and files are gone for good"
             value={form.trash_folder_path}
             disabled={!editable}
             onChange={(e) => set("trash_folder_path", e.currentTarget.value)}

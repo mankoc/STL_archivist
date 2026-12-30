@@ -2,19 +2,35 @@
 // warnings and why each is raised, then a folder tree with the files behind them and the
 // folders holding them highlighted. The
 // model files the server can show (`/viewable`, read from the archive now) open in the
-// model viewer. The detail pane's Files tab.
-import { ActionIcon, Alert, Button, getTreeExpandedState, Group, Loader, Stack, Text, Tooltip, Tree, useTree } from "@mantine/core";
-import { IconAlertTriangle, IconChevronRight, IconCube, IconFile, IconFolder } from "@tabler/icons-react";
+// model viewer. The detail pane's Files tab. Administrators tick files and folders to remove
+// them from the archive, once the library settings allow it.
+import { ActionIcon, Alert, Button, Checkbox, getTreeExpandedState, Group, Loader, Stack, Text, Tooltip, Tree, useTree } from "@mantine/core";
+import { IconAlertTriangle, IconChevronRight, IconCube, IconFile, IconFolder, IconTrash } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { api, unwrap } from "../api/client";
+import { hasRole, useUser } from "../auth/user";
 import { formatSize } from "../format";
+import { SETTINGS_QUERY } from "../settings/librarySettings";
 import { fileTree } from "./fileTree";
+import { chosenFiles, folderTick, toggleFiles } from "./removeFiles";
+import { RemoveFilesModal } from "./RemoveFilesModal";
 import { warningsByFile, whyText } from "./warnings";
+import classes from "./DetailPane.module.css";
 
 /** The files in a model's archive as a tree; model files open in the viewer. */
-export function FileList({ id, warned, onView }: { id: number; warned: boolean; onView: (file: string) => void }) {
+export function FileList({ id, archive, missing, warned, onView }: {
+  id: number;
+  /** The archive's file name. */
+  archive: string;
+  missing: boolean;
+  warned: boolean;
+  onView: (file: string) => void;
+}) {
+  const admin = hasRole(useUser(), "admin");
+  const settings = useQuery({ ...SETTINGS_QUERY, enabled: admin });
+  const removable = admin && !missing && settings.data?.allow_archive_edit === true;
   const q = useQuery({
     queryKey: ["model-files", id],
     queryFn: async () => unwrap(await api.GET("/api/models/{id}/archive-files", { params: { path: { id } } })),
@@ -69,13 +85,17 @@ export function FileList({ id, warned, onView }: { id: number; warned: boolean; 
           )}
         </Stack>
       )}
-      <FileTreeView files={q.data} viewable={viewable} warnings={warnings} onView={onView} />
+      <FileTreeView key={id} id={id} archive={archive} removable={removable} files={q.data} viewable={viewable} warnings={warnings} onView={onView} />
     </Stack>
   );
 }
 
 /** The archive's folders and files, all folders open; model files have a view button, and files behind a warning stand out. */
-function FileTreeView({ files, viewable, warnings, onView }: {
+function FileTreeView({ id, archive, removable, files, viewable, warnings, onView }: {
+  id: number;
+  archive: string;
+  /** Files can be ticked and removed. */
+  removable: boolean;
   files: { name: string; size?: number | null }[];
   /** The model files the viewer can show. */
   viewable: Set<string>;
@@ -85,6 +105,9 @@ function FileTreeView({ files, viewable, warnings, onView }: {
 }) {
   const tree = useMemo(() => fileTree(files), [files]);
   const controller = useTree({ initialExpandedState: getTreeExpandedState(tree.data, "*") });
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [confirming, setConfirming] = useState(false);
+  const chosen = useMemo(() => chosenFiles(files, ticked), [files, ticked]);
   return (
     <Stack gap={4} data-testid="file-list">
       <Group gap="xs" justify="space-between">
@@ -97,6 +120,30 @@ function FileTreeView({ files, viewable, warnings, onView }: {
           <Button size="compact-xs" variant="subtle" onClick={() => controller.collapseAllNodes()}>Collapse all</Button>
         </Group>
       </Group>
+      {removable && chosen.files.length > 0 && (
+        <Group gap="xs" className={classes.removeBar} data-testid="remove-files-bar">
+          <Tooltip label="These are all its files: delete the archive instead" disabled={!chosen.everything}>
+            <Button size="compact-xs" color="red" variant="light" leftSection={<IconTrash size={12} />} data-disabled={chosen.everything || undefined}
+              onClick={() => !chosen.everything && setConfirming(true)} data-testid="remove-files">
+              Remove {chosen.files.length} ({formatSize(chosen.size)})…
+            </Button>
+          </Tooltip>
+          <Button size="compact-xs" variant="subtle" onClick={() => setTicked(new Set())}>Clear</Button>
+        </Group>
+      )}
+      {confirming && (
+        <RemoveFilesModal
+          id={id}
+          archive={archive}
+          files={chosen.files}
+          size={chosen.size}
+          onClose={() => setConfirming(false)}
+          onRemoved={() => {
+            setConfirming(false);
+            setTicked(new Set());
+          }}
+        />
+      )}
       <Tree
         data={tree.data}
         tree={controller}
@@ -107,6 +154,8 @@ function FileTreeView({ files, viewable, warnings, onView }: {
           // A folder stands out too, so a closed one does not hide its files.
           const warned = reasons != null || (info.files ?? []).some((f) => warnings.has(f));
           const color = warned ? "orange" : undefined;
+          const names = info.kind === "file" ? [info.name!] : info.files!;
+          const tick = removable ? folderTick(ticked, names) : "none";
           const name = <Text size="xs" c={color} fw={reasons ? 600 : undefined} style={{ flex: 1, minWidth: 60, overflowWrap: "anywhere" }}>{node.label}</Text>;
           return (
             <Group gap={6} wrap="nowrap" {...elementProps} style={{ ...elementProps.style, minHeight: 24 }}>
@@ -114,6 +163,16 @@ function FileTreeView({ files, viewable, warnings, onView }: {
                 <IconChevronRight size={14} style={{ flexShrink: 0, transform: expanded ? "rotate(90deg)" : undefined }} />
               ) : (
                 <span style={{ width: 14, flexShrink: 0 }} />
+              )}
+              {removable && (
+                <Checkbox
+                  size="xs"
+                  checked={tick === "all"}
+                  indeterminate={tick === "some"}
+                  onChange={() => setTicked(toggleFiles(ticked, names))}
+                  onClick={(e) => e.stopPropagation()}
+                  aria-label={`Select ${info.name ?? node.label}`}
+                />
               )}
               {info.kind === "folder" ? (
                 <IconFolder size={14} color={warned ? "var(--mantine-color-orange-text)" : undefined} style={{ flexShrink: 0 }} />

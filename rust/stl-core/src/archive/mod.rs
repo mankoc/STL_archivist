@@ -13,6 +13,7 @@
 //! guessing: the crawler then gives the archive a fallback fingerprint from its
 //! size and date, and a rescan reports that it cannot read it.
 
+pub mod edit;
 mod rar;
 mod sevenz;
 mod zip;
@@ -71,9 +72,14 @@ fn extension(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// Catalog of the archive at `path`, chosen by extension (`.zip`, `.7z`).
+/// Catalog of the archive at `path`, chosen by extension (`.zip`, `.7z`, `.rar`).
 pub fn list_members(path: &Path) -> Result<Vec<ArchiveMember>, ArchiveError> {
-    match extension(path).as_str() {
+    list_as(path, &extension(path))
+}
+
+/// [`list_members`] of a file that has another extension than `kind`, its type.
+fn list_as(path: &Path, kind: &str) -> Result<Vec<ArchiveMember>, ArchiveError> {
+    match kind {
         "zip" => zip::list_members(path),
         "7z" => sevenz::list_members(path),
         "rar" => rar::list_members(path),

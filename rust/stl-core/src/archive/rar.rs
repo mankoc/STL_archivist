@@ -13,13 +13,14 @@
 //! stored members are read directly. Data whose CRC does not match is left
 //! out, as `rarfile`'s read raises for it.
 
-use std::io::{Read, Seek, SeekFrom};
+use std::collections::HashSet;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use super::{ArchiveError, ArchiveMember};
+use super::{ArchiveError, ArchiveMember, edit};
 use crate::reads::Source;
 
 const RAR3_ID: &[u8] = b"Rar!\x1a\x07\x00";
@@ -40,10 +41,35 @@ struct Entry {
     stored: bool,
     password: bool,
     has_crc: bool,
+    /// Unpacking it needs the files before it.
+    solid: bool,
+    /// Its data is another member's (a hard link, a file stored once for several).
+    linked: bool,
 }
 
+#[derive(Default)]
 struct Catalog {
     entries: Vec<Entry>,
+    /// The archive's blocks, for writing it again: header and data of each, up to the end block.
+    blocks: Vec<Block>,
+    /// The blocks were read to the archive's end.
+    whole: bool,
+}
+
+/// Where a block lies: its header from `start`, then its data to `end`.
+struct Block {
+    start: u64,
+    end: u64,
+    role: Role,
+}
+
+enum Role {
+    /// The archive's own header, as it is in the file.
+    Main(Vec<u8>),
+    /// A file block: the member it describes (an index), if the catalog has it.
+    File(Option<usize>),
+    /// A sub-block or service block; `child`: of the file before it.
+    Service { name: String, child: bool },
 }
 
 // ── decoding ─────────────────────────────────────────────────────────────────
@@ -208,13 +234,14 @@ fn ext_time_end(data: &[u8], mut pos: usize, has_mtime: bool) -> Option<usize> {
 }
 
 fn parse_rar3<R: Read + Seek>(f: &mut R) -> Result<Catalog, ArchiveError> {
-    let mut entries = Vec::new();
+    let mut cat = Catalog::default();
     f.seek(SeekFrom::Start(RAR3_ID.len() as u64))?;
     loop {
         let offset = f.stream_position()?;
         let mut base = [0u8; 7];
         let n = read_up_to(f, &mut base)?;
         if n == 0 {
+            cat.whole = true;
             break; // clean EOF
         }
         if n < 7 {
@@ -242,6 +269,7 @@ fn parse_rar3<R: Read + Seek>(f: &mut R) -> Result<Catalog, ArchiveError> {
         }
         let crc_pos;
         let mut entry: Option<Entry> = None;
+        let mut service = None;
         match typ {
             0x72 => continue, // MARK
             0x73 => {
@@ -268,13 +296,16 @@ fn parse_rar3<R: Read + Seek>(f: &mut R) -> Result<Catalog, ArchiveError> {
                 if flags & 0x8000 == 0 {
                     return unsupported("file block without a data size");
                 }
-                (crc_pos, add_size, entry) = rar3_file(&hdata, pos - 4, typ, flags, data_offset)?;
+                let name;
+                (crc_pos, add_size, name, entry) = rar3_file(&hdata, pos - 4, typ, flags, data_offset)?;
+                service = (typ == 0x7a).then_some(name);
             }
             0x7b => {
                 // ENDARC
                 if flags & 0x0001 != 0 {
                     return unsupported("multi-volume archive");
                 }
+                cat.whole = true;
                 break;
             }
             _ => return unsupported(format!("RAR3 block type {typ:#x}")),
@@ -282,14 +313,18 @@ fn parse_rar3<R: Read + Seek>(f: &mut R) -> Result<Catalog, ArchiveError> {
         if !crc_ok(&hdata, crc_pos, header_crc) {
             break; // header CRC error: rarfile stops parsing
         }
-        if let Some(e) = entry {
-            entries.push(e);
-        }
+        let role = match service {
+            Some(name) => Role::Service { child: name != "RR" && name != "AV", name },
+            None if typ == 0x73 => Role::Main(hdata),
+            None => Role::File(entry.is_some().then_some(cat.entries.len())),
+        };
+        cat.blocks.push(Block { start: offset, end: data_offset + add_size, role });
+        cat.entries.extend(entry);
         if add_size > 0 {
             f.seek(SeekFrom::Start(data_offset + add_size))?;
         }
     }
-    Ok(Catalog { entries })
+    Ok(cat)
 }
 
 /// A block that ends before its fields do.
@@ -298,9 +333,9 @@ fn short(what: &str) -> ArchiveError {
 }
 
 /// A RAR3 file block (`0x74`) or sub-block (`0x7a`), whose fields start at `p`: where its
-/// checksum ends, the size of the data after it, and the member it describes (none for a
+/// checksum ends, the size of the data after it, its name, and the member it describes (none for a
 /// folder, an older version of a file and a sub-block).
-fn rar3_file(hdata: &[u8], p: usize, typ: u8, flags: u16, data_offset: u64) -> Result<(usize, u64, Option<Entry>), ArchiveError> {
+fn rar3_file(hdata: &[u8], p: usize, typ: u8, flags: u16, data_offset: u64) -> Result<(usize, u64, String, Option<Entry>), ArchiveError> {
     let fld = hdata.get(p..p + 25).ok_or_else(|| short("file header"))?;
     let mut compress = u32::from_le_bytes([fld[0], fld[1], fld[2], fld[3]]) as u64;
     let mut file_size = u32::from_le_bytes([fld[4], fld[5], fld[6], fld[7]]) as u64;
@@ -330,7 +365,7 @@ fn rar3_file(hdata: &[u8], p: usize, typ: u8, flags: u16, data_offset: u64) -> R
         if name == "CMT" {
             return unsupported("archive comment (sub-block)");
         }
-        return Ok((hdata.len(), compress, None));
+        return Ok((hdata.len(), compress, name, None));
     }
     if flags & 0x0008 != 0 {
         return unsupported("file comment");
@@ -350,8 +385,10 @@ fn rar3_file(hdata: &[u8], p: usize, typ: u8, flags: u16, data_offset: u64) -> R
         stored: method == 0x30,
         password: flags & 0x0004 != 0,
         has_crc: true,
+        solid: flags & 0x0010 != 0,
+        linked: false,
     });
-    Ok((q, compress, entry))
+    Ok((q, compress, name, entry))
 }
 
 /// The name in a RAR3 file block: two spellings of it when flag `0x0200` is set, a plain one
@@ -410,18 +447,20 @@ fn bad<T>() -> Result<T, ArchiveError> {
 }
 
 fn parse_rar5<R: Read + Seek>(f: &mut R) -> Result<Catalog, ArchiveError> {
-    let mut entries = Vec::new();
+    let mut cat = Catalog::default();
     f.seek(SeekFrom::Start(RAR5_ID.len() as u64))?;
     loop {
+        let offset = f.stream_position()?;
         let mut start = vec![0u8; 5];
         let n = read_up_to(f, &mut start)?;
         if n < 5 {
+            cat.whole = n == 0;
             break; // EOF (clean or not): rarfile stops
         }
         while start[start.len() - 1] & 0x80 != 0 {
             let mut b = [0u8; 1];
             if f.read(&mut b)? == 0 {
-                return Ok(Catalog { entries });
+                return Ok(cat);
             }
             start.push(b[0]);
         }
@@ -458,6 +497,7 @@ fn parse_rar5<R: Read + Seek>(f: &mut R) -> Result<Catalog, ArchiveError> {
             add_size = v;
             pos = q;
         }
+        let role;
         match block_type {
             1 => {
                 // MAIN
@@ -468,10 +508,17 @@ fn parse_rar5<R: Read + Seek>(f: &mut R) -> Result<Catalog, ArchiveError> {
                 if main_flags & 0x03 != 0 {
                     return unsupported("multi-volume archive");
                 }
+                role = Role::Main(hdata);
             }
             2 | 3 => {
                 let block = Rar5File { extra: extra_size > 0, split: block_flags & 0x18 != 0, service: block_type == 3, data_offset, size: add_size };
-                entries.extend(rar5_file(&hdata, pos, block)?);
+                let (name, entry) = rar5_file(&hdata, pos, block)?;
+                role = if block_type == 3 {
+                    Role::Service { name, child: block_flags & 0x20 != 0 }
+                } else {
+                    Role::File(entry.is_some().then_some(cat.entries.len()))
+                };
+                cat.entries.extend(entry);
             }
             4 => break, // encrypted headers, no password: rarfile stops
             5 => {
@@ -479,15 +526,17 @@ fn parse_rar5<R: Read + Seek>(f: &mut R) -> Result<Catalog, ArchiveError> {
                 if endarc_flags & 0x01 != 0 {
                     return unsupported("multi-volume archive");
                 }
+                cat.whole = true;
                 break;
             }
             _ => break, // unknown block: rarfile treats it as the end
         }
+        cat.blocks.push(Block { start: offset, end: data_offset.saturating_add(add_size), role });
         if add_size > 0 {
             f.seek(SeekFrom::Start(data_offset + add_size))?;
         }
     }
-    Ok(Catalog { entries })
+    Ok(cat)
 }
 
 /// [`vint`] in a header that must have it.
@@ -508,9 +557,9 @@ struct Rar5File {
     size: u64,
 }
 
-/// The member a RAR5 file block describes, its fields starting at `pos`: none for a folder,
+/// The name in a RAR5 file block, its fields starting at `pos`, and the member: none for a folder,
 /// an older version of a file and a service block.
-fn rar5_file(hdata: &[u8], pos: usize, block: Rar5File) -> Result<Option<Entry>, ArchiveError> {
+fn rar5_file(hdata: &[u8], pos: usize, block: Rar5File) -> Result<(String, Option<Entry>), ArchiveError> {
     let (file_flags, q) = field(hdata, pos)?;
     let (file_size, q) = field(hdata, q)?;
     let (_mode, mut q) = field(hdata, q)?;
@@ -535,16 +584,19 @@ fn rar5_file(hdata: &[u8], pos: usize, block: Rar5File) -> Result<Option<Entry>,
     let Some(raw) = hdata.get(q..q + nlen as usize) else { return bad() };
     let mut q = q + nlen as usize;
     let name = String::from_utf8_lossy(raw).trim_end_matches('/').to_string();
-    let (mut version, mut redir, mut password) = (false, false, false);
+    let (mut version, mut redir, mut password, mut linked) = (false, false, false, false);
     while block.extra && q + 1 < hdata.len() {
         let (xsize, r) = field(hdata, q)?;
         let Some(xdata) = hdata.get(r..r + xsize as usize) else { return bad() };
         q = r + xsize as usize;
-        let (xtype, _) = field(xdata, 0)?;
+        let (xtype, x) = field(xdata, 0)?;
         match xtype {
             1 => password = true,
             4 => version = true,
-            5 => redir = true,
+            5 => {
+                redir = true;
+                linked = matches!(vint(xdata, x), Some((4 | 5, _)));
+            }
             _ => {}
         }
         if !rar5_extra_ok(xtype, xdata) {
@@ -555,11 +607,11 @@ fn rar5_file(hdata: &[u8], pos: usize, block: Rar5File) -> Result<Option<Entry>,
         return unsupported("split file (volumes)");
     }
     if block.service {
-        return if name == "CMT" { unsupported("archive comment") } else { Ok(None) };
+        return if name == "CMT" { unsupported("archive comment") } else { Ok((name, None)) };
     }
     let is_dir = !redir && file_flags & 0x01 != 0;
-    Ok((!version && !is_dir).then(|| Entry {
-        name,
+    let entry = (!version && !is_dir).then(|| Entry {
+        name: name.clone(),
         crc: crc.unwrap_or(0),
         size: file_size,
         data_offset: block.data_offset,
@@ -567,7 +619,10 @@ fn rar5_file(hdata: &[u8], pos: usize, block: Rar5File) -> Result<Option<Entry>,
         stored: (compr >> 7) & 7 == 0,
         password,
         has_crc: crc.is_some(),
-    }))
+        solid: compr & 0x40 != 0,
+        linked,
+    });
+    Ok((name, entry))
 }
 
 /// Whether `rarfile` parses this file-extra record without raising.
@@ -675,6 +730,124 @@ pub(super) fn list_members(path: &Path) -> Result<Vec<ArchiveMember>, ArchiveErr
         .into_iter()
         .map(|e| ArchiveMember { name: e.name, crc: e.crc, size: Some(e.size) })
         .collect())
+}
+
+/// The block that ends an archive: RAR3's, then RAR5's.
+const RAR3_END: &[u8] = &[0xc4, 0x3d, 0x7b, 0x00, 0x40, 0x07, 0x00];
+const RAR5_END: &[u8] = &[0x1d, 0x77, 0x56, 0x51, 0x03, 0x05, 0x04, 0x00];
+
+/// Write the archive to `out` without the members in `gone`: the blocks of the others as they
+/// are. The recovery record and the quick open data describe the old archive and are left out.
+///
+/// A solid archive is refused (its files are compressed as one, and only WinRAR can pack them
+/// again), and so are archives that are locked or signed.
+pub(super) fn write_without<W: Write>(path: &Path, old: &mut edit::Old, gone: &HashSet<String>, mut out: W) -> Result<W, ArchiveError> {
+    let mut f = Source::open(path)?;
+    let rar5 = f.at(0, 8)? == RAR5_ID;
+    let cat = catalog(&mut f)?;
+    if !cat.whole || cat.blocks.last().is_some_and(|b| b.end > f.size()) {
+        return unsupported("the RAR archive cannot be read to its end (damaged or encrypted)");
+    }
+    if cat.entries.iter().any(|e| e.solid) {
+        return unsupported("a solid RAR archive: its files are compressed as one, and only WinRAR can pack them again");
+    }
+    let goes = |e: &Entry| gone.contains(&e.name);
+    if cat.entries.iter().any(|e| e.linked && !goes(e)) && cat.entries.iter().any(goes) {
+        return unsupported("a RAR archive with files stored as links to others");
+    }
+    out.write_all(if rar5 { RAR5_ID } else { RAR3_ID })?;
+    let mut parent_goes = false;
+    for b in &cat.blocks {
+        let stays = match &b.role {
+            Role::Main(header) => {
+                out.write_all(&if rar5 { rar5_main(header)? } else { rar3_main(header)? })?;
+                false
+            }
+            Role::File(member) => {
+                parent_goes = member.is_some_and(|k| goes(&cat.entries[k]));
+                !parent_goes
+            }
+            Role::Service { name, child } => !matches!(name.as_str(), "RR" | "QO" | "AV") && !(*child && parent_goes),
+        };
+        if stays {
+            edit::copy_range(old, b.start, b.end, &mut out)?;
+        }
+    }
+    out.write_all(if rar5 { RAR5_END } else { RAR3_END })?;
+    Ok(out)
+}
+
+/// A RAR3 archive header for the archive without its recovery record.
+fn rar3_main(header: &[u8]) -> Result<Vec<u8>, ArchiveError> {
+    let flags = u16::from_le_bytes([header[3], header[4]]);
+    if flags & 0x0004 != 0 {
+        return unsupported("a locked RAR archive");
+    }
+    if flags & 0x0020 != 0 {
+        return unsupported("a signed RAR archive");
+    }
+    let mut h = header.to_vec();
+    h[3..5].copy_from_slice(&(flags & !0x0040).to_le_bytes());
+    // The checksum covers the header's own fields: 13 bytes, one more with an encryption version.
+    let end = if flags & 0x0200 != 0 { 14 } else { 13 };
+    let crc = crc32fast::hash(h.get(2..end).ok_or_else(|| short("archive header"))?) as u16;
+    h[..2].copy_from_slice(&crc.to_le_bytes());
+    Ok(h)
+}
+
+/// `v` as RAR5 writes numbers.
+fn to_vint(mut v: u64) -> Vec<u8> {
+    let mut out = Vec::new();
+    while v >= 0x80 {
+        out.push(v as u8 | 0x80);
+        v >>= 7;
+    }
+    out.push(v as u8);
+    out
+}
+
+/// A RAR5 header: its checksum and size, then `body`.
+fn rar5_header(body: &[u8]) -> Vec<u8> {
+    let sized = [&to_vint(body.len() as u64), body].concat();
+    [&crc32fast::hash(&sized).to_le_bytes()[..], &sized].concat()
+}
+
+/// A RAR5 archive header for the archive without its recovery record, and without the record
+/// of where that and the quick open data begin.
+fn rar5_main(header: &[u8]) -> Result<Vec<u8>, ArchiveError> {
+    let (_, pos) = field(header, 4)?;
+    let (_, pos) = field(header, pos)?;
+    let (flags, mut pos) = field(header, pos)?;
+    let mut extra_size = 0;
+    if flags & 0x01 != 0 {
+        (extra_size, pos) = field(header, pos)?;
+    }
+    if flags & 0x02 != 0 {
+        return unsupported("a RAR5 archive header with data");
+    }
+    let (archive_flags, _) = field(header, pos)?;
+    if archive_flags & 0x10 != 0 {
+        return unsupported("a locked RAR archive");
+    }
+    let mut extra = Vec::new();
+    let Some(mut at) = usize::try_from(extra_size).ok().and_then(|n| header.len().checked_sub(n)) else { return bad() };
+    while at < header.len() {
+        let (size, start) = field(header, at)?;
+        let end = usize::try_from(size).ok().and_then(|n| start.checked_add(n));
+        let Some(record) = end.and_then(|end| header.get(start..end)) else { return bad() };
+        if field(record, 0)?.0 != 1 {
+            extra.extend_from_slice(&header[at..start + record.len()]);
+        }
+        at = start + record.len();
+    }
+    let mut body = to_vint(1);
+    body.extend(to_vint(if extra.is_empty() { flags & !0x01 } else { flags }));
+    if !extra.is_empty() {
+        body.extend(to_vint(extra.len() as u64));
+    }
+    body.extend(to_vint(archive_flags & !0x08));
+    body.extend(extra);
+    Ok(rar5_header(&body))
 }
 
 /// Members given to one UnRAR run: their names go on its command line.
@@ -960,6 +1133,52 @@ mod tests {
         let mut damaged = rar3_member(0x74, 0, b"b.stl", b"x", &[]);
         damaged[0] ^= 1;
         assert_eq!(read(&[rar3_member(0x74, 0, b"a.stl", b"x", &[]), damaged]).unwrap().entries.len(), 1);
+    }
+
+    /// What is left of the archive at `path` without `names`, read back.
+    fn without(path: &Path, names: &[&str]) -> Result<Vec<u8>, String> {
+        let (dest, names) = (path.with_extension("new"), names.iter().map(|n| n.to_string()).collect::<Vec<_>>());
+        edit::remove_members(path, &names, &dest, &crate::control::Control::new())?;
+        Ok(std::fs::read(dest).unwrap())
+    }
+
+    #[test]
+    fn rar3_files_are_removed_with_their_sub_blocks() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.rar");
+        let (a, b) = (rar3_member(0x74, 0, b"a.stl", b"aaa", &[]), rar3_member(0x74, 0, b"b.stl", b"bbb", &[]));
+        let (stream, recovery) = (rar3_member(0x7a, 0, b"STM", b"stream", &[]), rar3_member(0x7a, 0, b"RR", b"recovery", &[]));
+        let archive = |flags: u16, blocks: &[&[u8]], end: &[u8]| [RAR3_ID, &rar3_block(0x73, flags, &[0; 6]), &blocks.concat(), end].concat();
+        let end = rar3_block(0x7b, 0x4000, &[]);
+        assert_eq!(end, RAR3_END);
+        std::fs::write(&path, archive(0x0040, &[&a, &stream, &b, &stream, &recovery], &end)).unwrap();
+        assert!(without(&path, &["a.stl"]).unwrap() == archive(0, &[&b, &stream], &end));
+
+        // What would be damaged by it is refused: a solid, a locked, a truncated archive.
+        std::fs::write(&path, archive(0x0008, &[&a, &rar3_member(0x74, 0x0010, b"b.stl", b"bbb", &[])], &end)).unwrap();
+        assert!(without(&path, &["a.stl"]).unwrap_err().contains("solid"));
+        std::fs::write(&path, archive(0x0004, &[&a, &b], &end)).unwrap();
+        assert!(without(&path, &["a.stl"]).unwrap_err().contains("locked"));
+        std::fs::write(&path, archive(0, &[&a, &b, &a[..20]], &[])).unwrap();
+        assert!(without(&path, &["a.stl"]).unwrap_err().contains("to its end"));
+    }
+
+    #[test]
+    fn rar5_files_are_removed_and_the_header_forgets_the_recovery_record() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, want) = (dir.path().join("a.rar"), dir.path().join("b.rar"));
+        let (a, b) = (("a.stl", b"aaa".to_vec()), ("b.stl", b"bbb".to_vec()));
+        write_rar5(&path, &[a, b.clone()]);
+        write_rar5(&want, &[b]);
+        let end = |bytes: Vec<u8>| [&bytes[..bytes.len() - 8], RAR5_END].concat();
+        assert!(without(&path, &["a.stl"]).unwrap() == end(std::fs::read(&want).unwrap()));
+        assert_eq!(rar5_header(&[5, 4, 0]), RAR5_END);
+        // The place of the recovery record (type 1) goes, the archive's name (type 2) stays.
+        let (locator, name) = ([3, 1, 1, 9], [3, 2, 0, 7]);
+        let header = rar5_header(&[&[1, 1, 8, 8][..], &locator, &name].concat());
+        assert_eq!(rar5_main(&header).unwrap(), rar5_header(&[&[1, 1, 4, 0][..], &name].concat()));
+        assert_eq!(rar5_main(&rar5_header(&[&[1, 1, 4, 8][..], &locator].concat())).unwrap(), rar5_header(&[1, 0, 0]));
+        assert!(rar5_main(&rar5_header(&[1, 0, 0x10])).is_err(), "locked");
     }
 
     #[test]
