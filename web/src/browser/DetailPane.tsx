@@ -10,7 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "../api/client";
 import { reloadAfterWrite } from "../api/events";
 import { hasRole, useUser } from "../auth/user";
-import { FileList } from "./ArchiveInfo";
+import { archiveFilesQuery, FileList } from "./ArchiveInfo";
 import { MarkFileItem, useRemovable } from "./MarkFileItem";
 import { markChecked } from "./marks";
 import { type Fields, loadTab, saveTab, type Tab } from "./detail";
@@ -22,8 +22,10 @@ import { DetailFacts } from "./DetailFacts";
 import { DetailImages, uploadImages } from "./DetailImages";
 import { DetailPrinting } from "./DetailPrinting";
 import { DetailSplit } from "./DetailSplit";
+import { presupportedFiles } from "./notPresupported";
 import { PointerMenu } from "./PointerMenu";
 import { toggleFiles } from "./removeFiles";
+import { WARNING_LABELS, warningLines } from "./warnings";
 import classes from "./DetailPane.module.css";
 
 const NONE: ReadonlySet<string> = new Set();
@@ -67,6 +69,9 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
     enabled: id != null,
   });
   const removable = useRemovable(detail.data?.fields.is_missing === 1);
+  const warnings = warningLines(detail.data?.fields.warning as string | null | undefined);
+  // The files behind the presupport warning, for the button that ticks them.
+  const files = useQuery({ ...archiveFilesQuery(id ?? 0), enabled: id != null && removable && warnings.includes(WARNING_LABELS.presupported) });
   if (id == null) {
     return (
       <Center h="100%" p="md">
@@ -98,10 +103,7 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
   const path = (f.archive_path as string | null) ?? "";
   const title = (f.title as string) || baseName(path);
   const missing = f.is_missing === 1;
-  const warnings = String(f.warning ?? "")
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
+  const presupported = removable && warnings.includes(WARNING_LABELS.presupported) ? presupportedFiles(files.data ?? []) : [];
   const fileCount = typeof f.file_count === "number" ? f.file_count : 0;
   const cover = viewable[0];
   const local = d.client_path ?? null;
@@ -112,6 +114,12 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
     if (ticked.has(file)) return;
     setTab("files");
     setShowFile(file);
+  };
+  // Tick the presupported files, beside those ticked already, and show them in the Files tab.
+  const tickPresupported = () => {
+    setTicks({ id, names: new Set([...ticked, ...presupported]) });
+    setTab("files");
+    setShowFile(presupported[0]);
   };
   const openImage = (imageId: number) => setViewing(viewable.findIndex((v) => v.id === imageId));
   const top = (
@@ -175,6 +183,11 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
               <Anchor component="button" size="xs" ta="left" onClick={() => setTab("files")}>
                 Show the files concerned
               </Anchor>
+            )}
+            {presupported.length > 0 && (
+              <Button size="compact-xs" variant="light" color="orange" mt={4} leftSection={<IconListCheck size={12} />} style={{ alignSelf: "flex-start" }} onClick={tickPresupported} data-testid="tick-presupported">
+                Select {presupported.length === 1 ? "the presupported file" : `the ${presupported.length} presupported files`}
+              </Button>
             )}
           </Stack>
         </Alert>

@@ -7,7 +7,7 @@
 // taken for presupported, or a folder of them, to say that it is not.
 import { ActionIcon, Alert, Button, Checkbox, getTreeExpandedState, Group, Loader, Menu, Stack, Text, Tooltip, Tree, useTree } from "@mantine/core";
 import { IconAlertTriangle, IconChevronRight, IconCube, IconFile, IconFolder, IconTrash, IconZoomCheck, IconZoomCancel } from "@tabler/icons-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api, unwrap } from "../api/client";
@@ -24,6 +24,13 @@ import { RemoveFilesModal } from "./RemoveFilesModal";
 import { warningsByFile, whyText } from "./warnings";
 import classes from "./DetailPane.module.css";
 
+/** The files in a model's archive, as last read from its catalog. */
+export const archiveFilesQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["model-files", id],
+    queryFn: async () => unwrap(await api.GET("/api/models/{id}/archive-files", { params: { path: { id } } })),
+  });
+
 /** The files in a model's archive as a tree; model files open in the viewer. */
 export function FileList({ id, archive, missing, warned, ticked, onTick, show, onView }: {
   id: number;
@@ -39,10 +46,7 @@ export function FileList({ id, archive, missing, warned, ticked, onTick, show, o
   onView: (file: string) => void;
 }) {
   const removable = useRemovable(missing);
-  const q = useQuery({
-    queryKey: ["model-files", id],
-    queryFn: async () => unwrap(await api.GET("/api/models/{id}/archive-files", { params: { path: { id } } })),
-  });
+  const q = useQuery(archiveFilesQuery(id));
   // The same query as the model viewer's file list; none when the archive cannot be read.
   const models = useQuery({
     queryKey: ["model-viewable", id],

@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { markLabel, presupportMark } from "./notPresupported";
+import { markLabel, presupportedFiles, presupportMark } from "./notPresupported";
 
 const file = (name: string, presupported: boolean, not_presupported = false) => ({ name, presupported, not_presupported });
 const files = [file("sup/a.stl", true), file("sup/b.stl", true, true), file("c.stl", false), file("d.stl", false, true)];
+
+describe("presupportedFiles", () => {
+  it("lists the files behind the warning by name, without the false positives", () => {
+    expect(presupportedFiles([file("sup/a10.stl", true), file("sup/a9.stl", true), ...files])).toEqual(["sup/a.stl", "sup/a9.stl", "sup/a10.stl"]);
+    expect(presupportedFiles([file("c.stl", false), file("b.stl", true, true)])).toEqual([]);
+  });
+});
 
 describe("presupportMark", () => {
   it("marks a detected file, and takes the mark of a marked one away", () => {

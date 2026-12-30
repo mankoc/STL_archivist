@@ -74,8 +74,8 @@ Version: 2026.53.4
   *Folders* tab listing a folder's archives to select, rescan, mass edit or give the folder a path pattern
   (a crawl marks the models it adds *to check* until someone marks them checked); on small screens the filters slide out and the details open full-screen
 - **Archive clean-up** — administrators tick files in the details pane's *Files* tab (presupported copies, wrong
-  images) and remove them from inside the `.zip`, `.7z` or `.rar`, after a dialog that lists them; right-clicking
-  a thumbnail ticks the file it was made from (off until
+  images) and remove them from inside the `.zip`, `.7z` or `.rar`, after a dialog that lists them; a button
+  under the presupport warning ticks all presupported files, right-clicking a thumbnail ticks the file it was made from (off until
   *Settings → Archive files* allows it; the whole archive as it was is always kept in the trash folder)
 - **Printing** — a print queue, the prints made (how often, the last date) and a 1–5 rating, set from the
   details pane, the menus, Mass edit or the keyboard, filtered and sorted in the browser
