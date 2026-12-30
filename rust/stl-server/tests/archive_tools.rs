@@ -75,7 +75,8 @@ async fn files_warnings_rescan_and_thumbnails() {
     let mut want: Vec<Value> = (0..zip.len())
         .map(|i| {
             let f = zip.by_index(i).unwrap();
-            json!({"name": f.name().unwrap(), "size": f.size(), "crc": format!("{:08x}", f.crc32())})
+            let supported = f.name().unwrap().contains("presupported");
+            json!({"name": f.name().unwrap(), "size": f.size(), "crc": format!("{:08x}", f.crc32()), "presupported": supported, "not_presupported": false})
         })
         .collect();
     want.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
@@ -111,6 +112,69 @@ async fn files_warnings_rescan_and_thumbnails() {
     assert_eq!(scalar::<i64>(&lib, &format!("SELECT count(*) FROM images WHERE model_id = {knight}")), 1);
     let image: i64 = scalar(&lib, &format!("SELECT id FROM images WHERE model_id = {dragon}"));
     assert_eq!(lib.state.thumbs.get_many(&[image as u64]).unwrap().len(), 1, "the thumbnail is stored");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_marked_as_not_presupported_stay_so() {
+    let lib = empty_library();
+    let (ed, viewer) = (lib.user("ed", Role::Editor), lib.user("vi", Role::Viewer));
+    let root = lib.dir.path().join("archives");
+    let archive = root.join("Knight.zip");
+    let (stand, arm) = ("Support/stand.stl", "arm_supported.stl");
+    let red = png([200, 0, 0]);
+    let first: &[(&str, &[u8])] = &[(stand, b"solid s\nendsolid\n"), (arm, b"solid a\nendsolid\n"), ("a.png", &red)];
+    write_zip(&archive, first);
+    let crawl = json!({"kind": "crawl", "folder": root.to_string_lossy()});
+    run(&lib, &ed, crawl.clone()).await;
+    let id: i64 = scalar(&lib, "SELECT id FROM models");
+    let state = || (scalar::<Option<String>>(&lib, "SELECT warning FROM models"), scalar::<String>(&lib, "SELECT presupports FROM models"));
+    let raised = Some("Models with presupported stl".to_string());
+    let url = format!("/api/models/{id}/not-presupported");
+    let mark = async |names: &[&str], marked: bool| call(&lib.state, "POST", &url, Some(&ed), Some(json!({"names": names, "marked": marked}))).await.status;
+    assert_eq!(state(), (raised.clone(), "Presupported".into()));
+
+    // Editors only, and only files the archive has.
+    let body = json!({"names": [arm], "marked": true});
+    assert_eq!(call(&lib.state, "POST", &url, Some(&viewer), Some(body.clone())).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(call(&lib.state, "POST", "/api/models/9999/not-presupported", Some(&ed), Some(body)).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(mark(&["other.stl"], true).await, StatusCode::BAD_REQUEST);
+
+    // One of the two: its presupports go, the warning stays for the other file alone.
+    assert_eq!(mark(&[arm], true).await, StatusCode::NO_CONTENT);
+    assert_eq!(state(), (raised.clone(), "No".into()));
+    let w = call(&lib.state, "GET", &format!("/api/models/{id}/warnings"), Some(&ed), None).await.json();
+    assert_eq!(w["sections"][0]["members"].as_array().unwrap().iter().map(|m| &m["name"]).collect::<Vec<_>>(), [stand]);
+    assert_eq!(mark(&[stand], true).await, StatusCode::NO_CONTENT);
+    let clean = (None, "No".to_string());
+    assert_eq!(state(), clean);
+    let files = call(&lib.state, "GET", &format!("/api/models/{id}/archive-files"), Some(&ed), None).await.json();
+    let of = |name: &str| files.as_array().unwrap().iter().find(|f| f["name"] == name).cloned().unwrap();
+    assert_eq!((&of(stand)["presupported"], &of(stand)["not_presupported"]), (&json!(true), &json!(true)));
+    assert_eq!((&of("a.png")["presupported"], &of("a.png")["not_presupported"]), (&json!(false), &json!(false)));
+
+    // Everything that detects presupports keeps to the marks.
+    for job in [
+        json!({"kind": "rescan", "ids": [id]}),
+        json!({"kind": "recheck_warnings", "warning": "presupported"}),
+        json!({"kind": "generate_thumbnails", "ids": [id], "max_thumbnails": 1}),
+        json!({"kind": "crawl", "folder": root.to_string_lossy(), "force_rescan": true}),
+    ] {
+        run(&lib, &ed, job.clone()).await;
+        assert_eq!(state(), clean, "{job}");
+    }
+    // So does a crawl that finds the archive changed, and one that finds it moved.
+    write_zip(&archive, &[first[0], first[1], first[2], ("b.png", &red)]);
+    let v = run(&lib, &ed, crawl.clone()).await;
+    assert_eq!(v["job"]["message"], "0 new, 1 updated, 0 unchanged");
+    assert_eq!(state(), clean);
+    std::fs::create_dir(root.join("Sub")).unwrap();
+    std::fs::rename(&archive, root.join("Sub").join("Knight.zip")).unwrap();
+    run(&lib, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy(), "force_rescan": true})).await;
+    assert_eq!((scalar::<i64>(&lib, "SELECT id FROM models"), state()), (id, clean));
+
+    // Taken away, both are detected again.
+    assert_eq!(mark(&[stand, arm], false).await, StatusCode::NO_CONTENT);
+    assert_eq!(state(), (raised, "Presupported".into()));
 }
 
 #[tokio::test(flavor = "multi_thread")]

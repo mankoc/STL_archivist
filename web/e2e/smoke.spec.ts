@@ -351,6 +351,25 @@ test("remove a file from inside an archive", async () => {
   await expect(page.getByTestId("confirm-remove-files")).toHaveCount(0);
 });
 
+test("mark a file as not presupported", async () => {
+  await page.goto("/#/library");
+  await rows().filter({ hasText: "Orc" }).first().click();
+  const pane = page.getByTestId("detail-pane");
+  await pane.getByRole("tab", { name: /^Files/ }).click();
+  const file = pane.locator('[data-file="orc_supported.stl"]');
+  const item = page.getByTestId("mark-not-presupported");
+  await expect(pane.getByTestId("warning-sections")).toContainText("Models with presupported stl");
+  await file.click({ button: "right" });
+  await expect(item).toContainText("Not presupported (false positive)");
+  await item.click();
+  await expect(file).toContainText("not presupported");
+  await expect(pane.getByText("Models with presupported stl")).toHaveCount(0);
+  await file.click({ button: "right" });
+  await expect(item).toContainText("Detect as presupported again");
+  await item.click();
+  await expect(pane.getByTestId("warning-sections")).toContainText("Models with presupported stl");
+});
+
 test("open a page and a model from the command palette", async () => {
   await page.goto("/#/library");
   await page.keyboard.press("Control+K");

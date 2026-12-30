@@ -2,6 +2,7 @@
 //! Rescan, Generate Thumbnails, Delete Files, and Warning Details; removing files from
 //! inside one archive.
 
+use std::collections::HashSet;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
@@ -11,7 +12,7 @@ use stl_core::control::Control;
 use stl_core::rescan::{self, Options};
 use stl_core::rules::{self, Checks, PresupportPatterns};
 use stl_core::storage::libraries::{FolderPatterns, Roots};
-use stl_core::storage::{model_files, names, crawl as crawl_db, jobs as jobs_db};
+use stl_core::storage::{model_files, names, supports, crawl as crawl_db, jobs as jobs_db};
 use utoipa::ToSchema;
 
 use crate::Library;
@@ -19,7 +20,7 @@ use crate::error::{ApiError, db_err};
 use crate::library_settings::LibrarySettings;
 
 /// The rescan settings, the presupport patterns compiled once for the job.
-fn options(lib: &Library, settings: &LibrarySettings) -> Result<Options, String> {
+pub(crate) fn options(lib: &Library, settings: &LibrarySettings) -> Result<Options, String> {
     Ok(Options {
         unrar: lib.config.unrar_tool(),
         warn: settings.checks(),
@@ -52,7 +53,8 @@ fn apply_folder_pattern(lib: &Library, roots: &Roots, id: i64, path: &str) -> Re
     }
 }
 
-/// `read` done to each model's archive (its path, size, time and hash as recorded) by the crawl's
+/// `read` done to each model's archive (its path, size, time and hash as recorded, and its files
+/// marked as not presupported) by the crawl's
 /// workers, and the results given to `store` in order, with the model's number in `ids` from 1,
 /// until the job is stopped. Models without a record are passed over.
 fn each_archive<R: Send>(
@@ -60,19 +62,20 @@ fn each_archive<R: Send>(
     settings: &LibrarySettings,
     ctl: &Control,
     ids: &[i64],
-    read: impl Fn(&str, Option<i64>, Option<i64>, &str) -> R + Sync,
+    read: impl Fn(&str, Option<i64>, Option<i64>, &str, &HashSet<String>) -> R + Sync,
     mut store: impl FnMut(usize, i64, String, R) -> Result<(), String>,
 ) -> Result<(), String> {
     let pool = ahead::workers(settings.max_workers()).map_err(|e| e.to_string())?;
     ctl.set_total(ids.len() as u64);
-    let records = ids.iter().enumerate().map(|(k, &id)| (k + 1, id, lib.db.with(|c| jobs_db::rescan_state(c, id)).map_err(db_err)));
+    let record = |id| lib.db.with(|c| Ok((jobs_db::rescan_state(c, id)?, supports::dismissed(c, id)?))).map_err(db_err);
+    let records = ids.iter().enumerate().map(|(k, &id)| (k + 1, id, record(id)));
     ahead::in_order(
         &pool,
         records,
         |(k, id, record)| {
             let found = match record? {
-                Some((Some(path), size, mtime, hash)) if !ctl.is_stopped() => {
-                    let result = read(&path, size, mtime, &hash);
+                (Some((Some(path), size, mtime, hash)), dismissed) if !ctl.is_stopped() => {
+                    let result = read(&path, size, mtime, &hash, &dismissed);
                     Some((path, result))
                 }
                 _ => None,
@@ -100,7 +103,7 @@ pub fn rescan_models(lib: &Library, ctl: &Control, log: &dyn Fn(String), ids: &[
     let opts = options(lib, &settings)?;
     let roots = lib.db.with(Roots::load).map_err(db_err)?;
     let mut out = Outcome::default();
-    let read = |path: &str, size, mtime, hash: &str| rescan::rescan(path, size, mtime, hash, &opts);
+    let read = |path: &str, size, mtime, hash: &str, dismissed: &HashSet<String>| rescan::rescan(path, size, mtime, hash, dismissed, &opts);
     each_archive(lib, &settings, ctl, ids, read, |_, id, path, read| {
         let applied = match read {
             Ok(values) => lib.db.with_tx(|tx| Ok::<_, rusqlite::Error>(jobs_db::apply_rescan(tx, id, &values))).map_err(db_err)?.map_err(|e| e.clone()),
@@ -129,7 +132,7 @@ pub fn generate_thumbnails(lib: &Library, ctl: &Control, log: &dyn Fn(String), i
     opts.render_previews |= render;
     let size = settings.max_thumb_size();
     let mut out = Outcome::default();
-    let read = |path: &str, _, _, _: &str| rescan::thumbnails(path, max, size, &opts);
+    let read = |path: &str, _, _, _: &str, dismissed: &HashSet<String>| rescan::thumbnails(path, max, size, dismissed, &opts);
     each_archive(lib, &settings, ctl, ids, read, |k, id, path, made| {
         log(format!("[{k}/{}] {}", ids.len(), file_name(&path)));
         let t = match made {
@@ -266,9 +269,9 @@ pub fn remove_archive_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), 
     }
 
     names.iter().for_each(|n| log(format!("Removed: {n}")));
-    let state = lib.db.with(|c| jobs_db::removal_state(c, id)).map_err(db_err)?;
+    let (state, dismissed) = lib.db.with(|c| Ok((jobs_db::removal_state(c, id)?, supports::dismissed(c, id)?))).map_err(db_err)?;
     let (warning, presupports) = state.unwrap_or_default();
-    let values = rescan::after_removal(&path, &before, files, warning.as_deref(), presupports.as_deref(), &opts);
+    let values = rescan::after_removal(&path, (&before, &dismissed), files, warning.as_deref(), presupports.as_deref(), &opts);
     let applied = lib.db.with_tx(|tx| jobs_db::apply_removal(tx, id, names, &values).map_err(ApiError::internal));
     let drops = applied.map_err(|e| format!("the files were removed, but the record was not updated (rescan the model): {}", e.message))?;
     lib.drop_thumbs(&drops.unwrap_or_default()).map_err(db_err)?;
@@ -400,7 +403,8 @@ pub fn warning_details(lib: &Library, id: i64, path: Option<&str>, warning: Opti
             let settings = LibrarySettings::load(&lib.config.data_dir);
             match PresupportPatterns::new(Some(&settings.presupport_patterns())) {
                 Ok(pats) => {
-                    matches = rules::explain_warnings(&names, Checks::default(), &pats);
+                    let dismissed = lib.db.with(|c| supports::dismissed(c, id)).unwrap_or_default();
+                    matches = rules::explain_warnings(&names, Checks::default(), &pats, &dismissed);
                     pats.gave_up().first().cloned()
                 }
                 Err(e) => Some(e.to_string()),

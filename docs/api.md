@@ -18,13 +18,13 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
   or `GET /api/jobs/{id}`.
 - Writes that change the library are announced on `/api/events` as `library_changed`.
 
-## Endpoints (124)
+## Endpoints (125)
 
 - [Sign-in and sessions](#sign-in-and-sessions) (7)
 - [Users and preferences](#users-and-preferences) (7)
 - [System](#system) (1)
 - [Browsing the library](#browsing-the-library) (13)
-- [Editing models](#editing-models) (20)
+- [Editing models](#editing-models) (21)
 - [Lookups (sculptors, collections, tags…)](#lookups-sculptors-collections-tags) (13)
 - [Thumbnails and images](#thumbnails-and-images) (3)
 - [Files and folders](#files-and-folders) (3)
@@ -109,6 +109,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 | `POST /api/models/{id}/images` | Add images to a model (multipart form, one file per part). Each becomes a thumbnail (resized to the library's thumbnail size, or its view capture size with `view`); the original is not kept. | path `id`: integer<br>query `view`?: boolean<br>body: `multipart/form-data` | 200 [AddedImages](#addedimages) | 404, 413 |
 | `PUT /api/models/{id}/images/order` | Reorder a model's images (and so choose its cover, the first). | path `id`: integer<br>body: [ImageOrder](#imageorder) | 204 | 403, 404 |
 | `POST /api/models/{id}/images/web` | Fetch pictures from the web and add them to a model, as uploads are. Addresses that cannot be fetched or read as pictures are listed in `failed`. | path `id`: integer<br>body: [WebImages](#webimages) | 200 [AddedImages](#addedimages) | 400, 403, 404 |
+| `POST /api/models/{id}/not-presupported` | Mark files of a model's archive as false positives of the presupport detection, or take the marks away (editors). The model's warning and presupports follow now, and crawls and rescans keep to the marks. | path `id`: integer<br>body: [NotPresupported](#notpresupported) | 204 | 400, 403, 404 |
 | `POST /api/sort/preview` | Where the archives would go (nothing is moved). A destination folder with a path pattern of its own names its files; the others keep the pattern given once the archives are there. | body: [SortRequest](#sortrequest) | 200 [SortRow](#sortrow)[] | 403 |
 | `POST /api/sort/rename-preview` | The names the archives would get from the path patterns of their folders, each staying in its folder (nothing is renamed). Rows that are not renamed say why in `to`. | body: [RenameRequest](#renamerequest) | 200 [SortRow](#sortrow)[] | 403 |
 | `POST /api/web-page` | Read a model's web page (fetched, or the source given) for its title, creator, description, tags and pictures. Nothing is stored. Editors only. | body: [WebPageRequest](#webpagerequest) | 200 [WebPage](#webpage) | 400, 403 |
@@ -385,6 +386,8 @@ One file inside a model's archive.
 |---|---|---|
 | `crc` | string | The member's CRC-32 from the archive's catalog, as 8 hex digits. |
 | `name` | string | The member's name in the archive (`/` separators). |
+| `not_presupported` | boolean | Someone marked it as a false positive of that (`not-presupported`). |
+| `presupported` | boolean | It looks presupported: by its name, its folders or its type. |
 | `size` (optional) | integer \| null | Uncompressed size, when the archive records it. |
 
 ### AuthStatus
@@ -1350,6 +1353,15 @@ A user to add.
 | `name` | string |  |
 | `password` | string |  |
 | `role` | [Role](#role) |  |
+
+### NotPresupported
+
+Files that look presupported and are not.
+
+| Field | Type | Description |
+|---|---|---|
+| `marked` | boolean | True: they are false positives; false: they are detected again. |
+| `names` | string[] | The files' names, as `archive-files` lists them. |
 
 ### OpenAiEndpoint
 

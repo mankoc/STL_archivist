@@ -159,7 +159,7 @@ fn fill(conn: &Connection, json: &str, user: &str, created: i64, thumbs: &dyn Fn
     )?;
     tx.execute(&format!("CREATE TABLE pkg.tags AS SELECT mt.model_id, t.name FROM main.model_tags mt JOIN main.tags t ON t.id = mt.tag_id WHERE mt.model_id {IN}"), [json])?;
     tx.execute(&format!("CREATE TABLE pkg.scales AS SELECT ms.model_id, s.name FROM main.model_scales ms JOIN main.scales s ON s.id = ms.scale_id WHERE ms.model_id {IN}"), [json])?;
-    for t in ["images", "stl_files", "archive_files"] {
+    for t in ["images", "stl_files", "archive_files", "not_presupported"] {
         tx.execute(&format!("CREATE TABLE pkg.{t} AS SELECT * FROM main.{t} WHERE model_id {IN}"), [json])?;
     }
     tx.execute_batch("CREATE TABLE pkg.thumbs (ref TEXT PRIMARY KEY, data BLOB NOT NULL)")?;
@@ -273,6 +273,8 @@ fn restore_attached(conn: &Connection) -> Result<Restored> {
     let image_cols = shared(&tx, "images", &["id", "model_id", "thumbnail_path"])?;
     let stl_cols = shared(&tx, "stl_files", &["model_id"])?;
     let file_cols = shared(&tx, "archive_files", &["model_id"])?;
+    // None in a package from before the table: there is nothing to put back.
+    let mark_cols = shared(&tx, "not_presupported", &["model_id"])?;
     let saved: Vec<(i64, i64, String)> = {
         let mut st = tx.prepare("SELECT id, library_id, rel_path FROM pkg.models ORDER BY id")?;
         st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?
@@ -319,7 +321,7 @@ fn restore_attached(conn: &Connection) -> Result<Restored> {
                 out.thumbs.push((image as u64, d));
             }
         }
-        for (table, cols) in [("stl_files", &stl_cols), ("archive_files", &file_cols)] {
+        for (table, cols) in [("stl_files", &stl_cols), ("archive_files", &file_cols), ("not_presupported", &mark_cols)] {
             if !cols.is_empty() {
                 tx.execute(&format!("INSERT INTO main.{table} (model_id, {cols}) SELECT ?2, {cols} FROM pkg.{table} WHERE model_id = ?1"), params![old, new])?;
             }
@@ -405,7 +407,8 @@ mod tests {
                  INSERT INTO model_scales VALUES (5, 1);
                  INSERT INTO images (id, model_id, filename, thumbnail_path, dhash, position) VALUES (10, 5, 'k.jpg', '10', '2:00', 0), (11, 5, 'k2.jpg', NULL, NULL, 1);
                  INSERT INTO stl_files VALUES (5, 'knight.stl', 100, NULL);
-                 INSERT INTO archive_files VALUES (5, 'knight.stl', 100, 1234);",
+                 INSERT INTO archive_files VALUES (5, 'knight.stl', 100, 1234);
+                 INSERT INTO not_presupported VALUES (5, 'knight.stl');",
             )
         })
         .unwrap();
@@ -419,7 +422,7 @@ mod tests {
                  || '|' || coalesce(m.rating,'') || '|' || (SELECT group_concat(t.name) FROM (SELECT t.name FROM model_tags mt JOIN tags t ON t.id = mt.tag_id WHERE mt.model_id = m.id ORDER BY t.name) t) \
                  || '|' || (SELECT group_concat(s.name) FROM model_scales ms JOIN scales s ON s.id = ms.scale_id WHERE ms.model_id = m.id) \
                  || '|' || (SELECT group_concat(filename || ':' || coalesce(dhash,'') || ':' || position) FROM (SELECT * FROM images WHERE model_id = m.id ORDER BY id)) \
-                 || '|' || (SELECT count(*) FROM stl_files WHERE model_id = m.id) || (SELECT count(*) FROM archive_files WHERE model_id = m.id) \
+                 || '|' || (SELECT count(*) FROM stl_files WHERE model_id = m.id) || (SELECT count(*) FROM archive_files WHERE model_id = m.id) || (SELECT count(*) FROM not_presupported WHERE model_id = m.id) \
                  FROM models m LEFT JOIN sculptors scu ON scu.id = m.sculptor_id LEFT JOIN collections col ON col.id = m.collection_id \
                  LEFT JOIN subcollections sub ON sub.id = m.subcollection_id WHERE m.id = ?1",
                 [id],

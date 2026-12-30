@@ -427,8 +427,9 @@ struct Prepared {
     unread: Option<String>,
 }
 
-/// Read an archive for its record: thumbnails, metadata, and what the rules find in its names.
-fn prepare(path: &str, members: Option<&Vec<archive::ArchiveMember>>, scout: &Scout) -> Prepared {
+/// Read an archive for its record: thumbnails, metadata, and what the rules find in its names
+/// (`dismissed`: those its record has marked as not presupported).
+fn prepare(path: &str, members: Option<&Vec<archive::ArchiveMember>>, dismissed: &HashSet<String>, scout: &Scout) -> Prepared {
     let (cfg, host) = (scout.cfg, scout.host);
     let max = Some(cfg.max_thumbnails);
     let x = scout.times.reading(|| match members {
@@ -459,7 +460,7 @@ fn prepare(path: &str, members: Option<&Vec<archive::ArchiveMember>>, scout: &Sc
         }
     }
     let meta = metadata_for(path, &x.contents, cfg);
-    let (presupports, warnings, scales) = rules_for(&scout.patterns, scout.checks, WinPath::new(path).name(), &x.names);
+    let (presupports, warnings, scales) = rules_for(&scout.patterns, scout.checks, WinPath::new(path).name(), &x.names, dismissed);
     let (release_year, release_month) = path_pattern::parse_release_date(meta.release_date.as_deref().unwrap_or(""));
     let changed = db::Changed {
         title: meta.title,
@@ -591,11 +592,11 @@ pub fn pattern_samples(conn: &rusqlite::Connection, folder: &str, pattern: &str,
 }
 
 /// Presupports, warnings and scales from an archive's member names.
-fn rules_for(patterns: &PresupportPatterns, checks: Checks, archive_name: &str, names: &[String]) -> (String, Option<String>, Vec<String>) {
-    let warnings = rules::detect_warnings(names, checks, patterns);
+fn rules_for(patterns: &PresupportPatterns, checks: Checks, archive_name: &str, names: &[String], dismissed: &HashSet<String>) -> (String, Option<String>, Vec<String>) {
+    let warnings = rules::detect_warnings(names, checks, patterns, dismissed);
     let mut all = vec![archive_name.to_string()];
     all.extend(names.iter().cloned());
-    (rules::detect_presupport(names).to_string(), Some(warnings).filter(|w| !w.is_empty()), rules::detect_scale(&all))
+    (rules::detect_presupport(names, dismissed).to_string(), Some(warnings).filter(|w| !w.is_empty()), rules::detect_scale(&all))
 }
 
 /// An image beside an archive: its path, thumbnail and dHash.
@@ -725,6 +726,8 @@ struct Scout<'a> {
     from_sidecar: HashSet<String>,
     /// The content hashes of missing records.
     missing: HashSet<String>,
+    /// The files marked as not presupported, by archive (`relpath::path_key`).
+    dismissed: HashMap<String, HashSet<String>>,
     outside: Arc<db::Outside>,
     /// The images of the folders the workers reached, each asked for once: with the number of the
     /// archive that asked, and until the crawl takes them (`Run::folder_images`).
@@ -771,7 +774,8 @@ impl Scout<'_> {
                     beside.entry(dir.clone()).or_insert_with(|| (at, Some(self.images_beside(dir, queue))));
                 }
             }
-            prepare(path, members.as_ref(), self)
+            let none = HashSet::new();
+            prepare(path, members.as_ref(), self.dismissed.get(&crate::relpath::path_key(path)).unwrap_or(&none), self)
         });
         Some(Looked { hash, members, from_sidecar: false, prepared })
     }
@@ -1020,7 +1024,7 @@ impl Run<'_> {
             self.host.emit(Event::Phase("Reading new and changed archives…".into()));
         }
         let members_of: HashMap<&str, &Vec<archive::ArchiveMember>> = lists.iter().map(|(p, m)| (p.as_str(), m)).collect();
-        self.prepare_rest(batch, &diff.to_extract, &members_of, &mut prepared, scout, queue);
+        self.prepare_rest(batch, &diff, &members_of, &mut prepared, scout, queue)?;
         let stl_lists = backfill_lists(&diff.stl_backfill, &pairs, &members_of);
         let inputs = self.upsert_inputs(start, &pairs, diff.existing, prepared, scout, queue);
         let results = self.upsert(&inputs, &stl_lists)?;
@@ -1075,24 +1079,27 @@ impl Run<'_> {
     fn prepare_rest<'env>(
         &mut self,
         batch: &'env [String],
-        to_extract: &[String],
+        diff: &db::Diff,
         members_of: &HashMap<&str, &Vec<archive::ArchiveMember>>,
         prepared: &mut HashMap<&'env str, Prepared>,
         scout: &'env Scout<'_>,
         queue: &Queue<'env>,
-    ) {
-        let wanted: HashSet<&str> = to_extract.iter().map(String::as_str).collect();
+    ) -> Result<(), CrawlError> {
+        let wanted: HashSet<&str> = diff.to_extract.iter().map(String::as_str).collect();
         prepared.retain(|path, _| wanted.contains(path));
-        let rest: Vec<(&'env str, Pending<Prepared>)> = batch
-            .iter()
-            .map(String::as_str)
-            .filter(|path| wanted.contains(path) && !prepared.contains_key(path))
-            .map(|path| {
-                let members = members_of.get(path).map(|m| (*m).clone());
-                (path, queue.first(move |_| prepare(path, members.as_ref(), scout)))
-            })
-            .collect();
+        // Their records may have moved here just now: their marks are asked for by id.
+        let ids: HashMap<&str, i64> = diff.existing.iter().map(|(p, id)| (p.as_str(), *id)).collect();
+        let mut rest: Vec<(&'env str, Pending<Prepared>)> = Vec::new();
+        for path in batch.iter().map(String::as_str).filter(|path| wanted.contains(path)) {
+            if prepared.contains_key(path) {
+                continue;
+            }
+            let members = members_of.get(path).map(|m| (*m).clone());
+            let dismissed = ids.get(path).map(|&id| storage::supports::dismissed(&self.conn, id)).transpose()?.unwrap_or_default();
+            rest.push((path, queue.first(move |_| prepare(path, members.as_ref(), &dismissed, scout))));
+        }
         self.waiting(|| prepared.extend(rest.into_iter().map(|(path, coming)| (path, coming.wait()))));
+        Ok(())
     }
 
     /// Phase 4's rows, one per archive of the batch (fewer when asked to stop), with
@@ -1429,6 +1436,7 @@ impl Run<'_> {
             checks: self.checks,
             from_sidecar: std::mem::take(&mut self.from_sidecar),
             missing: self.candidates.keys().cloned().collect(),
+            dismissed: storage::supports::dismissed_by_path(&self.conn)?,
             outside: self.outside.clone(),
             beside: Mutex::default(),
             times: WorkerTimes::default(),
@@ -2458,6 +2466,7 @@ endsolid
             checks: Checks::default(),
             from_sidecar: HashSet::new(),
             missing: HashSet::new(),
+            dismissed: HashMap::new(),
             outside: Arc::default(),
             beside: Mutex::default(),
             times: WorkerTimes::default(),

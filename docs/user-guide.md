@@ -269,6 +269,10 @@ pages are in one menu at the top (Alt+4 opens it).
   rescan read the archive's catalog (a crawl reads only new and changed archives: a record
   without a list gets it from *Rescan* or *Settings → Maintenance → Read missing file
   lists*). The cube beside a model file opens it in the model viewer.
+  A file wrongly taken for presupported: right-click it → **Not presupported (false positive)** (editors);
+  on a folder, this marks all such files in it. The *Models with presupported stl* warning and the model's
+  presupports follow at once, and crawls and rescans keep to the mark. The same menu takes it away
+  (**Detect as presupported again**).
   Administrators can **remove files from the archive** here (presupported copies, wrong images…), once
   *Allow administrators to remove files from inside archives* is on in *Settings → Archive files*: tick files,
   or a folder for all its files, then **Remove…**. A thumbnail can do the ticking: right-click it (in

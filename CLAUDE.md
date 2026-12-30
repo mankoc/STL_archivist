@@ -110,6 +110,8 @@ stl_database/
   `allow_archive_edit`): to a new file, whose catalog must equal the files kept before it takes the archive's place. Kept
   data is copied packed. After a change to a writer run its ignored test `archives_of_the_real_programs` (WinRAR, 7-Zip).
 - **Rules:** custom presupport patterns are any regular expression `rules::compile_pattern` accepts.
+  Files marked as false positives (`not_presupported`, `storage::supports`) go as `dismissed` to everything that
+  detects presupports; new code that does must pass them too.
 - **Path patterns:** a library folder's is `libraries.pattern`; a folder below its root may have
   its own in `folder_patterns` (`libraries::FolderPatterns`), for the archives directly in it
   only: sub-folders use theirs or the library folder's. Crawls and Rescan use them.

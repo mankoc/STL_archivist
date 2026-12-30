@@ -128,6 +128,7 @@ pub const DOWNLOAD_CHUNK: usize = 256 * 1024;
         settings::put,
         archive::files,
         archive::archive_files,
+        archive::not_presupported,
         archive::viewable,
         archive::view,
         views::grid,
@@ -278,6 +279,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/settings/library", get(settings::get).patch(settings::patch).put(settings::put))
         .route("/api/models/{id}/files", get(archive::files))
         .route("/api/models/{id}/archive-files", get(archive::archive_files))
+        .route("/api/models/{id}/not-presupported", post(archive::not_presupported))
         .route("/api/models/{id}/viewable", get(archive::viewable))
         .route("/api/models/{id}/view", post(archive::view))
         .route("/api/views/grid", post(views::grid))

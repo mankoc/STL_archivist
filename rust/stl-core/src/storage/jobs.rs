@@ -196,6 +196,8 @@ pub fn apply_removal(tx: &Transaction, model_id: i64, gone: &[String], r: &Resca
     };
     let (ids, refs): (Vec<i64>, Vec<Option<String>>) = images().map_err(|e| e.to_string())?.into_iter().unzip();
     super::maintenance::delete_images(tx, &ids).map_err(|e| e.to_string())?;
+    tx.execute("DELETE FROM not_presupported WHERE model_id = ?1 AND name IN (SELECT value FROM json_each(?2))", params![model_id, serde_json::json!(gone).to_string()])
+        .map_err(|e| e.to_string())?;
     let refs: Vec<String> = refs.into_iter().flatten().collect();
     Ok(apply_rescan(tx, model_id, r)?.then(|| super::crawl::ref_ids(&refs)))
 }

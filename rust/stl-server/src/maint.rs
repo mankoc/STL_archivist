@@ -264,7 +264,9 @@ pub fn recheck_warnings(lib: &Library, ctl: &Control, log: &dyn Fn(String), whic
         nested_archive: false,
         no_printable: false,
     };
-    let evaluate = |path: &Option<String>| -> Option<bool> {
+    let marks = lib.db.with(stl_core::storage::supports::all_dismissed).map_err(db_err)?;
+    let none = HashSet::new();
+    let evaluate = |id: &i64, path: &Option<String>| -> Option<bool> {
         let p = stl_core::relpath::on_disk(path.as_deref().filter(|p| !p.is_empty())?);
         let p = Path::new(&p);
         if !p.is_file() {
@@ -274,7 +276,7 @@ pub fn recheck_warnings(lib: &Library, ctl: &Control, log: &dyn Fn(String), whic
         if names.is_empty() {
             return None;
         }
-        let found = rules::explain_warnings(&names, only, &patterns);
+        let found = rules::explain_warnings(&names, only, &patterns, marks.get(id).unwrap_or(&none));
         Some(found.iter().any(|(w, _)| *w == which.line()))
     };
     // Images beside the archive count as its images.
@@ -290,7 +292,7 @@ pub fn recheck_warnings(lib: &Library, ctl: &Control, log: &dyn Fn(String), whic
             break;
         }
         let verdicts: Vec<Option<bool>> =
-            chunk.par_iter().map(|(id, path, _)| if beside.contains(id) { Some(false) } else { evaluate(path) }).collect();
+            chunk.par_iter().map(|(id, path, _)| if beside.contains(id) { Some(false) } else { evaluate(id, path) }).collect();
         ctl.advance(chunk.len() as u64);
         let mut pending = Vec::new();
         for ((id, path, warning), verdict) in chunk.iter().zip(verdicts) {
