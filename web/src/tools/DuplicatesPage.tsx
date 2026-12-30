@@ -299,39 +299,77 @@ function ContentFinder({ onCompare, remover }: FinderProps) {
               </>
             } />
           {view === "resolve" ? <ResolveGroups groups={groupsOfPairs(rows)} remover={remover} onCompare={onCompare} /> : (
-          <Table striped highlightOnHover fz="sm">
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Archive A</Table.Th>
-                <Table.Th>Archive B</Table.Th>
-                <Table.Th w={110}>Shared</Table.Th>
-                <Table.Th w={90} />
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {pageOf(rows, page).map((p) => (
-                <Table.Tr key={`${p.id_a}-${p.id_b}`} data-testid="dupe-row">
-                  <Table.Td>
-                    <Archive id={p.id_a} title={p.title_a} path={p.path_a} remover={remover} onOpen={() => onCompare([p.id_a])} />
-                    {p.size_a != null && <Text size="xs" c="dimmed">{formatSize(p.size_a)}</Text>}
-                  </Table.Td>
-                  <Table.Td>
-                    <Archive id={p.id_b} title={p.title_b} path={p.path_b} remover={remover} onOpen={() => onCompare([p.id_b])} />
-                    {p.size_b != null && <Text size="xs" c="dimmed">{formatSize(p.size_b)}</Text>}
-                  </Table.Td>
-                  <Table.Td>
-                    <Text size="sm">{percentLabel(p.similarity)}</Text>
-                    <Text size="xs" c="dimmed">{p.overlap} of {p.total_a} / {p.total_b}</Text>
-                  </Table.Td>
-                  <Table.Td><Button size="compact-xs" variant="light" onClick={() => onCompare([p.id_a, p.id_b])}>Compare</Button></Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
+          <PairTable
+            pairs={pageOf(rows, page)}
+            onCompare={onCompare}
+            remover={remover}
+            matchHeader="Shared"
+            matchWidth={110}
+            under={(p, side) => (side === "a" ? p.size_a : p.size_b) != null && formatSize(side === "a" ? p.size_a : p.size_b)}
+            match={(p) => [percentLabel(p.similarity), `${p.overlap} of ${p.total_a} / ${p.total_b}`]}
+          />
           )}
         </>
       )}
     </FinderFrame>
+  );
+}
+
+/** What every kind of duplicate pair has: its two archives. */
+interface Pair {
+  id_a: number;
+  id_b: number;
+  title_a?: string | null;
+  title_b?: string | null;
+  path_a?: string | null;
+  path_b?: string | null;
+}
+
+/** The pairs as a list. `under`: a line below an archive; `match`: how alike the two are, and a line below it. */
+function PairTable<P extends Pair>({ pairs, onCompare, remover, matchHeader, matchWidth, under, match }: FinderProps & {
+  pairs: P[];
+  matchHeader: string;
+  matchWidth: number;
+  under: (p: P, side: "a" | "b") => ReactNode;
+  match: (p: P) => [string, string];
+}) {
+  const archive = (p: P, side: "a" | "b") => {
+    const [id, title, path] = side === "a" ? [p.id_a, p.title_a, p.path_a] : [p.id_b, p.title_b, p.path_b];
+    const line = under(p, side);
+    return (
+      <Table.Td>
+        <Archive id={id} title={title} path={path} remover={remover} onOpen={() => onCompare([id])} />
+        {line && <Text size="xs" c="dimmed">{line}</Text>}
+      </Table.Td>
+    );
+  };
+  return (
+    <Table striped highlightOnHover fz="sm">
+      <Table.Thead>
+        <Table.Tr>
+          <Table.Th>Archive A</Table.Th>
+          <Table.Th>Archive B</Table.Th>
+          <Table.Th w={matchWidth}>{matchHeader}</Table.Th>
+          <Table.Th w={90} />
+        </Table.Tr>
+      </Table.Thead>
+      <Table.Tbody>
+        {pairs.map((p) => {
+          const [alike, how] = match(p);
+          return (
+            <Table.Tr key={`${p.id_a}-${p.id_b}`} data-testid="dupe-row">
+              {archive(p, "a")}
+              {archive(p, "b")}
+              <Table.Td>
+                <Text size="sm">{alike}</Text>
+                <Text size="xs" c="dimmed">{how}</Text>
+              </Table.Td>
+              <Table.Td><Button size="compact-xs" variant="light" onClick={() => onCompare([p.id_a, p.id_b])}>Compare</Button></Table.Td>
+            </Table.Tr>
+          );
+        })}
+      </Table.Tbody>
+    </Table>
   );
 }
 
@@ -372,35 +410,15 @@ function ImageFinder({ onCompare, remover }: FinderProps) {
             }
             extra={<ViewSwitch view={view} setView={setView} />} />
           {view === "resolve" ? <ResolveGroups groups={groupsOfPairs(rows)} remover={remover} onCompare={onCompare} /> : (
-          <Table striped highlightOnHover fz="sm">
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Archive A</Table.Th>
-                <Table.Th>Archive B</Table.Th>
-                <Table.Th w={150}>Best match</Table.Th>
-                <Table.Th w={90} />
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {pageOf(rows, page).map((p) => (
-                <Table.Tr key={`${p.id_a}-${p.id_b}`} data-testid="dupe-row">
-                  <Table.Td>
-                    <Archive id={p.id_a} title={p.title_a} path={p.path_a} remover={remover} onOpen={() => onCompare([p.id_a])} />
-                    <Text size="xs" c="dimmed">{formatSize(p.size_a)} · {count(p.imgs_a, "image")}</Text>
-                  </Table.Td>
-                  <Table.Td>
-                    <Archive id={p.id_b} title={p.title_b} path={p.path_b} remover={remover} onOpen={() => onCompare([p.id_b])} />
-                    <Text size="xs" c="dimmed">{formatSize(p.size_b)} · {count(p.imgs_b, "image")}</Text>
-                  </Table.Td>
-                  <Table.Td>
-                    <Text size="sm">{scoreLabel(result.method, p.best)}</Text>
-                    <Text size="xs" c="dimmed">{count(p.pairs, "matching image pair")}</Text>
-                  </Table.Td>
-                  <Table.Td><Button size="compact-xs" variant="light" onClick={() => onCompare([p.id_a, p.id_b])}>Compare</Button></Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
+          <PairTable
+            pairs={pageOf(rows, page)}
+            onCompare={onCompare}
+            remover={remover}
+            matchHeader="Best match"
+            matchWidth={150}
+            under={(p, side) => (side === "a" ? `${formatSize(p.size_a)} · ${count(p.imgs_a, "image")}` : `${formatSize(p.size_b)} · ${count(p.imgs_b, "image")}`)}
+            match={(p) => [scoreLabel(result.method, p.best), count(p.pairs, "matching image pair")]}
+          />
           )}
         </>
       )}

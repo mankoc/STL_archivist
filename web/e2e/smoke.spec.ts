@@ -22,6 +22,19 @@ test.afterAll(async () => {
 
 const rows = () => page.getByTestId("row");
 
+/** A PNG (base64) with a black corner on `colour`. */
+function picture(page: Page, colour: string): Promise<string> {
+  return page.evaluate((c) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 64, height: 64 });
+    const g = canvas.getContext("2d")!;
+    g.fillStyle = c;
+    g.fillRect(0, 0, 64, 64);
+    g.fillStyle = "black";
+    g.fillRect(0, 0, 40, 24);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }, colour);
+}
+
 test("sign in", async () => {
   await page.goto("/");
   await page.getByLabel("Name").fill(ADMIN);
@@ -97,20 +110,12 @@ test("open the model viewer", async () => {
 test("details: images, tabs and printing", async () => {
   await rows().filter({ hasText: "Knight" }).first().click();
   const pane = page.getByTestId("detail-pane");
-  // Two pictures of one colour each, dropped in: the second becomes the cover by its menu.
-  const picture = (colour: string) =>
-    page.evaluate((c) => {
-      const canvas = Object.assign(document.createElement("canvas"), { width: 64, height: 64 });
-      const g = canvas.getContext("2d")!;
-      g.fillStyle = c;
-      g.fillRect(0, 0, 64, 64);
-      return canvas.toDataURL("image/png").split(",")[1];
-    }, colour);
+  // Two pictures dropped in: the second becomes the cover by its menu.
   const images = pane.getByTestId("detail-image");
   await pane.getByRole("tab", { name: /^Images/ }).click();
   const before = await images.count();
   for (const colour of ["red", "blue"]) {
-    const buffer = Buffer.from(await picture(colour), "base64");
+    const buffer = Buffer.from(await picture(page, colour), "base64");
     await pane.getByTestId("image-drop").locator("input").setInputFiles({ name: `${colour}.png`, mimeType: "image/png", buffer });
   }
   await expect(images).toHaveCount(before + 2);
@@ -160,6 +165,82 @@ test("keys, menus and dialogs of the Library page", async () => {
   await expect(page.getByTestId("folders-to-check")).toBeVisible();
   await page.getByTestId("pane-tab").getByText("Filters", { exact: true }).click();
   await expect(rows()).toHaveCount(MODELS.length);
+});
+
+test("sort by a column and edit a cell", async () => {
+  const table = page.getByTestId("model-table");
+  const titles = () => rows().locator("[data-column=title]").allInnerTexts();
+  const header = table.getByRole("button", { name: "Title" });
+  await header.click();
+  await expect.poll(titles).toEqual(["Dragon", "Knight", "Orc"]);
+  await header.click();
+  await expect.poll(titles).toEqual(["Orc", "Knight", "Dragon"]);
+  await header.click();
+  const cell = rows().filter({ hasText: "Orc" }).locator("[data-column=title]");
+  const editor = page.getByTestId("cell-editor");
+  await cell.dblclick();
+  await editor.fill("Orc chief");
+  await editor.press("Enter");
+  await expect(table.getByText("Orc chief", { exact: true })).toBeVisible();
+  await rows().filter({ hasText: "Orc chief" }).locator("[data-column=title]").dblclick();
+  await editor.fill("Orc");
+  await editor.press("Enter");
+  await expect(table.getByText("Orc", { exact: true })).toBeVisible();
+});
+
+test("duplicates: two models with the same picture", async () => {
+  // Knight has this picture since the details test.
+  await rows().filter({ hasText: "Orc" }).first().click();
+  const pane = page.getByTestId("detail-pane");
+  await pane.getByRole("tab", { name: /^Images/ }).click();
+  const images = pane.getByTestId("detail-image");
+  const before = await images.count();
+  const buffer = Buffer.from(await picture(page, "red"), "base64");
+  await pane.getByTestId("image-drop").locator("input").setInputFiles({ name: "same.png", mimeType: "image/png", buffer });
+  await expect(images).toHaveCount(before + 1);
+  await page.goto("/#/duplicates");
+  await page.getByRole("tab", { name: /image/i }).click();
+  await page.getByTestId("find").click();
+  const pair = page.getByTestId("dupe-row").filter({ hasText: "Knight" }).filter({ hasText: "Orc" });
+  await expect(pair).toHaveCount(1);
+  await expect(pair).toContainText("matching image pair");
+  await expect(pair.getByRole("button", { name: "Compare" })).toBeVisible();
+});
+
+test("tags and creators", async () => {
+  await page.goto("/#/settings/tags");
+  const row = (name: string) => page.getByTestId("lookup-row").filter({ hasText: name });
+  await page.getByTestId("lookup-new-name").fill("aa-new");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(row("aa-new")).toHaveCount(1);
+  await page.getByRole("button", { name: "Rename aa-new" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("aa-renamed");
+  await page.getByRole("dialog").getByRole("button", { name: "Rename" }).click();
+  await expect(row("aa-renamed")).toHaveCount(1);
+  await page.getByRole("checkbox", { name: "Select aa-renamed" }).click();
+  await page.getByTestId("delete-selected").click();
+  await page.getByTestId("confirm-delete-selected").click();
+  await expect(row("aa-renamed")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Creators" }).click();
+  await page.getByRole("button", { name: "Profile of Ann" }).click();
+  await expect(page.getByLabel("Patreon")).toBeVisible();
+  await page.keyboard.press("Escape");
+});
+
+test("the header: pages, About and the user menu", async () => {
+  await page.getByTestId("pages").getByRole("button", { name: "Jobs" }).click();
+  await expect(page).toHaveURL(/#\/jobs/);
+  await page.getByTestId("tools-menu").click();
+  await page.getByRole("menuitem", { name: "Statistics" }).click();
+  await expect(page).toHaveURL(/#\/stats/);
+  await page.getByTestId("about-button").click();
+  await expect(page.getByRole("dialog")).toContainText("Version:");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: new RegExp(ADMIN) }).click();
+  await page.getByRole("menuitem", { name: "Change password" }).click();
+  await expect(page.getByLabel(/Current password/)).toBeVisible();
+  await page.keyboard.press("Escape");
 });
 
 test("save a library setting", async () => {

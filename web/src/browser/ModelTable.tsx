@@ -1,16 +1,10 @@
 // The browser table: every matching id in display order (one request), rows
 // fetched in blocks as they scroll into view, virtualised rendering. Sorting
 // runs on the server (`/api/models/ids`), ties ordered by id.
-import { Anchor, Box, Center, Checkbox, Group, HoverCard, Image, Loader, Text, Tooltip, UnstyledButton } from "@mantine/core";
-import { IconAlertTriangle, IconChevronDown, IconChevronUp, IconGripVertical, IconPhotoOff } from "@tabler/icons-react";
-import { type QueryClient, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  type ColumnDef,
-  type ColumnSizingState,
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-} from "@tanstack/react-table";
+import { Anchor, Box, Center, Checkbox, HoverCard, Image, Loader, Text, Tooltip } from "@mantine/core";
+import { IconAlertTriangle, IconPhotoOff } from "@tabler/icons-react";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type ColumnDef, type ColumnSizingState, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
@@ -20,13 +14,13 @@ import type { FilterSpec } from "./filters";
 import { stars } from "./printing";
 import { type ColumnChoice, visible } from "./columns";
 import { rowTone, warningLines } from "./warnings";
-import { type SavedCell, savedText, shownPath, webHref, withRow } from "./cells";
-import { CELL_CHOICES } from "./suggest";
-import { SuggestInput } from "./SuggestInput";
+import { type SavedCell, savedText, shownPath, webHref } from "./cells";
 import { blockIds, blocksFor } from "./rowBlocks";
 import type { Selection } from "./selection";
 import classes from "./ModelTable.module.css";
 import { showError } from "../notify";
+import { CellEditor, saveCell, useCellChoices } from "./CellEditor";
+import { CHECK_WIDTH, type SelectAll, TableHeader } from "./TableHeader";
 
 export type Row = Schemas["Row"];
 export interface Sort {
@@ -50,7 +44,7 @@ interface CellOptions {
   thumbs: Map<number, string | null>;
 }
 
-interface Column {
+export interface Column {
   id: string;
   header: string;
   size: number;
@@ -193,7 +187,7 @@ interface Props {
   /** A column's header was dragged onto another's (none: headers do not move). */
   onMoveColumn?: (from: string, to: string) => void;
   /** A checkbox column: how much is selected, and select all or none. */
-  checkboxes?: { coverage: "none" | "some" | "all"; onAll: (all: boolean) => void };
+  checkboxes?: SelectAll;
   /** The Path column shows paths below their library folder. */
   relativePaths?: boolean;
   /** At the header's right end, kept in view (the Columns menu). */
@@ -218,60 +212,6 @@ function useThumbs(all: number[], blocks: number[], enabled: boolean): Map<numbe
   return out;
 }
 
-const CHECK_WIDTH = 34;
-const CORNER_WIDTH = 32;
-
-/** Save one cell (`PATCH /api/models/cells`), and put the row as it is then into the table: the
- * views are loaded again a moment later (`api/events.ts`), and tags and names may be saved in
- * another form than typed. */
-async function saveCell(queryClient: QueryClient, id: number, field: string, value: string) {
-  unwrap(await api.PATCH("/api/models/cells", { body: { edits: [{ id, field, value }] } }));
-  // It is saved also when this fails.
-  const fresh = await api.POST("/api/models/rows", { body: { ids: [id] } }).catch(() => undefined);
-  for (const row of fresh?.data?.rows ?? []) queryClient.setQueriesData<Row[]>({ queryKey: ["rows"] }, (old) => old && withRow(old, row));
-}
-
-/** The values a cell of `field` suggests (`suggest.ts`), and whether it is a list. */
-function useCellChoices(field: string | undefined, enabled: boolean): { options: string[]; list: boolean } {
-  const choices = useQuery({
-    queryKey: ["lookups", "choices"],
-    queryFn: async () => unwrap(await api.GET("/api/editor/choices")) as Record<string, string[]>,
-    enabled,
-  });
-  const c = field ? CELL_CHOICES[field] : undefined;
-  if (!c) return { options: [], list: false };
-  if ("values" in c) return { options: c.values, list: false };
-  return { options: choices.data?.[c.key] ?? [], list: c.list ?? false };
-}
-
-function CellEditor(props: { initial: string; options: string[]; list: boolean; onDone: (value: string | null) => void }) {
-  const [value, setValue] = useState(props.initial);
-  const done = useRef(false);
-  const finish = (v: string | null) => {
-    if (done.current) return;
-    done.current = true;
-    props.onDone(v !== null && v !== props.initial ? v : null);
-  };
-  return (
-    <SuggestInput
-      classNames={{ input: classes.editor }}
-      variant="unstyled"
-      size="xs"
-      value={value}
-      options={props.options}
-      commaList={props.list}
-      autoFocus
-      onChange={setValue}
-      // A single value is saved when picked; a list's item is added, and Enter saves.
-      onPick={props.list ? undefined : finish}
-      onKey={(key, v) => finish(key === "Enter" ? v : null)}
-      onBlur={() => finish(value)}
-      onClick={(e) => e.stopPropagation()}
-      data-testid="cell-editor"
-    />
-  );
-}
-
 export function ModelTable({ query, onSort, selection, onRowClick, onRowContextMenu, editable, choice, highlightWarnings, onMoveColumn, checkboxes, relativePaths = false, corner }: Props) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<{ id: number; column: number } | null>(null);
@@ -292,9 +232,6 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
     if (el) setMoreRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
   };
   const cellChoices = useCellChoices(editing ? shown[editing.column]?.field : undefined, editing != null);
-  // Moving a column (dragged by its grip): the one dragged, and the one it would take the place of.
-  const dragged = useRef<string | null>(null);
-  const [dropOn, setDropOn] = useState<string | null>(null);
   const columns = useMemo<ColumnDef<number>[]>(
     () => shown.map((c) => ({ id: c.id, header: c.header, size: c.size, minSize: 50, enableResizing: true })),
     [shown],
@@ -342,13 +279,6 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
   useEffect(checkRight);
 
   const width = table.getTotalSize() + (checkboxes ? CHECK_WIDTH : 0);
-  const sortOf = (c: Column) => (query.sort?.column === c.sortKey ? query.sort : null);
-  const clickHeader = (c: Column) => {
-    if (!c.sortKey) return;
-    const current = sortOf(c);
-    // ascending → descending → unsorted (id order)
-    onSort(!current ? { column: c.sortKey, descending: false } : !current.descending ? { column: c.sortKey, descending: true } : null);
-  };
 
   if (ids.isPending) {
     return (
@@ -368,89 +298,16 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
   return (
     <div className={classes.frame} data-more-right={moreRight || undefined}>
     <div ref={scrollRef} className={classes.scroll} data-testid="model-table" onScroll={checkRight} style={{ "--row-height": `${rowHeight}px` } as CSSProperties}>
-      <div className={classes.header} style={{ width: width + (corner ? CORNER_WIDTH : 0), minWidth: "100%" }}>
-        {checkboxes && (
-          <div className={`${classes.headerCell} ${classes.check}`} style={{ width: CHECK_WIDTH }}>
-            <Checkbox
-              size="xs"
-              aria-label={checkboxes.coverage === "all" ? "Select none" : "Select all"}
-              checked={checkboxes.coverage === "all"}
-              indeterminate={checkboxes.coverage === "some"}
-              onChange={() => checkboxes.onAll(checkboxes.coverage !== "all")}
-              data-testid="select-all-checkbox"
-            />
-          </div>
-        )}
-        {table.getHeaderGroups()[0].headers.map((h, i) => {
-          const c = shown[i];
-          const sort = sortOf(c);
-          return (
-            <div
-              key={h.id}
-              className={classes.headerCell}
-              style={{ width: h.getSize() }}
-              data-drop={dropOn === c.id || undefined}
-              onDragOver={(e) => {
-                if (!dragged.current || dragged.current === c.id) return;
-                e.preventDefault();
-                setDropOn(c.id);
-              }}
-              onDragLeave={() => setDropOn((d) => (d === c.id ? null : d))}
-              onDrop={(e) => {
-                e.preventDefault();
-                const from = dragged.current;
-                dragged.current = null;
-                setDropOn(null);
-                if (from && from !== c.id) onMoveColumn?.(from, c.id);
-              }}
-              onDragEnd={() => {
-                dragged.current = null;
-                setDropOn(null);
-              }}
-            >
-              {onMoveColumn && (
-                <Tooltip label="Drag onto another column to move this one there" openDelay={400}>
-                  <span
-                    className={classes.grip}
-                    draggable
-                    aria-label={`Move the ${c.header} column`}
-                    data-testid="column-grip"
-                    onDragStart={(e) => {
-                      dragged.current = c.id;
-                      e.dataTransfer.effectAllowed = "move";
-                      e.dataTransfer.setData("text/plain", c.header);
-                      // The whole header follows the pointer, not just the grip.
-                      const cell = e.currentTarget.parentElement;
-                      if (cell) e.dataTransfer.setDragImage(cell, 12, 12);
-                    }}
-                  >
-                    <IconGripVertical size={14} />
-                  </span>
-                </Tooltip>
-              )}
-              <UnstyledButton className={classes.headerButton} onClick={() => clickHeader(c)} disabled={!c.sortKey}>
-                <Group gap={4} wrap="nowrap">
-                  <Text size="xs" fw={600} tt="uppercase" truncate>
-                    {flexRender(h.column.columnDef.header, h.getContext())}
-                  </Text>
-                  {sort && (sort.descending ? <IconChevronDown size={14} /> : <IconChevronUp size={14} />)}
-                </Group>
-              </UnstyledButton>
-              <div
-                onMouseDown={h.getResizeHandler()}
-                onTouchStart={h.getResizeHandler()}
-                className={classes.resizer}
-                data-resizing={h.column.getIsResizing() || undefined}
-              />
-            </div>
-          );
-        })}
-        {corner && (
-          <div className={classes.corner} style={{ width: CORNER_WIDTH }}>
-            {corner}
-          </div>
-        )}
-      </div>
+      <TableHeader
+        headers={table.getHeaderGroups()[0].headers}
+        columns={shown}
+        width={width}
+        sort={query.sort}
+        onSort={onSort}
+        onMoveColumn={onMoveColumn}
+        checkboxes={checkboxes}
+        corner={corner}
+      />
       <div style={{ height: virtualizer.getTotalSize(), width, position: "relative" }}>
         {items.map((item) => {
           const id = all[item.index];

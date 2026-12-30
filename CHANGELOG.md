@@ -153,6 +153,9 @@
 - **Library page in smaller parts (development):** the page and its details pane, the web client's two largest
   components, are split into files of their own (overlays, keys, actions, filter side, toolbar, the details' parts),
   and two new smoke tests cover the keys, menus, dialogs and details that moved.
+- **Smaller components in the web client (development):** the model table's header and cell editor, the tags and
+  creators editors, the shell's page buttons, user menu and dialogs, and the AI provider forms have files of their own;
+  the two lists of duplicate pairs share one table. Four more smoke tests cover them.
 
 ## 2026.52.2 — 2026-12-27
 
