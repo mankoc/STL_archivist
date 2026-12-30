@@ -1,6 +1,8 @@
 //! Rescan and Generate Thumbnails for one archive: an archive the readers refuse
 //! is reported, not guessed at. The results go to `storage::jobs::apply_rescan` / `replace_thumbnails`.
 
+use std::collections::HashSet;
+
 use crate::archive::ArchiveMember;
 use crate::crawler::{SIZE_LIMIT_IMAGE, fallback_fingerprint};
 use crate::metadata;
@@ -28,7 +30,8 @@ pub struct Options {
 /// Rescan values for the archive at `path`, whose record has `old_size`,
 /// `old_mtime` and `old_hash`. The hash is recomputed only when the size or
 /// modification time changed; the file list (`files`) is always read again.
-pub fn rescan(path: &str, old_size: Option<i64>, old_mtime: Option<i64>, old_hash: &str, opts: &Options) -> Result<Rescan, String> {
+/// `dismissed`: its files marked as not presupported.
+pub fn rescan(path: &str, old_size: Option<i64>, old_mtime: Option<i64>, old_hash: &str, dismissed: &HashSet<String>, opts: &Options) -> Result<Rescan, String> {
     let path = &crate::relpath::on_disk(path);
     let p = std::path::Path::new(path);
     if !p.exists() {
@@ -55,7 +58,7 @@ pub fn rescan(path: &str, old_size: Option<i64>, old_mtime: Option<i64>, old_has
     let meta = metadata::extract(path, &files, Some(&parent));
     let release = meta.release_date.as_deref().map(path_pattern::parse_release_date).and_then(|(y, m)| y.map(|y| (y, m)));
     let names = &extracted.names;
-    let warnings = rules::detect_warnings(names, opts.warn, &opts.patterns);
+    let warnings = rules::detect_warnings(names, opts.warn, &opts.patterns, dismissed);
     let name = WinPath::new(path).name().to_string();
     let mut scale_names = vec![name];
     scale_names.extend(names.iter().cloned());
@@ -83,7 +86,7 @@ pub fn rescan(path: &str, old_size: Option<i64>, old_mtime: Option<i64>, old_has
         release,
         url: meta.url,
         description: meta.description,
-        presupports: rules::detect_presupport(names).to_string(),
+        presupports: rules::detect_presupport(names, dismissed).to_string(),
         warning,
         scales: rules::detect_scale(&scale_names),
         stl_files,
@@ -91,11 +94,16 @@ pub fn rescan(path: &str, old_size: Option<i64>, old_mtime: Option<i64>, old_has
     })
 }
 
+/// An archive's file names, and those of them marked as not presupported.
+type Files<'a> = (&'a [String], &'a HashSet<String>);
+
 /// `stored` (a model's warning lines) once its archive's files `before` became `after`: the
 /// lines the files no longer give go, those they give now for the first time come. The others
 /// stay as they are, and one that was cleared does not come back.
-fn warnings_after(stored: Option<&str>, before: &[String], after: &[String], opts: &Options) -> Option<String> {
-    let lines = |names: &[String], checks| -> Vec<&str> { rules::explain_warnings(names, checks, &opts.patterns).into_iter().map(|(w, _)| w).collect() };
+fn warnings_after(stored: Option<&str>, before: Files, after: Files, opts: &Options) -> Option<String> {
+    let lines = |(names, dismissed): Files, checks| -> Vec<&str> {
+        rules::explain_warnings(names, checks, &opts.patterns, dismissed).into_iter().map(|(w, _)| w).collect()
+    };
     let (all_before, all_after) = (lines(before, Checks::default()), lines(after, Checks::default()));
     let mut out: Vec<&str> = stored.unwrap_or_default().split('\n').filter(|l| !l.trim().is_empty()).collect();
     out.retain(|l| !all_before.contains(l) || all_after.contains(l));
@@ -107,20 +115,26 @@ fn warnings_after(stored: Option<&str>, before: &[String], after: &[String], opt
     (!out.is_empty()).then(|| out.join("\n"))
 }
 
+/// A record's `warning` and `presupports` once its files `before` became `after`. What a person
+/// may have edited stays: only a presupport value that came from the files follows them.
+pub(crate) fn follow(before: Files, after: Files, warning: Option<&str>, presupports: Option<&str>, opts: &Options) -> (Option<String>, String) {
+    let detected = |(names, dismissed): Files| rules::detect_presupport(names, dismissed);
+    let edited = presupports.filter(|p| *p != detected(before));
+    (warnings_after(warning, before, after, opts), edited.unwrap_or_else(|| detected(after)).to_string())
+}
+
 /// The record's values after files were taken out of its archive, now at `path` with `files`;
-/// `before`: the names it had. `warning` and `presupports` are the record's. What a person may
-/// have edited stays: only a presupport value that came from the files follows them.
-pub fn after_removal(path: &str, before: &[String], files: Vec<ArchiveMember>, warning: Option<&str>, presupports: Option<&str>, opts: &Options) -> Rescan {
+/// `before`: the names it had. `warning` and `presupports` are the record's, and follow as
+/// [`follow`] says.
+pub fn after_removal(path: &str, before: Files, files: Vec<ArchiveMember>, warning: Option<&str>, presupports: Option<&str>, opts: &Options) -> Rescan {
     let (size, mtime) = stat(&crate::relpath::on_disk(path)).unzip();
     let names: Vec<String> = files.iter().map(|m| m.name.clone()).collect();
     let unpacked: u64 = files.iter().filter_map(|m| m.size).sum();
     let rate = size.filter(|_| unpacked > 0).map(|s| round4(s as f64 / unpacked as f64));
-    let mut warning = warnings_after(warning, before, &names, opts);
+    let (mut warning, presupports) = follow(before, (&names, before.1), warning, presupports, opts);
     if opts.low_compression.is_some_and(|t| rate.is_some_and(|r| r < t)) {
         warning = crate::storage::maintenance::without_warning(warning.as_deref(), WARNING_LOW_COMPRESSION);
     }
-    let detected = |names: &[String]| rules::detect_presupport(names);
-    let edited = presupports.filter(|p| *p != detected(before));
     let mut stl_files: Vec<String> = names.iter().filter(|n| rules::is_printable(n)).cloned().collect();
     stl_files.sort();
     stl_files.dedup();
@@ -135,7 +149,7 @@ pub fn after_removal(path: &str, before: &[String], files: Vec<ArchiveMember>, w
         release: None,
         url: None,
         description: None,
-        presupports: edited.unwrap_or_else(|| detected(&names)).to_string(),
+        presupports,
         warning,
         scales: Vec::new(),
         stl_files,
@@ -157,7 +171,8 @@ pub struct Thumbnails {
 /// `max_thumbnails` succeed (failures are kept, as the desktop records them),
 /// and the warnings (the desktop checks printable files here regardless of the
 /// setting). Only as many images are read as may be needed: more after a failure.
-pub fn thumbnails(path: &str, max_thumbnails: usize, max_size: u32, opts: &Options) -> Result<Thumbnails, String> {
+/// `dismissed`: its files marked as not presupported.
+pub fn thumbnails(path: &str, max_thumbnails: usize, max_size: u32, dismissed: &HashSet<String>, opts: &Options) -> Result<Thumbnails, String> {
     let path = &crate::relpath::on_disk(path);
     if !std::path::Path::new(path).exists() {
         return Err("archive not found".into());
@@ -223,7 +238,7 @@ pub fn thumbnails(path: &str, max_thumbnails: usize, max_size: u32, opts: &Optio
     }
     let warn = Checks { no_printable: true, ..opts.warn };
     let names: Vec<String> = members.into_iter().map(|m| m.name).collect();
-    let mut w = rules::detect_warnings(&names, warn, &opts.patterns);
+    let mut w = rules::detect_warnings(&names, warn, &opts.patterns, dismissed);
     if preview {
         w = crate::storage::maintenance::without_warning(Some(&w), rules::WARNING_NO_IMAGES).unwrap_or_default();
     }
@@ -256,7 +271,7 @@ mod tests {
         };
         let names = |n: &[&str]| n.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         let before = names(&["a_supported.stl", "a.stl", "a.png", "b.zip"]);
-        let after = |stored: Option<&str>, left: &[&str]| warnings_after(stored, &before, &names(left), &opts);
+        let after = |stored: Option<&str>, left: &[&str]| warnings_after(stored, (&before, &HashSet::new()), (&names(left), &HashSet::new()), &opts);
         let supported = rules::WARNING_PRESUPPORTED;
         let both = format!("{supported}\nSomething else");
         assert_eq!(after(Some(&both), &["a.stl", "a.png"]).as_deref(), Some("Something else"));
@@ -293,7 +308,7 @@ mod tests {
         let info = br#"{"name": "The Hero", "author": "Studio"}"#;
         zip(&p, &[("hero_supported.stl", b"solid\nendsolid\n"), ("parts/arm.obj", b"o"), ("info.json", info)]);
         let path = p.to_string_lossy().into_owned();
-        let r = rescan(&path, None, None, "", &opts()).unwrap();
+        let r = rescan(&path, None, None, "", &HashSet::new(), &opts()).unwrap();
         assert_eq!(r.archive_hash, crate::archive::fingerprint(&p).unwrap());
         assert_eq!(r.files, Some(crate::archive::list_members(&p).unwrap()), "the file list, read again");
         assert_eq!((r.title.as_deref(), r.creator.as_deref()), (Some("The Hero"), Some("Studio")));
@@ -303,14 +318,14 @@ mod tests {
         assert!(r.compression_rate.is_some());
         assert!(!r.warning.as_deref().unwrap().contains(WARNING_LOW_COMPRESSION), "off by default");
         let low = Options { low_compression: Some(0.95), ..opts() }; // stored members: no compression
-        assert!(rescan(&path, None, None, "", &low).unwrap().warning.unwrap().ends_with(WARNING_LOW_COMPRESSION));
+        assert!(rescan(&path, None, None, "", &HashSet::new(), &low).unwrap().warning.unwrap().ends_with(WARNING_LOW_COMPRESSION));
         // Unchanged size and time: the stored hash is kept.
         let (s, m) = stat(&path).unwrap();
-        assert_eq!(rescan(&path, Some(s), Some(m), "kept", &opts()).unwrap().archive_hash, "kept");
+        assert_eq!(rescan(&path, Some(s), Some(m), "kept", &HashSet::new(), &opts()).unwrap().archive_hash, "kept");
         // Unless it is a size/mtime fingerprint: the readers list the archive now.
-        let fallback = rescan(&path, Some(s), Some(m), "fallback:1:2", &opts()).unwrap();
+        let fallback = rescan(&path, Some(s), Some(m), "fallback:1:2", &HashSet::new(), &opts()).unwrap();
         assert_eq!(fallback.archive_hash, crate::archive::fingerprint(&p).unwrap());
-        assert!(rescan(&dir.path().join("gone.zip").to_string_lossy(), None, None, "", &opts()).is_err());
+        assert!(rescan(&dir.path().join("gone.zip").to_string_lossy(), None, None, "", &HashSet::new(), &opts()).is_err());
     }
 
     /// A ZIP member zipfile would not read (its local header names another file)
@@ -337,7 +352,7 @@ mod tests {
         let first = bytes.windows(4).position(|w| w == b"PK\x01\x02").unwrap();
         bytes[first + 8] |= 1; // a.png is encrypted
         std::fs::write(&path, &bytes).unwrap();
-        let t = thumbnails(&path.to_string_lossy(), 1, 100, &opts()).unwrap();
+        let t = thumbnails(&path.to_string_lossy(), 1, 100, &HashSet::new(), &opts()).unwrap();
         assert_eq!(t.thumbs.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), ["b.png"]);
     }
 
@@ -347,10 +362,10 @@ mod tests {
         let p = dir.path().join("a.zip");
         let (r, g) = (png([255, 0, 0]), png([0, 255, 0]));
         zip(&p, &[("b.png", &g), ("a.png", &r), ("broken.jpg", b"not an image"), ("c.png", &r), ("x.stl", b"s")]);
-        let t = thumbnails(&p.to_string_lossy(), 2, 64, &opts()).unwrap();
+        let t = thumbnails(&p.to_string_lossy(), 2, 64, &HashSet::new(), &opts()).unwrap();
         let names: Vec<&str> = t.thumbs.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names, ["a.png", "b.png"]);
-        let t = thumbnails(&p.to_string_lossy(), 3, 64, &opts()).unwrap();
+        let t = thumbnails(&p.to_string_lossy(), 3, 64, &HashSet::new(), &opts()).unwrap();
         let names: Vec<&str> = t.thumbs.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names, ["a.png", "b.png", "broken.jpg", "c.png"]);
         assert_eq!(t.failed, ["broken.jpg"]);
@@ -369,7 +384,7 @@ mod tests {
         };
         zip(&p, &[("x.stl", b"s"), ("plate.3mf", &package)]);
         let warn = Checks { no_images: true, ..Checks::default() };
-        let with = |slicer_previews| thumbnails(&p.to_string_lossy(), 3, 64, &Options { warn, slicer_previews, ..opts() }).unwrap();
+        let with = |slicer_previews| thumbnails(&p.to_string_lossy(), 3, 64, &HashSet::new(), &Options { warn, slicer_previews, ..opts() }).unwrap();
         let t = with(true);
         assert_eq!(t.thumbs.iter().map(|(n, j)| (n.as_str(), j.is_some())).collect::<Vec<_>>(), [("plate.3mf", true)]);
         assert!(!t.warning.unwrap_or_default().contains(rules::WARNING_NO_IMAGES), "it has a picture");

@@ -347,6 +347,20 @@ CREATE TABLE archive_files (
             r#"CREATE INDEX ix_archive_files_crc ON archive_files (crc, size)"#,
         ],
     },
+    // Files someone marked as false positives of the presupport detection (`storage::supports`).
+    TableDdl {
+        name: "not_presupported",
+        create: r#"
+CREATE TABLE not_presupported (
+	model_id INTEGER NOT NULL,
+	name TEXT NOT NULL,
+	PRIMARY KEY (model_id, name),
+	FOREIGN KEY(model_id) REFERENCES models (id) ON DELETE CASCADE
+)
+
+"#,
+        indexes: &[],
+    },
     TableDdl {
         name: "model_warnings",
         create: r#"

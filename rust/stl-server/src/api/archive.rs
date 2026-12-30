@@ -2,17 +2,22 @@
 //! Files), the members behind its warnings (Warning Details), and its model
 //! files for the viewer (`stl_core::view`).
 
+use std::collections::HashSet;
+
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use stl_core::rules::{self, PresupportPatterns};
 use serde::{Deserialize, Serialize};
-use stl_core::storage::{model_editor, model_views};
+use stl_core::storage::{model_editor, model_views, supports};
 use stl_core::view::{self, ViewError};
 use utoipa::ToSchema;
 
 use crate::archive_tools::WarningDetails;
+use crate::accounts::Role;
 use crate::auth::CurrentUser;
+use crate::library_settings::LibrarySettings;
 use crate::{ApiError, AppState};
 
 /// A model file in an archive.
@@ -41,6 +46,10 @@ pub struct ArchiveFile {
     pub size: Option<i64>,
     /// The member's CRC-32 from the archive's catalog, as 8 hex digits.
     pub crc: String,
+    /// It looks presupported: by its name, its folders or its type.
+    pub presupported: bool,
+    /// Someone marked it as a false positive of that (`not-presupported`).
+    pub not_presupported: bool,
 }
 
 /// Every file inside the model's archive (name, size, CRC-32), as the last
@@ -48,8 +57,66 @@ pub struct ArchiveFile {
 #[utoipa::path(get, path = "/api/models/{id}/archive-files", tag = "library", params(("id" = i64, Path)),
     responses((status = 200, body = Vec<ArchiveFile>)))]
 pub async fn archive_files(State(lib): State<AppState>, _me: CurrentUser, Path(id): Path<i64>) -> Result<Json<Vec<ArchiveFile>>, ApiError> {
-    let rows = lib.run(move |lib| Ok::<_, ApiError>(lib.db.with(|c| model_views::archive_files(c, id))?)).await?;
-    Ok(Json(rows.into_iter().map(|(name, size, crc)| ArchiveFile { name, size, crc: format!("{:08x}", crc as u32) }).collect()))
+    let files = lib
+        .run(move |lib| {
+            let (rows, marks) = lib.db.with(|c| Ok::<_, rusqlite::Error>((model_views::archive_files(c, id)?, supports::dismissed(c, id)?)))?;
+            let settings = LibrarySettings::load(&lib.config.data_dir);
+            // A saved pattern that is not valid: the built-in ones.
+            let patterns = PresupportPatterns::new(Some(&settings.presupport_patterns()))
+                .or_else(|_| PresupportPatterns::new::<&str>(None))
+                .map_err(|e| ApiError::internal(e.to_string()))?;
+            let file = |(name, size, crc): (String, Option<i64>, i64)| ArchiveFile {
+                presupported: rules::looks_presupported(&name, &patterns),
+                not_presupported: marks.contains(&name),
+                size,
+                crc: format!("{:08x}", crc as u32),
+                name,
+            };
+            Ok::<_, ApiError>(rows.into_iter().map(file).collect())
+        })
+        .await?;
+    Ok(Json(files))
+}
+
+/// Files that look presupported and are not.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NotPresupported {
+    /// The files' names, as `archive-files` lists them.
+    pub names: Vec<String>,
+    /// True: they are false positives; false: they are detected again.
+    pub marked: bool,
+}
+
+/// Mark files of a model's archive as false positives of the presupport detection, or take the
+/// marks away (editors). The model's warning and presupports follow now, and crawls and
+/// rescans keep to the marks.
+#[utoipa::path(post, path = "/api/models/{id}/not-presupported", tag = "editing", params(("id" = i64, Path)), request_body = NotPresupported,
+    responses((status = 204), (status = 400, body = crate::error::ErrorBody), (status = 403, body = crate::error::ErrorBody),
+              (status = 404, body = crate::error::ErrorBody)))]
+pub async fn not_presupported(
+    State(lib): State<AppState>,
+    me: CurrentUser,
+    Path(id): Path<i64>,
+    Json(req): Json<NotPresupported>,
+) -> Result<StatusCode, ApiError> {
+    me.require(Role::Editor)?;
+    let paths = lib
+        .run(move |lib| {
+            let path = lib.db.with(|c| model_editor::archive_paths(c, &[id]))?.remove(&id).ok_or_else(|| ApiError::not_found(format!("no model {id}")))?;
+            let files: HashSet<String> = lib.db.with(|c| model_views::archive_files(c, id))?.into_iter().map(|(name, ..)| name).collect();
+            // A mark can go when the file has gone.
+            if let Some(name) = req.names.iter().find(|n| req.marked && !files.contains(*n)) {
+                return Err(ApiError::bad_request(format!("the archive's file list has no {name:?}")));
+            }
+            let settings = LibrarySettings::load(&lib.config.data_dir);
+            let opts = crate::archive_tools::options(lib, &settings).map_err(ApiError::bad_request)?;
+            lib.db.with_tx(|tx| supports::mark(tx, id, &req.names, req.marked, &opts))?;
+            Ok::<_, ApiError>(vec![path])
+        })
+        .await?;
+    lib.edited(paths).await;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Which archive members trigger each of the model's stored warnings, from the catalog the

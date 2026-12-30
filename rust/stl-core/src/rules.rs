@@ -130,27 +130,29 @@ impl MemberPath {
     }
 }
 
-/// `detect_presupport`: `"Lychee"`, `"Chitubox"`, `"Presupported"` or `"No"`.
-pub fn detect_presupport<S: AsRef<str>>(names: &[S]) -> &'static str {
-    let (mut chitu, mut presupported) = (false, false);
-    for name in names {
-        let p = MemberPath::new(name.as_ref());
-        let suffix = p.suffix_lower();
-        match suffix.as_str() {
-            ".lys" | ".lyt" => return "Lychee",
-            ".chitu" | ".chitubox" | ".ctp" => chitu = true,
-            ".ags" => presupported = true,
-            ".stl" if PRESUPPORTED_STEM.is_match(p.stem()).unwrap_or(false) => presupported = true,
-            _ => {}
-        }
+/// The presupports one file stands for: `"Lychee"`, `"Chitubox"` or `"Presupported"`.
+fn presupport_of(p: &MemberPath) -> Option<&'static str> {
+    match p.suffix_lower().as_str() {
+        ".lys" | ".lyt" => Some("Lychee"),
+        ".chitu" | ".chitubox" | ".ctp" => Some("Chitubox"),
+        ".ags" => Some("Presupported"),
+        ".stl" if PRESUPPORTED_STEM.is_match(p.stem()).unwrap_or(false) => Some("Presupported"),
+        _ => None,
     }
-    if chitu {
-        "Chitubox"
-    } else if presupported {
-        "Presupported"
-    } else {
-        "No"
-    }
+}
+
+/// `detect_presupport`: `"Lychee"`, `"Chitubox"`, `"Presupported"` or `"No"`, the first that a
+/// file stands for. `dismissed`: files marked as not presupported (`storage::supports`).
+pub fn detect_presupport<S: AsRef<str>>(names: &[S], dismissed: &HashSet<String>) -> &'static str {
+    let found: HashSet<&str> =
+        names.iter().map(AsRef::as_ref).filter(|n| !dismissed.contains(*n)).filter_map(|n| presupport_of(&MemberPath::new(n))).collect();
+    ["Lychee", "Chitubox", "Presupported"].into_iter().find(|k| found.contains(k)).unwrap_or("No")
+}
+
+/// Whether the file `name` counts as presupported, for the warning or for the model's presupports.
+pub fn looks_presupported(name: &str, patterns: &PresupportPatterns) -> bool {
+    let p = MemberPath::new(name);
+    presupport_of(&p).is_some() || is_presupported_member(&p, patterns)
 }
 
 static DIR_TOKENS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
@@ -296,8 +298,9 @@ impl Default for Checks {
 }
 
 /// `explain_warnings`: `(warning, members that triggered it)` in canonical order.
-/// Warnings raised by an absence carry no members.
-pub fn explain_warnings<S: AsRef<str>>(names: &[S], checks: Checks, patterns: &PresupportPatterns) -> Vec<(&'static str, Vec<String>)> {
+/// Warnings raised by an absence carry no members. `dismissed`: files marked as not
+/// presupported (`storage::supports`).
+pub fn explain_warnings<S: AsRef<str>>(names: &[S], checks: Checks, patterns: &PresupportPatterns, dismissed: &HashSet<String>) -> Vec<(&'static str, Vec<String>)> {
     let (mut presupported, mut nested) = (Vec::new(), Vec::new());
     let (mut has_image, mut has_printable) = (false, false);
     for name in names {
@@ -310,7 +313,7 @@ pub fn explain_warnings<S: AsRef<str>>(names: &[S], checks: Checks, patterns: &P
         if checks.no_printable && PRINTABLE_SUFFIXES.contains(&suffix.as_str()) {
             has_printable = true;
         }
-        if checks.presupported && is_presupported_member(&p, patterns) {
+        if checks.presupported && !dismissed.contains(name) && is_presupported_member(&p, patterns) {
             presupported.push(name.to_string());
         }
         if checks.nested_archive && ARCHIVE_SUFFIXES.contains(&suffix.as_str()) {
@@ -334,8 +337,8 @@ pub fn explain_warnings<S: AsRef<str>>(names: &[S], checks: Checks, patterns: &P
 }
 
 /// `detect_warnings`: the warning lines joined with `\n` (`""` when none apply).
-pub fn detect_warnings<S: AsRef<str>>(names: &[S], checks: Checks, patterns: &PresupportPatterns) -> String {
-    let lines: Vec<&str> = explain_warnings(names, checks, patterns).into_iter().map(|(w, _)| w).collect();
+pub fn detect_warnings<S: AsRef<str>>(names: &[S], checks: Checks, patterns: &PresupportPatterns, dismissed: &HashSet<String>) -> String {
+    let lines: Vec<&str> = explain_warnings(names, checks, patterns, dismissed).into_iter().map(|(w, _)| w).collect();
     lines.join("\n")
 }
 
@@ -400,6 +403,7 @@ mod tests {
 
     #[test]
     fn presupport_classification() {
+        let detect_presupport = |names: &[&str]| detect_presupport(names, &HashSet::new());
         assert_eq!(detect_presupport(&["a/body.stl", "x.lys"]), "Lychee");
         assert_eq!(detect_presupport(&["a.ctp", "b_supported.stl"]), "Chitubox");
         assert_eq!(detect_presupport(&["arm-Supported.stl"]), "Presupported");
@@ -409,9 +413,22 @@ mod tests {
     }
 
     #[test]
+    fn files_marked_as_not_presupported_do_not_count() {
+        let pats = PresupportPatterns::new::<&str>(None).unwrap();
+        let names = ["Support/arm.stl", "leg_supported.stl", "x.lys", "a.png"];
+        assert_eq!(names.map(|n| looks_presupported(n, &pats)), [true, true, true, false]);
+        let without = |marked: &[&str]| {
+            let marked = marked.iter().map(|s| s.to_string()).collect();
+            (detect_presupport(&names, &marked), detect_warnings(&names, Checks::default(), &pats, &marked))
+        };
+        assert_eq!(without(&["Support/arm.stl", "x.lys"]), ("Presupported", WARNING_PRESUPPORTED.to_string()));
+        assert_eq!(without(&names[..3]), ("No", String::new()));
+    }
+
+    #[test]
     fn warnings_follow_the_python_rules() {
         let pats = PresupportPatterns::new::<&str>(None).unwrap();
-        let w = |names: &[&str]| detect_warnings(names, Checks::default(), &pats);
+        let w = |names: &[&str]| detect_warnings(names, Checks::default(), &pats, &HashSet::new());
         assert_eq!(w(&["Presupported/body.stl", "a.jpg"]), WARNING_PRESUPPORTED);
         assert_eq!(w(&["supports/Unsupported/120MM_Unsup.stl", "a.jpg"]), "");
         assert_eq!(w(&["No_Supported/x.stl", "a.png"]), "");
@@ -450,8 +467,8 @@ mod tests {
         let hard = r"^(a+)+\1b";
         let pats = PresupportPatterns(vec![Pattern::new(Some(hard), build(hard, 10)), Pattern::new(Some(r"_sup\.stl$"), build(r"_sup\.stl$", 10))]);
         let names = ["aaaaaaaaaaaaaaaaaaaaaaaa.stl", "x_sup.stl", "parts.zip"];
-        assert_eq!(detect_warnings(&names, Checks::default(), &pats), "Models with presupported stl\nArchive without images\nNested archives");
-        let found = explain_warnings(&names, Checks::default(), &pats);
+        assert_eq!(detect_warnings(&names, Checks::default(), &pats, &HashSet::new()), "Models with presupported stl\nArchive without images\nNested archives");
+        let found = explain_warnings(&names, Checks::default(), &pats, &HashSet::new());
         assert_eq!(found[0], (WARNING_PRESUPPORTED, vec!["x_sup.stl".to_string()]));
         assert_eq!(
             pats.gave_up(),

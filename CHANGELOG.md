@@ -6,6 +6,8 @@ Notes up to 2026.53.2 were shortened on 2026-12-30. Their full text, with every 
 
 ## Unreleased
 
+- **False positives of the presupport detection**: right-click a file or folder in the details pane's *Files* tab →
+  *Not presupported (false positive)*. The warning and the model's presupports follow, and stay so after crawls and rescans.
 - **Remove files from inside an archive** (administrators; off until allowed in *Settings → Archive files*): tick files or
   folders in the details pane's *Files* tab, or right-click a thumbnail → *Mark its file for removal*. A dialog lists
   them; the `.zip`, `.7z` or `.rar` is then written anew, checked and swapped in. The whole old archive always goes to

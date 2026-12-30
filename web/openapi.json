@@ -3644,6 +3644,71 @@
         }
       }
     },
+    "/api/models/{id}/not-presupported": {
+      "post": {
+        "tags": [
+          "editing"
+        ],
+        "summary": "Mark files of a model's archive as false positives of the presupport detection, or take the\nmarks away (editors). The model's warning and presupports follow now, and crawls and\nrescans keep to the marks.",
+        "operationId": "post_models_by_id_not_presupported",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotPresupported"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/models/{id}/view": {
       "post": {
         "tags": [
@@ -5678,7 +5743,9 @@
         "description": "One file inside a model's archive.",
         "required": [
           "name",
-          "crc"
+          "crc",
+          "presupported",
+          "not_presupported"
         ],
         "properties": {
           "crc": {
@@ -5688,6 +5755,14 @@
           "name": {
             "type": "string",
             "description": "The member's name in the archive (`/` separators)."
+          },
+          "not_presupported": {
+            "type": "boolean",
+            "description": "Someone marked it as a false positive of that (`not-presupported`)."
+          },
+          "presupported": {
+            "type": "boolean",
+            "description": "It looks presupported: by its name, its folders or its type."
           },
           "size": {
             "type": [
@@ -9660,6 +9735,28 @@
           },
           "role": {
             "$ref": "#/components/schemas/Role"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NotPresupported": {
+        "type": "object",
+        "description": "Files that look presupported and are not.",
+        "required": [
+          "names",
+          "marked"
+        ],
+        "properties": {
+          "marked": {
+            "type": "boolean",
+            "description": "True: they are false positives; false: they are detected again."
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The files' names, as `archive-files` lists them."
           }
         },
         "additionalProperties": false

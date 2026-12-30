@@ -1378,6 +1378,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/models/{id}/not-presupported": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark files of a model's archive as false positives of the presupport detection, or take the
+         *     marks away (editors). The model's warning and presupports follow now, and crawls and
+         *     rescans keep to the marks.
+         */
+        post: operations["post_models_by_id_not_presupported"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/models/{id}/view": {
         parameters: {
             query?: never;
@@ -2066,6 +2087,10 @@ export interface components {
             crc: string;
             /** @description The member's name in the archive (`/` separators). */
             name: string;
+            /** @description Someone marked it as a false positive of that (`not-presupported`). */
+            not_presupported: boolean;
+            /** @description It looks presupported: by its name, its folders or its type. */
+            presupported: boolean;
             /**
              * Format: int64
              * @description Uncompressed size, when the archive records it.
@@ -3414,6 +3439,13 @@ export interface components {
             name: string;
             password: string;
             role: components["schemas"]["Role"];
+        };
+        /** @description Files that look presupported and are not. */
+        NotPresupported: {
+            /** @description True: they are false positives; false: they are detected again. */
+            marked: boolean;
+            /** @description The files' names, as `archive-files` lists them. */
+            names: string[];
         };
         /**
          * @description A new address for the OpenAI-compatible endpoint (empty: Gemini's) and,
@@ -6962,6 +6994,53 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AddedImages"];
                 };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_models_by_id_not_presupported: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotPresupported"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: {
                 headers: {

@@ -3,16 +3,22 @@
 // folders holding them highlighted. The
 // model files the server can show (`/viewable`, read from the archive now) open in the
 // model viewer. The detail pane's Files tab. Administrators tick files and folders to remove
-// them from the archive, once the library settings allow it.
-import { ActionIcon, Alert, Button, Checkbox, getTreeExpandedState, Group, Loader, Stack, Text, Tooltip, Tree, useTree } from "@mantine/core";
-import { IconAlertTriangle, IconChevronRight, IconCube, IconFile, IconFolder, IconTrash } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
+// them from the archive, once the library settings allow it. Editors right-click a file that is
+// taken for presupported, or a folder of them, to say that it is not.
+import { ActionIcon, Alert, Button, Checkbox, getTreeExpandedState, Group, Loader, Menu, Stack, Text, Tooltip, Tree, useTree } from "@mantine/core";
+import { IconAlertTriangle, IconChevronRight, IconCube, IconFile, IconFolder, IconTrash, IconZoomCheck, IconZoomCancel } from "@tabler/icons-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api, unwrap } from "../api/client";
+import { reloadAfterWrite } from "../api/events";
+import { hasRole, useUser } from "../auth/user";
 import { formatSize } from "../format";
+import { showError } from "../notify";
 import { fileTree } from "./fileTree";
 import { useRemovable } from "./MarkFileItem";
+import { type DetectedFile, markLabel, type PresupportMark, presupportMark } from "./notPresupported";
+import { PointerMenu } from "./PointerMenu";
 import { chosenFiles, folderTick, toggleFiles } from "./removeFiles";
 import { RemoveFilesModal } from "./RemoveFilesModal";
 import { warningsByFile, whyText } from "./warnings";
@@ -98,7 +104,7 @@ function FileTreeView({ id, archive, removable, files, viewable, warnings, ticke
   archive: string;
   /** Files can be ticked and removed. */
   removable: boolean;
-  files: { name: string; size?: number | null }[];
+  files: (DetectedFile & { size?: number | null })[];
   /** The model files the viewer can show. */
   viewable: Set<string>;
   /** The warnings each file triggers. */
@@ -112,6 +118,18 @@ function FileTreeView({ id, archive, removable, files, viewable, warnings, ticke
   const controller = useTree({ initialExpandedState: getTreeExpandedState(tree.data, "*") });
   const [confirming, setConfirming] = useState(false);
   const chosen = useMemo(() => chosenFiles(files, ticked), [files, ticked]);
+  const editor = hasRole(useUser(), "editor");
+  const queryClient = useQueryClient();
+  const marked = useMemo(() => new Set(files.filter((f) => f.not_presupported).map((f) => f.name)), [files]);
+  const [menu, setMenu] = useState<{ x: number; y: number; mark: PresupportMark; about: string } | null>(null);
+  const setMark = async (body: PresupportMark) => {
+    try {
+      unwrap(await api.POST("/api/models/{id}/not-presupported", { params: { path: { id } }, body }));
+      await reloadAfterWrite(queryClient, ["model-files", "model-warnings", "model", "rows", "ids", "tree"]);
+    } catch (err) {
+      showError(err);
+    }
+  };
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (show != null) root.current?.querySelector(`[data-file="${CSS.escape(show)}"]`)?.scrollIntoView({ block: "center" });
@@ -152,6 +170,14 @@ function FileTreeView({ id, archive, removable, files, viewable, warnings, ticke
           }}
         />
       )}
+      <PointerMenu at={menu} onClose={() => setMenu(null)} testId="file-menu">
+        {menu && (
+          <Menu.Item leftSection={menu.mark.marked ? <IconZoomCancel size={14} /> : <IconZoomCheck size={14} />} onClick={() => void setMark(menu.mark)} data-testid="mark-not-presupported">
+            {markLabel(menu.mark)}
+            <Text size="xs" c="dimmed" maw={280} style={{ overflowWrap: "anywhere" }}>{menu.about}</Text>
+          </Menu.Item>
+        )}
+      </PointerMenu>
       <Tree
         data={tree.data}
         tree={controller}
@@ -166,7 +192,13 @@ function FileTreeView({ id, archive, removable, files, viewable, warnings, ticke
           const tick = removable ? folderTick(ticked, names) : "none";
           const name = <Text size="xs" c={color} fw={reasons ? 600 : undefined} style={{ flex: 1, minWidth: 60, overflowWrap: "anywhere" }}>{node.label}</Text>;
           return (
-            <Group gap={6} wrap="nowrap" {...elementProps} data-file={info.name} style={{ ...elementProps.style, minHeight: 24 }}>
+            <Group gap={6} wrap="nowrap" {...elementProps} data-file={info.name} style={{ ...elementProps.style, minHeight: 24 }}
+              onContextMenu={(e) => {
+                const mark = editor ? presupportMark(files, names) : null;
+                if (!mark) return; // the browser's own menu
+                e.preventDefault();
+                setMenu({ x: e.clientX, y: e.clientY, mark, about: info.name ?? String(node.label) });
+              }}>
               {hasChildren ? (
                 <IconChevronRight size={14} style={{ flexShrink: 0, transform: expanded ? "rotate(90deg)" : undefined }} />
               ) : (
@@ -190,6 +222,11 @@ function FileTreeView({ id, archive, removable, files, viewable, warnings, ticke
                 <IconFile size={14} style={{ flexShrink: 0 }} />
               )}
               {reasons ? <Tooltip label={reasons.join(", ")}>{name}</Tooltip> : name}
+              {info.kind === "file" && marked.has(info.name!) && (
+                <Tooltip label="Marked as a false positive: it is not counted as presupported">
+                  <Text size="xs" c="dimmed" fs="italic" style={{ flexShrink: 0 }}>not presupported</Text>
+                </Tooltip>
+              )}
               {info.kind === "folder" ? (
                 <Text size="xs" c="dimmed" ta="right" style={{ flexShrink: 0, whiteSpace: "nowrap" }}>{info.files!.length} · {formatSize(info.size)}</Text>
               ) : (

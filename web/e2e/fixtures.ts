@@ -38,7 +38,7 @@ function model(title: string, creator: string, tags: string[]): Member[] {
 
 export const MODELS = [
   { path: "Ann/Heroes/Knight.zip", title: "Knight", creator: "Ann", members: model("Knight", "Ann", ["knight", "fantasy"]) },
-  { path: "Ann/Heroes/Orc.zip", title: "Orc", creator: "Ann", members: model("Orc", "Ann", ["orc", "fantasy"]) },
+  { path: "Ann/Heroes/Orc.zip", title: "Orc", creator: "Ann", members: [...model("Orc", "Ann", ["orc", "fantasy"]), { name: "orc_supported.stl", data: Buffer.from("solid s\nendsolid s\n") }] },
   { path: "Bob/Dragon.zip", title: "Dragon", creator: "Bob", members: [...model("Dragon", "Bob", ["dragon"]), { name: "wrong.png", data: png() }] },
 ];
 

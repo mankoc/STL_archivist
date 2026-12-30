@@ -118,6 +118,9 @@ struct SidecarModel {
     tags: Vec<String>,
     images: Vec<SidecarImage>,
     stl_files: Vec<SidecarStl>,
+    /// Files marked as false positives of the presupport detection.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    not_presupported: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -206,6 +209,7 @@ fn snapshot(conn: &Connection, folder: &str, include_thumbnails: bool) -> SResul
             tags: names(conn, "SELECT t.name FROM model_tags k JOIN tags t ON t.id = k.tag_id WHERE k.model_id = ?1 ORDER BY t.id", id)?,
             images,
             stl_files,
+            not_presupported: names(conn, "SELECT name FROM not_presupported WHERE model_id = ?1 ORDER BY name", id)?,
         });
     }
     if models.is_empty() {
@@ -468,6 +472,7 @@ struct Planned {
     tags: Vec<String>,
     images: Vec<(Option<String>, Vec<u8>)>,
     stl_files: Vec<StlEntry>,
+    not_presupported: Vec<String>,
 }
 
 fn plan_model(m: &serde_json::Map<String, Json>, path: String, thumbs: &HashMap<String, Vec<u8>>) -> SResult<Planned> {
@@ -522,6 +527,7 @@ fn plan_model(m: &serde_json::Map<String, Json>, path: String, thumbs: &HashMap<
         tags,
         images,
         stl_files,
+        not_presupported: list(m.get("not_presupported"), "not_presupported")?.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
     })
 }
 
@@ -824,6 +830,7 @@ fn insert_model(tx: &Transaction, p: Planned, folder: &str, thumb_writes: &mut V
             params![model_id, fname, size, hash],
         )?;
     }
+    super::supports::insert(tx, model_id, &p.not_presupported)?;
     Ok(Some(p.archive_path))
 }
 
@@ -988,7 +995,8 @@ mod tests {
              INSERT INTO model_tags (model_id, tag_id) VALUES (1, 1), (1, 2);
              INSERT INTO scales (id, name) VALUES (1, '32 mm');
              INSERT INTO model_scales (model_id, scale_id) VALUES (1, 1);
-             INSERT INTO stl_files (model_id, filename, file_size, archive_hash) VALUES (1, 'body.stl', 100, 'h'), (1, 'base.stl', NULL, 'h');",
+             INSERT INTO stl_files (model_id, filename, file_size, archive_hash) VALUES (1, 'body.stl', 100, 'h'), (1, 'base.stl', NULL, 'h');
+             INSERT INTO not_presupported VALUES (1, 'body.stl');",
         )
         .unwrap();
         assert_eq!(export(&conn, Some(&store), &folder_s, false).unwrap(), Exported::Written);
@@ -1005,6 +1013,7 @@ mod tests {
         };
         assert_eq!(texts("SELECT t.name FROM model_tags k JOIN tags t ON t.id = k.tag_id ORDER BY t.name"), ["bust", "dragon"]);
         assert_eq!(texts("SELECT s.name FROM model_scales k JOIN scales s ON s.id = k.scale_id"), ["32 mm"]);
+        assert_eq!(texts("SELECT name FROM not_presupported"), ["body.stl"]);
         let files: Vec<(String, Option<i64>, Option<String>)> = {
             let mut st = conn.prepare("SELECT filename, file_size, archive_hash FROM stl_files ORDER BY filename").unwrap();
             st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap().collect::<rusqlite::Result<_>>().unwrap()

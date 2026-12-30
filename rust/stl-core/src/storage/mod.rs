@@ -41,6 +41,7 @@ pub mod names;
 pub mod printing;
 pub mod untrusted;
 pub mod removed;
+pub mod supports;
 pub mod warnings;
 
 use std::collections::HashSet;

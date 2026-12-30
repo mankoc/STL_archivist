@@ -238,6 +238,7 @@ export const TOPICS: Topic[] = [
       { p: "Scales such as `28mm`, `32mm` or `1/35` are read from the archive's name, its folders and its file names. A model can have several; they are a filter and a column." },
       { h: "Presupports" },
       { p: "Presupported models are recognised from Lychee and Chitubox project files and from file names matching the presupport patterns (**Settings → Library → Warnings**). Patterns are regular expressions, matched ignoring case; a saved pattern that is not valid is reported in the crawl log, and that crawl skips the presupport warning. A pattern too complex for a file name is skipped for that name only; the log says which pattern gave up, and how often." },
+      { p: "**A file wrongly taken for presupported**: right-click it in the details pane's **Files** tab → **Not presupported (false positive)** (editors); on a folder, it marks all such files in it. The warning and the model's presupports follow at once, and crawls, rescans and the maintenance checks keep to the mark, which also travels in the `METADATA.7z` sidecar. The same menu takes it away (**Detect as presupported again**)." },
       { h: "Warnings" },
       { table: { head: ["Warning", "Raised when"], rows: [
         ["Presupported STL", "An STL looks presupported (by the patterns)"],
