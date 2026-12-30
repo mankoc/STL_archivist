@@ -206,6 +206,11 @@ pub enum JobRequest {
     /// Move the models' archive files to the trash folder (or delete them,
     /// without one) and remove the records. Needs *allow file delete*.
     DeleteFiles { ids: Vec<i64> },
+    /// Remove files (`names`, as `/api/models/{id}/archive-files` lists them) from inside a
+    /// model's archive (administrators). The archive is written anew without them and replaced;
+    /// the one before goes to the trash folder, or is gone without one. Images made from the
+    /// files go too. Needs *allow archive edit*. Solid `.rar` archives are refused.
+    RemoveArchiveFiles { id: i64, names: Vec<String> },
     /// Ask the AI tagger for one model's tags and metadata; nothing is saved
     /// (save the reviewed result with `/api/ai/commit/{id}`).
     AiSuggest {
@@ -317,6 +322,7 @@ impl JobRequest {
             | JobRequest::AiFill { ids, .. }
             | JobRequest::FindMoved { ids }
             | JobRequest::SearchFolder { ids, .. } => ids.clear(),
+            JobRequest::RemoveArchiveFiles { names, .. } => names.clear(),
             _ => {}
         }
         brief
@@ -342,6 +348,7 @@ impl JobRequest {
             JobRequest::Rescan { .. } => "rescan",
             JobRequest::GenerateThumbnails { .. } => "generate_thumbnails",
             JobRequest::DeleteFiles { .. } => "delete_files",
+            JobRequest::RemoveArchiveFiles { .. } => "remove_archive_files",
             JobRequest::SortFiles { .. } => "sort_files",
             JobRequest::RenameFiles { .. } => "rename_files",
             JobRequest::RelocateLibrary { .. } => "relocate_library",
@@ -370,8 +377,8 @@ impl JobRequest {
 
     /// Whether the job only reads the library (no change announcement after it).
     /// The role a job needs: administrators for whole-library operations
-    /// (compacting, backups, imports, sync, clearing, components), editors for
-    /// the rest. No `_` arm, so that a new kind must be placed here.
+    /// (compacting, backups, imports, sync, clearing, components) and for changing
+    /// what archives hold, editors for the rest. No `_` arm, so that a new kind must be placed here.
     pub fn required_role(&self) -> accounts::Role {
         use crate::accounts::Role;
         use JobRequest as J;
@@ -383,6 +390,7 @@ impl JobRequest {
             | J::SyncExport { .. }
             | J::ClearLibrary { .. }
             | J::InstallComponents { .. }
+            | J::RemoveArchiveFiles { .. }
             | J::RemoveComponents { .. } => Role::Admin,
             J::AiCheck { .. }
             | J::AiFields { .. }
@@ -478,6 +486,9 @@ impl JobRequest {
                 if ids.is_empty() =>
             {
                 Err("no records given".into())
+            }
+            JobRequest::RemoveArchiveFiles { names, .. } if names.is_empty() || names.iter().any(|n| n.is_empty() || n.len() > 4096) => {
+                Err("names: the files to remove, as the archive lists them".into())
             }
             JobRequest::FindImageDuplicates { method, max_distance, threshold, max_models } => {
                 if method != "dhash" && method != "clip" {

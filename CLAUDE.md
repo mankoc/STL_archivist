@@ -107,6 +107,9 @@ stl_database/
   `sevenz-rust2`'s `BlockDecoder` on a block with an empty entry (it drops that block's last
   files). Decode JPEGs with `jpeg-decoder`, not the `image` crate (zune-jpeg misreads the
   core encoder's output).
+- **Changing archives:** only `archive::edit::remove_members` writes one (the `remove_archive_files` job, administrators,
+  `allow_archive_edit`): to a new file, whose catalog must equal the files kept before it takes the archive's place. Kept
+  data is copied packed. After a change to a writer run its ignored test `archives_of_the_real_programs` (WinRAR, 7-Zip).
 - **Rules:** custom presupport patterns are any regular expression `rules::compile_pattern` accepts.
 - **Path patterns:** a library folder's is `libraries.pattern`; a folder below its root may have
   its own in `folder_patterns` (`libraries::FolderPatterns`), for the archives directly in it

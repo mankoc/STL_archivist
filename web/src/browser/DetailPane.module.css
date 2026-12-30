@@ -105,3 +105,12 @@
   object-fit: cover;
   object-position: top;
 }
+
+/* The button for the files ticked, in sight however far down the tree they are. */
+.removeBar {
+  position: sticky;
+  top: calc(-1 * var(--mantine-spacing-sm));
+  z-index: 2;
+  padding: 4px 0;
+  background: var(--mantine-color-body);
+}

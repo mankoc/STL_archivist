@@ -162,7 +162,7 @@ export function DetailPane({ id, onEdit, viewRequest = 0 }: { id: number | null;
           <DetailFacts fields={f} path={path} />
         </Tabs.Panel>
         <Tabs.Panel value="files" p="sm" className={classes.panel}>
-          <FileList id={id} warned={warnings.length > 0} onView={(file) => setModelView({ file })} />
+          <FileList id={id} archive={baseName(path)} missing={missing} warned={warnings.length > 0} onView={(file) => setModelView({ file })} />
         </Tabs.Panel>
       </Tabs>
       <ImageViewer images={viewable} index={viewing} onIndex={setViewing} onClose={() => setViewing(null)} />

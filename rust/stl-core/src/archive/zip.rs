@@ -7,10 +7,11 @@
 //! would raise, this returns an error; so does anything it would accept silently
 //! but that looks damaged (short reads).
 
-use std::io::Read as _;
+use std::collections::HashSet;
+use std::io::{Read as _, Write};
 use std::path::Path;
 
-use super::{format_err, ArchiveError, ArchiveMember};
+use super::{edit, format_err, ArchiveError, ArchiveMember};
 use crate::reads::Source;
 
 const SIZE_END_CENT_DIR: u64 = 22;
@@ -42,6 +43,8 @@ struct EndRec {
     offset_cd: u64,
     /// File offset of the (ZIP64) end record; `_ECD_LOCATION`.
     location: u64,
+    /// File offset of the end record itself, which the archive's comment follows.
+    end: u64,
 }
 
 /// `_EndRecData`: locate the end record (no comment first, then search the last 64 KiB).
@@ -72,6 +75,7 @@ fn parse_end_rec(d: &[u8], location: u64) -> EndRec {
         size_cd: u32le(d, 12) as u64,
         offset_cd: u32le(d, 16) as u64,
         location,
+        end: location,
     }
 }
 
@@ -122,7 +126,7 @@ fn end_rec64(f: &mut Source, offset: u64, rec: EndRec) -> Result<EndRec, Archive
     {
         return Err(format_err("Corrupt zip64 end of central directory record"));
     }
-    Ok(EndRec { size_cd: dirsize, offset_cd: diroffset, location: offset - extrasz })
+    Ok(EndRec { size_cd: dirsize, offset_cd: diroffset, location: offset - extrasz, end: rec.end })
 }
 
 /// `bytes.decode('cp437')`.
@@ -152,6 +156,18 @@ struct Entry {
     header_offset: u64,
     /// `_end_offset`: where the next entry (or the central directory) starts.
     end_offset: u64,
+    /// Where its record lies in the central directory.
+    record: std::ops::Range<usize>,
+    /// Where in the record the header offset is when the ZIP64 field has it.
+    offset64: Option<usize>,
+}
+
+/// The central directory as it is in the file.
+struct Directory {
+    entries: Vec<Entry>,
+    start: u64,
+    size: u64,
+    end: u64,
 }
 
 /// The members of the central directory, in its order.
@@ -261,6 +277,10 @@ fn read_entry(f: &mut Source, e: &Entry) -> Result<Option<Vec<u8>>, ArchiveError
 }
 
 fn entries(f: &mut Source) -> Result<Vec<Entry>, ArchiveError> {
+    Ok(directory(f)?.entries)
+}
+
+fn directory(f: &mut Source) -> Result<Directory, ArchiveError> {
     let rec = end_rec(f)?;
 
     // `_handle_prepended_data`: concat is non-zero when data precedes the zip.
@@ -312,6 +332,7 @@ fn entries(f: &mut Source) -> Result<Vec<Entry>, ArchiveError> {
 
         // `_decodeExtra`
         let mut e = extra;
+        let mut offset64 = None;
         while e.len() >= 4 {
             let tp = u16le(e, 0);
             let ln = u16le(e, 2) as usize;
@@ -337,6 +358,8 @@ fn entries(f: &mut Source) -> Result<Vec<Entry>, ArchiveError> {
                 }
                 if header_offset == 0xFFFF_FFFF {
                     header_offset = take("Header offset")?;
+                    let left = d.len() + e.len() - (ln + 4);
+                    offset64 = Some(SIZE_CENTRAL_DIR + name_len + extra_len - left - 8);
                 }
             } else if tp == 0x7075 {
                 if data.len() < 5 {
@@ -363,6 +386,8 @@ fn entries(f: &mut Source) -> Result<Vec<Entry>, ArchiveError> {
             compress_size,
             header_offset: (header_offset as i128 + concat).max(0) as u64,
             end_offset: 0,
+            record: pos..p + name_len + extra_len + comment_len,
+            offset64,
         });
         pos = p + name_len + extra_len + comment_len;
     }
@@ -376,7 +401,87 @@ fn entries(f: &mut Source) -> Result<Vec<Entry>, ArchiveError> {
         members[k].end_offset = end_offset;
         end_offset = members[k].header_offset;
     }
-    Ok(members)
+    Ok(Directory { entries: members, start: start_dir as u64, size: rec.size_cd, end: rec.end })
+}
+
+/// Write the archive to `out` without the members in `gone`: each other entry's bytes as they
+/// are (names, times, packed data), and the directory's records with their new offsets.
+pub(super) fn write_without<W: Write>(path: &Path, old: &mut edit::Old, gone: &HashSet<String>, mut out: W) -> Result<W, ArchiveError> {
+    let mut f = Source::open(path)?;
+    let dir = directory(&mut f)?;
+    let records = f.own(dir.start, dir.size)?;
+    let comment = f.own(dir.end + 20, 2 + ZIP_MAX_COMMENT)?;
+    let mut order: Vec<usize> = (0..dir.entries.len()).collect();
+    order.sort_by_key(|&k| dir.entries[k].header_offset);
+    // What precedes the first entry (a self-extracting program) stays.
+    let mut at = order.first().map_or(0, |&k| dir.entries[k].header_offset);
+    edit::copy_range(old, 0, at, &mut out)?;
+    let mut offsets = vec![0; dir.entries.len()];
+    for k in order {
+        let e = &dir.entries[k];
+        if gone.contains(&e.member.name) {
+            continue;
+        }
+        let hdr = f.at(e.header_offset, 30)?;
+        let whole = hdr.len() == 30 && &hdr[0..4] == b"PK\x03\x04" && {
+            let head = 30 + u16le(hdr, 26) as u64 + u16le(hdr, 28) as u64;
+            e.header_offset.saturating_add(head).saturating_add(e.compress_size) <= e.end_offset
+        };
+        if !whole {
+            return Err(format_err(format!("the entry of “{}” is damaged", e.member.name)));
+        }
+        offsets[k] = at;
+        edit::copy_range(old, e.header_offset, e.end_offset, &mut out)?;
+        at += e.end_offset - e.header_offset;
+    }
+    let (start, mut size, mut count) = (at, 0, 0u64);
+    for (e, offset) in dir.entries.iter().zip(offsets).filter(|(e, _)| !gone.contains(&e.member.name)) {
+        let mut record = records.get(e.record.clone()).ok_or_else(|| format_err("Truncated central directory"))?.to_vec();
+        match e.offset64 {
+            Some(p) => record[p..p + 8].copy_from_slice(&offset.to_le_bytes()),
+            None => {
+                let short = u32::try_from(offset).ok().filter(|&o| o != u32::MAX);
+                let short = short.ok_or_else(|| ArchiveError::Unsupported("data before a zip archive of more than 4 GB".into()))?;
+                record[42..46].copy_from_slice(&short.to_le_bytes());
+            }
+        }
+        out.write_all(&record)?;
+        size += record.len() as u64;
+        count += 1;
+    }
+    write_end(&mut out, count, size, start, &comment)?;
+    Ok(out)
+}
+
+/// The end record of `count` entries whose directory of `size` bytes begins at `start`, after a
+/// ZIP64 one when they need it. `comment`: the archive's, with its length before it.
+fn write_end(out: &mut impl Write, count: u64, size: u64, start: u64, comment: &[u8]) -> Result<(), ArchiveError> {
+    let short = |v: u64| u32::try_from(v).unwrap_or(u32::MAX);
+    let few = u16::try_from(count).unwrap_or(u16::MAX);
+    if few == u16::MAX || short(size) == u32::MAX || short(start) == u32::MAX {
+        out.write_all(END_ARCHIVE64)?;
+        out.write_all(&(SIZE_END_CENT_DIR64 - 12).to_le_bytes())?;
+        out.write_all(&[45, 0, 45, 0])?; // made by and needing version 4.5
+        out.write_all(&[0; 8])?; // disks
+        for v in [count, count, size, start] {
+            out.write_all(&v.to_le_bytes())?;
+        }
+        out.write_all(END_ARCHIVE64_LOCATOR)?;
+        out.write_all(&[0; 4])?;
+        out.write_all(&(start + size).to_le_bytes())?;
+        out.write_all(&1u32.to_le_bytes())?;
+    }
+    out.write_all(END_ARCHIVE)?;
+    out.write_all(&[0; 4])?;
+    out.write_all(&few.to_le_bytes())?;
+    out.write_all(&few.to_le_bytes())?;
+    out.write_all(&short(size).to_le_bytes())?;
+    out.write_all(&short(start).to_le_bytes())?;
+    let len = comment.get(..2).map_or(0, |b| u16le(b, 0) as usize);
+    let text = comment.get(2..2 + len).unwrap_or_default();
+    out.write_all(&(text.len() as u16).to_le_bytes())?;
+    out.write_all(text)?;
+    Ok(())
 }
 
 /// CP437 code points for bytes 0x80..=0xFF, generated from Python's `cp437` codec.
@@ -405,6 +510,33 @@ mod tests {
     use crate::archive::ReadBudget;
     use crate::reads::tests::{bytes, noise, requests, KB, MB};
     use std::io::Write;
+
+    #[test]
+    fn offsets_in_a_zip64_field_are_moved_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, dest) = (dir.path().join("a.zip"), dir.path().join("new"));
+        let (mut out, mut records) = (Vec::new(), Vec::new());
+        for (name, data) in [("a", b"aaaa"), ("b", b"bbbb")] {
+            let at = out.len() as u64;
+            // Version, flags, method, time, date; checksum, sizes, name length.
+            let mut fields = [45u16, 0, 0, 0, 0].iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();
+            fields.extend(crc32fast::hash(data).to_le_bytes());
+            fields.extend([4u32.to_le_bytes(), 4u32.to_le_bytes()].concat());
+            fields.extend(1u16.to_le_bytes());
+            out.extend([b"PK\x03\x04".as_slice(), &fields, &[0, 0], name.as_bytes(), data].concat());
+            // An unknown extra field, then the ZIP64 one with the offset alone, then another.
+            let extra = [&[9, 9, 1, 0, 5][..], &[1, 0, 8, 0], &at.to_le_bytes(), &[8, 8, 0, 0]].concat();
+            let rest = [&(extra.len() as u16).to_le_bytes()[..], &[0; 10], &u32::MAX.to_le_bytes(), name.as_bytes(), &extra].concat();
+            records.extend([CENTRAL_DIR.as_slice(), &[45, 0], &fields, &rest].concat());
+        }
+        let start = out.len() as u64;
+        out.extend(&records);
+        write_end(&mut out, 2, records.len() as u64, start, &[]).unwrap();
+        std::fs::write(&path, out).unwrap();
+        edit::remove_members(&path, &["a".into()], &dest, &crate::control::Control::new()).unwrap();
+        let read = read_from(&mut Source::open(&dest).unwrap(), &["b".into()], ReadBudget(u64::MAX)).unwrap();
+        assert_eq!(read, [("b".to_string(), b"bbbb".to_vec())]);
+    }
 
     /// A ZIP archive of `members`, stored where the name begins with "s". Each local header takes `align`
     /// bytes, padded with an extra field that the catalog does not have.

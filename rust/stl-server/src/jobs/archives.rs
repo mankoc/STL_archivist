@@ -77,6 +77,14 @@ pub(super) fn delete_files(lib: &Library, job: &Job, ids: &[i64]) -> Result<Stri
     Ok(format!("{deleted} archive(s) deleted{}", if failed.is_empty() { String::new() } else { format!(", {} failed", failed.len()) }))
 }
 
+/// Take files out of a model's archive.
+pub(super) fn remove_archive_files(lib: &Library, job: &Job, id: i64, names: &[String]) -> Result<String, String> {
+    let log = |line: String| lib.job_log(job, line);
+    let (path, summary) = crate::archive_tools::remove_archive_files(lib, &job.ctl, &log, id, names)?;
+    job.touch_sidecars([path]);
+    Ok(summary)
+}
+
 /// Sort Files: plan, move every archive or none, then point the records at
 /// the new paths in one transaction.
 pub(super) fn relocate_library(lib: &Library, job: &Job, id: i64, root: &str, apply: bool, fix_case: bool) -> Result<String, String> {

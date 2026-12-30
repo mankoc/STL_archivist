@@ -2922,6 +2922,12 @@ export interface components {
             /** @enum {string} */
             kind: "delete_files";
         } | {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            kind: "remove_archive_files";
+            names: string[];
+        } | {
             /** @description Also ask for the collection and subcollection. */
             collections?: boolean;
             /** Format: int64 */
@@ -3816,6 +3822,8 @@ export interface components {
              * @description The AI tagger's sampling temperature (0 to 2; lower is more literal).
              */
             ai_temperature: number;
+            /** @description Administrators may remove files from inside archives (`remove_archive_files`). */
+            allow_archive_edit: boolean;
             /** @description *Delete files* may remove archives from disk. */
             allow_file_delete: boolean;
             /**
@@ -3885,7 +3893,10 @@ export interface components {
              */
             slicer_previews: boolean;
             trash_folder_path: string;
-            /** @description Deleted archives go to `trash_folder_path` (when set) instead of being deleted. */
+            /**
+             * @description Deleted archives, and archives as they were before files were removed from them, go to
+             *     `trash_folder_path` (when set) instead of being deleted.
+             */
             use_trash_folder: boolean;
             /**
              * Format: int32
@@ -3912,6 +3923,7 @@ export interface components {
             ai_provider?: string | null;
             /** Format: double */
             ai_temperature?: number | null;
+            allow_archive_edit?: boolean | null;
             allow_file_delete?: boolean | null;
             /** Format: int32 */
             backup_hour?: number | null;
