@@ -17,7 +17,7 @@ use utoipa::ToSchema;
 
 use crate::accounts::Role;
 use crate::auth::CurrentUser;
-use crate::{ApiError, AppState};
+use crate::{ApiError, AppState, Library};
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct LibraryInfo {
@@ -258,38 +258,10 @@ pub async fn change_folder(State(lib): State<AppState>, me: CurrentUser, Path(id
             if let Some(g) = req.library {
                 library(lib, g)?;
             }
-            // Every pattern to set: where, and the pattern.
-            let mut patterns: Vec<(NameTarget, String)> = Vec::new();
-            let at = |folder: String, below: bool| NameTarget { library: id, folder, below };
-            if let Some(p) = &req.pattern {
-                patterns.push((at(String::new(), false), p.clone()));
-            }
-            if let Some(s) = &req.subfolder {
-                stl_core::relpath::RelPath::parse(&s.folder).map_err(ApiError::bad_request)?;
-                patterns.push((at(rel_or_root(&s.folder)?, false), s.pattern.trim().to_string()));
-            }
-            if let Some(c) = &req.folder_patterns {
-                for f in &c.folders {
-                    patterns.push((at(rel_or_root(f)?, c.below), c.pattern.trim().to_string()));
-                }
-            }
-            // As stored: trimmed, NFC, `/` separators.
-            let rel = |f: &Option<String>| -> Result<Option<String>, ApiError> {
-                match f.as_deref().map(str::trim) {
-                    None => Ok(None),
-                    Some("") => Err(ApiError::bad_request("a folder below the root is needed")),
-                    Some(f) => Ok(Some(stl_core::relpath::RelPath::parse(f).map_err(ApiError::bad_request)?.as_str().to_string())),
-                }
-            };
-            let (exclude, include) = (rel(&req.exclude)?, rel(&req.include)?);
+            let patterns = patterns_to_set(id, &req)?;
+            let (exclude, include) = (rel_below_root(req.exclude.as_deref())?, rel_below_root(req.include.as_deref())?);
             if let Some(x) = &exclude {
-                // A library folder inside it is crawled on its own: excluding it here would not stop that.
-                let root = folder_exists(lib, id)?.root;
-                let abs = stl_core::relpath::join(&root, x);
-                let roots = lib.db.with(libraries::Roots::load)?;
-                if let Some((_, inner)) = roots.inner(id).into_iter().find(|(_, r)| libraries::contains(&abs, r)) {
-                    return Err(ApiError::bad_request(format!("{inner} is a library folder of its own: remove it from its library instead")));
-                }
+                no_library_folder_in(lib, id, x)?;
             }
             let mut excluded = None;
             let mut repatterned = Vec::new();
@@ -335,6 +307,45 @@ pub async fn change_folder(State(lib): State<AppState>, me: CurrentUser, Path(id
     let (info, touched) = info;
     lib.schedule_sidecars(touched);
     Ok(Json(info))
+}
+
+/// Every pattern a change sets: where, and the pattern.
+fn patterns_to_set(id: i64, req: &FolderChange) -> Result<Vec<(NameTarget, String)>, ApiError> {
+    let mut patterns = Vec::new();
+    let at = |folder: String, below: bool| NameTarget { library: id, folder, below };
+    if let Some(p) = &req.pattern {
+        patterns.push((at(String::new(), false), p.clone()));
+    }
+    if let Some(s) = &req.subfolder {
+        stl_core::relpath::RelPath::parse(&s.folder).map_err(ApiError::bad_request)?;
+        patterns.push((at(rel_or_root(&s.folder)?, false), s.pattern.trim().to_string()));
+    }
+    if let Some(c) = &req.folder_patterns {
+        for f in &c.folders {
+            patterns.push((at(rel_or_root(f)?, c.below), c.pattern.trim().to_string()));
+        }
+    }
+    Ok(patterns)
+}
+
+/// A folder below the library folder's root as stored: trimmed, NFC, `/` separators.
+fn rel_below_root(folder: Option<&str>) -> Result<Option<String>, ApiError> {
+    match folder.map(str::trim) {
+        None => Ok(None),
+        Some("") => Err(ApiError::bad_request("a folder below the root is needed")),
+        Some(f) => Ok(Some(stl_core::relpath::RelPath::parse(f).map_err(ApiError::bad_request)?.as_str().to_string())),
+    }
+}
+
+/// Refuse to exclude `rel` from library folder `id` when a library folder is inside it: that
+/// one is crawled on its own, so excluding it here would not stop that.
+fn no_library_folder_in(lib: &Library, id: i64, rel: &str) -> Result<(), ApiError> {
+    let abs = stl_core::relpath::join(&folder_exists(lib, id)?.root, rel);
+    let roots = lib.db.with(libraries::Roots::load)?;
+    match roots.inner(id).into_iter().find(|(_, r)| libraries::contains(&abs, r)) {
+        Some((_, inner)) => Err(ApiError::bad_request(format!("{inner} is a library folder of its own: remove it from its library instead"))),
+        None => Ok(()),
+    }
 }
 
 /// A folder below a library folder's root that holds archives.

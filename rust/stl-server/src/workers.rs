@@ -351,7 +351,8 @@ impl Workers {
     }
 }
 
-pub fn sha256_file(path: &Path) -> std::io::Result<String> {
+/// The SHA-256 of a file, in hexadecimal.
+pub(crate) fn sha256_file(path: &Path) -> std::io::Result<String> {
     use sha2::{Digest, Sha256};
     use std::io::Read;
     let mut f = std::fs::File::open(path)?;

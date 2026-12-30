@@ -17,13 +17,13 @@ use std::path::{Component as PathPart, Path, PathBuf};
 use std::time::Duration;
 
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use stl_core::control::Control;
 use utoipa::ToSchema;
 
 use crate::Config;
 use crate::ai::AiRuntime;
 use crate::tools::Tools;
+use crate::workers::sha256_file;
 
 /// Where components are managed: a data directory, and the running parts that
 /// hold their files (an open library has both; `stl-server components` neither).
@@ -569,20 +569,6 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-fn sha256_of(path: &Path) -> io::Result<String> {
-    let mut f = File::open(path)?;
-    let mut h = Sha256::new();
-    let mut buf = vec![0u8; 1 << 20];
-    loop {
-        let n = f.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        h.update(&buf[..n]);
-    }
-    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
-}
-
 /// Copy `from` to `to` in chunks: at most `cap` bytes, stopping when `ctl` asks
 /// (not a checkpoint: a paused download would time out). Progress goes to `ctl`,
 /// up to `expected` bytes.
@@ -638,7 +624,7 @@ fn download_checked(url: &str, dest: &Path, size: u64, sha256: &str, signer: Opt
         }
         return fs::rename(&part, dest).map_err(|e| format!("{}: {e}", dest.display()));
     }
-    if dest.is_file() && fs::metadata(dest).map(|m| m.len()).ok() == Some(size) && sha256_of(dest).ok().as_deref() == Some(sha256) {
+    if dest.is_file() && fs::metadata(dest).map(|m| m.len()).ok() == Some(size) && sha256_file(dest).ok().as_deref() == Some(sha256) {
         ctl.advance(size);
         return Ok(());
     }
@@ -691,7 +677,7 @@ fn download_checked(url: &str, dest: &Path, size: u64, sha256: &str, signer: Opt
     if have != size {
         return Err(format!("{url}: got {have} bytes, expected {size}; try again to resume"));
     }
-    let got = sha256_of(&part).map_err(|e| e.to_string())?;
+    let got = sha256_file(&part).map_err(|e| e.to_string())?;
     if got != sha256 {
         let _ = fs::remove_file(&part);
         return Err(format!("{url}: the download does not match its checksum (got {got}); it was deleted"));
@@ -1147,6 +1133,8 @@ pub fn cli(args: &[String]) -> Result<(), String> {
 mod tests {
     use std::io::{BufRead, BufReader};
     use std::net::TcpListener;
+
+    use sha2::{Digest, Sha256};
 
     use super::*;
 

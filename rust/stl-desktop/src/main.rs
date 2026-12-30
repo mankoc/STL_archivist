@@ -30,8 +30,11 @@
 //! itself, takes only a release newer than this app, and asks in its own dialog.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod programs;
 mod secret;
+mod update;
 mod update_sig;
+mod worker;
 
 use std::collections::{BTreeMap, HashSet};
 use std::io::BufRead;
@@ -50,11 +53,10 @@ use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
-const RELEASE_DOWNLOADS: &str = "https://github.com/mankoc/STL_archivist/releases/download";
-const RELEASE_API: &str = "https://api.github.com/repos/mankoc/STL_archivist/releases/tags";
+use worker::{Installing, WorkerProc, run_worker};
+
 const USER_GUIDE: &str = "https://github.com/mankoc/STL_archivist/blob/main/docs/user-guide.md";
 const CHANGELOG: &str = "https://github.com/mankoc/STL_archivist/blob/main/CHANGELOG.md";
-const INSTALLER_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const MAIN: &str = "main";
 const ABOUT: &str = "about";
 /// The shell's name and version: the window's title until a page names it.
@@ -135,24 +137,6 @@ struct SavedWorker {
     token: String,
 }
 
-/// A running `stl-server worker`.
-struct WorkerProc {
-    child: Child,
-    /// Its end of a pipe: the worker stops when it closes, so it ends with the app
-    /// even when the app is killed (`STL_STOP_WITH_STDIN`).
-    _stdin: Option<ChildStdin>,
-    server: String,
-    data_dir: String,
-    log_path: PathBuf,
-}
-
-impl Drop for WorkerProc {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
 struct LocalServer {
     child: Child,
     /// Closing it asks the server to stop (`STL_STOP_WITH_STDIN`).
@@ -185,31 +169,6 @@ impl Drop for LocalServer {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
-}
-
-/// A running `stl-server components install|remove` for the worker's folder.
-struct Installing {
-    child: Child,
-    progress: Arc<Mutex<InstallState>>,
-}
-
-impl Drop for Installing {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-/// What a components install reported (its JSON lines).
-#[derive(Debug, Clone, Default, Serialize)]
-struct InstallState {
-    running: bool,
-    /// Bytes done and in all.
-    progress: Option<(u64, u64)>,
-    log: Vec<String>,
-    /// How it ended: a summary, or why it failed.
-    done: Option<String>,
-    error: Option<String>,
 }
 
 #[derive(Default)]
@@ -538,64 +497,6 @@ fn wait_for_local(port: u16, timeout: Duration, mut stopped: impl FnMut() -> Opt
     }
 }
 
-// ── compute worker ───────────────────────────────────────────────────────────
-
-/// The folder whose components the worker uses: the one chosen for it, else
-/// the local library's, else `worker` in the default data directory (not the
-/// default itself: older installers put the program there, and a library beside
-/// `stl-server` counts as configured elsewhere).
-fn worker_data_dir(app: &AppHandle) -> String {
-    let saved = load_saved(app);
-    saved.worker_data_dir.or(saved.local_data_dir).unwrap_or_else(|| PathBuf::from(default_data_dir()).join("worker").to_string_lossy().into_owned())
-}
-
-/// Start the remembered worker again (after its folder or components changed).
-fn restart_worker(app: &AppHandle) {
-    let running = app.state::<Shell>().worker.lock().unwrap_or_else(|e| e.into_inner()).is_some();
-    if let (true, Some(w)) = (running, load_saved(app).worker)
-        && let Err(e) = run_worker(app, &w.server, &w.token)
-    {
-        eprintln!("compute worker: {e}");
-    }
-}
-
-/// Start `stl-server worker` for `server`, replacing a running one.
-fn run_worker(app: &AppHandle, server: &str, token: &str) -> Result<(), String> {
-    let exe = server_exe()?;
-    let data_dir = worker_data_dir(app);
-    let log_dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&log_dir).map_err(|e| e.to_string())?;
-    let log_path = log_dir.join("stl-worker.log");
-    let shell = app.state::<Shell>();
-    let mut slot = shell.worker.lock().unwrap_or_else(|e| e.into_inner());
-    *slot = None; // the old one lets go of its log first
-    let log = std::fs::File::create(&log_path).map_err(|e| e.to_string())?;
-    let mut cmd = Command::new(&exe);
-    cmd.args(["worker", "--server", server, "--data-dir", &data_dir])
-        .env("STL_WORKER_TOKEN", token)
-        .env("NO_COLOR", "1")
-        .env("STL_STOP_WITH_STDIN", "1")
-        .stdin(Stdio::piped())
-        .stdout(log.try_clone().map_err(|e| e.to_string())?)
-        .stderr(log);
-    stl_proc::no_window(&mut cmd);
-    let mut child = cmd.spawn().map_err(|e| format!("cannot start {}: {e}", exe.display()))?;
-    stl_proc::end_with_parent(&child);
-    let stdin = child.stdin.take();
-    *slot = Some(WorkerProc { child, _stdin: stdin, server: server.to_string(), data_dir, log_path });
-    Ok(())
-}
-
-/// Refuse a change to the worker (its components, its folder) from another
-/// server's page than the one it works for: worker commands act for their caller.
-fn worker_is_callers(app: &AppHandle, webview: &tauri::Webview) -> Result<(), String> {
-    let origin = caller_origin(webview)?;
-    match load_saved(app).worker {
-        Some(w) if w.server != origin => Err(format!("the compute worker works for {}: change it from there", w.server)),
-        _ => Ok(()),
-    }
-}
-
 /// The computer a Windows network path names (`\\host\share`, `//host/share`,
 /// `\\?\UNC\host\share`); `Some("")` for a device path (`\\.\…`).
 fn unc_host(path: &str) -> Option<String> {
@@ -651,199 +552,6 @@ fn allow_network_path(app: &AppHandle, webview: &tauri::Webview, path: &str) -> 
 fn caller_origin(webview: &tauri::Webview) -> Result<String, String> {
     let url = webview.url().map_err(|e| e.to_string())?;
     Ok(normalize_url(url.as_str())?.to_string())
-}
-
-#[derive(Serialize)]
-struct WorkerState {
-    /// A worker runs for the calling server.
-    running: bool,
-    /// The server a worker runs for, when it is another one.
-    other_server: Option<String>,
-    /// Where its components come from.
-    data_dir: String,
-    /// Why it stopped (its exit status and last log lines), when it did.
-    stopped: Option<String>,
-}
-
-/// The worker as the calling server's page sees it.
-#[tauri::command]
-fn worker_state(app: AppHandle, webview: tauri::Webview) -> Result<WorkerState, String> {
-    let origin = caller_origin(&webview)?;
-    let shell = app.state::<Shell>();
-    let mut slot = shell.worker.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(w) = slot.as_mut() else {
-        return Ok(WorkerState { running: false, other_server: None, data_dir: worker_data_dir(&app), stopped: None });
-    };
-    if w.server != origin {
-        return Ok(WorkerState { running: false, other_server: Some(w.server.clone()), data_dir: w.data_dir.clone(), stopped: None });
-    }
-    let stopped = match w.child.try_wait() {
-        Ok(None) => None,
-        Ok(Some(status)) => Some(format!("{status}: {}", log_tail(&w.log_path))),
-        Err(e) => Some(e.to_string()),
-    };
-    Ok(WorkerState { running: stopped.is_none(), other_server: None, data_dir: w.data_dir.clone(), stopped })
-}
-
-/// Work for the calling server with `token` (from `POST /api/workers/token`),
-/// now and whenever the app connects to it again.
-#[tauri::command]
-async fn start_worker(app: AppHandle, webview: tauri::Webview, token: String) -> Result<WorkerState, String> {
-    let origin = caller_origin(&webview)?;
-    if token.is_empty() || !token.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err("not a worker token".into());
-    }
-    let app2 = app.clone();
-    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
-        run_worker(&app2, &origin, &token)?;
-        let mut saved = load_saved(&app2);
-        saved.worker = Some(SavedWorker { server: origin, token });
-        store_saved(&app2, &saved)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    worker_state(app, webview)
-}
-
-/// Stop working for the calling server (and forget it).
-#[tauri::command]
-fn stop_worker(app: AppHandle, webview: tauri::Webview) -> Result<WorkerState, String> {
-    let origin = caller_origin(&webview)?;
-    {
-        let shell = app.state::<Shell>();
-        let mut slot = shell.worker.lock().unwrap_or_else(|e| e.into_inner());
-        if slot.as_ref().is_some_and(|w| w.server == origin) {
-            *slot = None;
-        }
-    }
-    let mut saved = load_saved(&app);
-    if saved.worker.as_ref().is_some_and(|w| w.server == origin) {
-        saved.worker = None;
-        store_saved(&app, &saved)?;
-    }
-    worker_state(app, webview)
-}
-
-/// The worker folder's components (`stl-server components status`), with the folder.
-#[tauri::command]
-async fn worker_components(app: AppHandle) -> Result<serde_json::Value, String> {
-    let dir = worker_data_dir(&app);
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut cmd = Command::new(server_exe()?);
-        cmd.args(["components", "status", "--data-dir", &dir]).stdin(Stdio::null()).stderr(Stdio::null());
-        stl_proc::no_window(&mut cmd);
-        let out = cmd.output().map_err(|e| e.to_string())?;
-        let info: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|_| format!("cannot read the components of {dir}"))?;
-        Ok(serde_json::json!({"data_dir": dir, "info": info}))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// Install or remove components in the worker's folder: `action` is `install`
-/// or `remove`, `variants` maps a component to its variant. The worker stops
-/// meanwhile (it holds the libraries open) and starts again after.
-#[tauri::command]
-fn change_worker_components(
-    app: AppHandle,
-    webview: tauri::Webview,
-    action: String,
-    components: Vec<String>,
-    variants: BTreeMap<String, String>,
-) -> Result<InstallState, String> {
-    let word = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-    if !matches!(action.as_str(), "install" | "remove") || components.is_empty() || !components.iter().all(|c| word(c)) || !variants.iter().all(|(k, v)| word(k) && word(v)) {
-        return Err("not a components request".into());
-    }
-    worker_is_callers(&app, &webview)?;
-    let shell = app.state::<Shell>();
-    let mut slot = shell.installing.lock().unwrap_or_else(|e| e.into_inner());
-    if slot.as_ref().is_some_and(|i| i.progress.lock().unwrap_or_else(|e| e.into_inner()).running) {
-        return Err("components are already being installed".into());
-    }
-    let had_worker = shell.worker.lock().unwrap_or_else(|e| e.into_inner()).take().is_some();
-    // Started again after the change, or now when the change cannot start.
-    let restart = {
-        let app = app.clone();
-        move || {
-            if had_worker
-                && !app.state::<Shell>().exiting.load(std::sync::atomic::Ordering::Relaxed)
-                && let Some(w) = load_saved(&app).worker
-            {
-                let _ = run_worker(&app, &w.server, &w.token);
-            }
-        }
-    };
-    let dir = worker_data_dir(&app);
-    let spawned = (|| {
-        let mut cmd = Command::new(server_exe()?);
-        cmd.arg("components").arg(&action).args(&components);
-        for (k, v) in &variants {
-            cmd.arg("--variant").arg(format!("{k}={v}"));
-        }
-        cmd.args(["--data-dir", &dir]).env("NO_COLOR", "1").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
-        stl_proc::no_window(&mut cmd);
-        let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-        stl_proc::end_with_parent(&child);
-        let stdout = child.stdout.take().ok_or("no output")?;
-        Ok::<_, String>((child, stdout))
-    })();
-    let (child, stdout) = match spawned {
-        Ok(s) => s,
-        Err(e) => {
-            restart();
-            return Err(e);
-        }
-    };
-    let progress = Arc::new(Mutex::new(InstallState { running: true, ..Default::default() }));
-    let state = Arc::clone(&progress);
-    std::thread::spawn(move || {
-        for line in std::io::BufReader::new(stdout).lines().map_while(Result::ok) {
-            let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
-            let mut s = state.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(l) = v["log"].as_str() {
-                s.log.push(l.to_string());
-            } else if let (Some(d), Some(t)) = (v["progress"][0].as_u64(), v["progress"][1].as_u64()) {
-                s.progress = Some((d, t));
-            } else if let Some(d) = v["done"].as_str() {
-                s.done = Some(d.to_string());
-            } else if let Some(e) = v["error"].as_str() {
-                s.error = Some(e.to_string());
-            }
-        }
-        {
-            let mut s = state.lock().unwrap_or_else(|e| e.into_inner());
-            s.running = false;
-            if s.done.is_none() && s.error.is_none() {
-                s.error = Some("stopped".into());
-            }
-        }
-        restart();
-    });
-    let snapshot = progress.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    *slot = Some(Installing { child, progress });
-    Ok(snapshot)
-}
-
-/// The last components install or removal in the worker's folder.
-#[tauri::command]
-fn worker_install_state(app: AppHandle) -> InstallState {
-    let shell = app.state::<Shell>();
-    let slot = shell.installing.lock().unwrap_or_else(|e| e.into_inner());
-    slot.as_ref().map(|i| i.progress.lock().unwrap_or_else(|e| e.into_inner()).clone()).unwrap_or_default()
-}
-
-/// Choose the worker's folder (a dialog); the worker starts again with it.
-#[tauri::command]
-async fn pick_worker_folder(app: AppHandle, webview: tauri::Webview) -> Result<Option<String>, String> {
-    worker_is_callers(&app, &webview)?;
-    let Some(dir) = pick_folder(app.clone()).await else { return Ok(None) };
-    let mut saved = load_saved(&app);
-    saved.worker_data_dir = Some(dir.clone());
-    store_saved(&app, &saved)?;
-    let app2 = app.clone();
-    tauri::async_runtime::spawn_blocking(move || restart_worker(&app2)).await.map_err(|e| e.to_string())?;
-    Ok(Some(dir))
 }
 
 /// Have a local server run on `dir`: the one that does, or a new one in the place of another
@@ -1001,247 +709,6 @@ fn show_in_file_manager(path: &str) -> Result<(), String> {
     } else {
         tauri_plugin_opener::reveal_item_in_dir(&p).map_err(|e| e.to_string())
     }
-}
-
-/// The first program found: one of `on_path` (names without `.exe`) on the
-/// `PATH`, else `(folder, name)` in Program Files, where Windows installers put them.
-fn find_program(on_path: &[&str], installed: &[(&str, &str)]) -> Option<PathBuf> {
-    let exe = |name: &str| if cfg!(windows) { format!("{name}.exe") } else { name.to_string() };
-    let path_dirs = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect::<Vec<_>>()).unwrap_or_default();
-    let program_files: Vec<PathBuf> =
-        ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"].into_iter().filter_map(std::env::var_os).map(PathBuf::from).collect();
-    let in_path = on_path.iter().flat_map(|name| path_dirs.iter().map(move |d| d.join(exe(name))));
-    let in_program_files = installed.iter().flat_map(|(folder, name)| program_files.iter().map(move |d| d.join(folder).join(exe(name))));
-    in_path.chain(in_program_files).find(|p| p.is_file())
-}
-
-/// MeshPeek found without a chosen program: `meshpeek` on the `PATH`, else
-/// where its Windows installer puts it.
-fn find_meshpeek() -> Option<PathBuf> {
-    find_program(&["meshpeek"], &[("MeshPeek", "meshpeek")])
-}
-
-/// The archive program found without a chosen one: PeaZip, else 7-Zip's file manager.
-fn find_packer() -> Option<PathBuf> {
-    find_program(&["peazip", "7zFM"], &[("PeaZip", "peazip"), ("7-Zip", "7zFM")])
-}
-
-/// A program: the chosen one (none while it is missing), else the one found.
-fn chosen_program(chosen: Option<&str>, find: fn() -> Option<PathBuf>) -> Option<PathBuf> {
-    match chosen {
-        Some(path) => Some(PathBuf::from(path)).filter(|p| p.is_file()),
-        None => find(),
-    }
-}
-
-fn meshpeek_program(chosen: Option<&str>) -> Option<PathBuf> {
-    chosen_program(chosen, find_meshpeek)
-}
-
-/// A program chosen in Settings (MeshPeek, the packer), and the one the shell runs.
-#[derive(Serialize)]
-struct ProgramState {
-    chosen: Option<String>,
-    program: Option<String>,
-}
-
-fn program_state(chosen: Option<String>, find: fn() -> Option<PathBuf>) -> ProgramState {
-    let program = chosen_program(chosen.as_deref(), find).map(|p| p.to_string_lossy().into_owned());
-    ProgramState { chosen, program }
-}
-
-fn meshpeek_state_of(app: &AppHandle) -> ProgramState {
-    program_state(load_saved(app).meshpeek_path, find_meshpeek)
-}
-
-fn packer_state_of(app: &AppHandle) -> ProgramState {
-    program_state(load_saved(app).packer_path, find_packer)
-}
-
-/// A program chosen in a file dialog titled `title`; `None` when cancelled.
-fn pick_program(app: &AppHandle, title: &str) -> Result<Option<String>, String> {
-    let mut dialog = app.dialog().file().set_title(title);
-    if cfg!(windows) {
-        dialog = dialog.add_filter("Programs", &["exe"]);
-    }
-    let Some(picked) = dialog.blocking_pick_file() else { return Ok(None) };
-    Ok(Some(picked.into_path().map_err(|e| e.to_string())?.to_string_lossy().into_owned()))
-}
-
-#[tauri::command]
-fn meshpeek_state(app: AppHandle) -> ProgramState {
-    meshpeek_state_of(&app)
-}
-
-/// Choose MeshPeek's program in a file dialog; `None` when cancelled.
-#[tauri::command]
-async fn pick_meshpeek(app: AppHandle) -> Result<Option<ProgramState>, String> {
-    let Some(path) = pick_program(&app, "MeshPeek's program")? else { return Ok(None) };
-    let mut saved = load_saved(&app);
-    saved.meshpeek_path = Some(path);
-    store_saved(&app, &saved)?;
-    Ok(Some(meshpeek_state_of(&app)))
-}
-
-/// Forget the chosen program: look for MeshPeek again.
-#[tauri::command]
-fn clear_meshpeek(app: AppHandle) -> Result<ProgramState, String> {
-    let mut saved = load_saved(&app);
-    saved.meshpeek_path = None;
-    store_saved(&app, &saved)?;
-    Ok(meshpeek_state_of(&app))
-}
-
-/// What MeshPeek is given: the archive, or `<archive>/<entry>` for one file
-/// inside it. The archive must be an absolute path to a `.zip`, `.7z` or
-/// `.rar` file; the entry a relative name with `/` separators.
-fn meshpeek_target(path: &str, entry: Option<&str>) -> Result<PathBuf, String> {
-    let archive = PathBuf::from(path);
-    let ext = archive.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    if !archive.is_absolute() || !archive.is_file() || !["zip", "7z", "rar"].contains(&ext.as_str()) {
-        return Err(format!("{path} is not an archive on this computer"));
-    }
-    let Some(entry) = entry else { return Ok(archive) };
-    let parts: Vec<&str> = entry.split('/').collect();
-    if parts.iter().any(|p| p.is_empty() || *p == "." || *p == ".." || p.contains(['\\', ':'])) {
-        return Err(format!("{entry} is not a file name inside an archive"));
-    }
-    Ok(parts.iter().fold(archive, |p, part| p.join(part)))
-}
-
-/// Open an archive (MeshPeek shows its first model and lists the others), or
-/// one model file inside it, in MeshPeek.
-#[tauri::command]
-async fn open_in_meshpeek(app: AppHandle, webview: tauri::Webview, path: String, entry: Option<String>) -> Result<(), String> {
-    allow_network_path(&app, &webview, &path)?;
-    let target = meshpeek_target(&path, entry.as_deref())?;
-    let chosen = load_saved(&app).meshpeek_path;
-    let program = meshpeek_program(chosen.as_deref()).ok_or_else(|| match &chosen {
-        Some(p) => format!("MeshPeek is not at {p} (Settings → Account)"),
-        None => "MeshPeek is not installed (no meshpeek on the PATH or in Program Files)".to_string(),
-    })?;
-    Command::new(program).arg(target).spawn().map_err(|e| format!("MeshPeek could not start: {e}"))?;
-    Ok(())
-}
-
-#[tauri::command]
-fn packer_state(app: AppHandle) -> ProgramState {
-    packer_state_of(&app)
-}
-
-/// Choose the archive program in a file dialog; `None` when cancelled.
-#[tauri::command]
-async fn pick_packer(app: AppHandle) -> Result<Option<ProgramState>, String> {
-    let Some(path) = pick_program(&app, "Archive program (PeaZip, 7-Zip, …)")? else { return Ok(None) };
-    let mut saved = load_saved(&app);
-    saved.packer_path = Some(path);
-    store_saved(&app, &saved)?;
-    Ok(Some(packer_state_of(&app)))
-}
-
-/// Forget the chosen archive program: look for PeaZip or 7-Zip again.
-#[tauri::command]
-fn clear_packer(app: AppHandle) -> Result<ProgramState, String> {
-    let mut saved = load_saved(&app);
-    saved.packer_path = None;
-    store_saved(&app, &saved)?;
-    Ok(packer_state_of(&app))
-}
-
-/// Open an archive in the archive program. Like MeshPeek, it runs on its own.
-#[tauri::command]
-async fn open_in_packer(app: AppHandle, webview: tauri::Webview, path: String) -> Result<(), String> {
-    allow_network_path(&app, &webview, &path)?;
-    let target = meshpeek_target(&path, None)?;
-    let chosen = load_saved(&app).packer_path;
-    let program = chosen_program(chosen.as_deref(), find_packer).ok_or_else(|| match &chosen {
-        Some(p) => format!("The archive program is not at {p} (Settings → Account)"),
-        None => "No archive program found (PeaZip or 7-Zip); choose one in Settings → Account".to_string(),
-    })?;
-    Command::new(program).arg(target).spawn().map_err(|e| format!("The archive program could not start: {e}"))?;
-    Ok(())
-}
-
-/// `version` in its usual spelling, when it names a release newer than `current`.
-fn newer_version(version: &str, current: &str) -> Result<String, String> {
-    let parts = |v: &str| v.split('.').map(str::parse::<u32>).collect::<Result<Vec<_>, _>>();
-    let wanted = parts(version).ok().filter(|p| p.len() == 3).ok_or_else(|| format!("Not a version: {version}"))?;
-    if parts(current).is_ok_and(|mine| wanted <= mine) {
-        return Err(format!("This app is already at version {current}"));
-    }
-    Ok(format!("{}.{}.{}", wanted[0], wanted[1], wanted[2]))
-}
-
-/// The installer's address, file name and release address for `version` (from [`newer_version`]).
-fn installer_of(version: &str) -> (String, String, String) {
-    let name = format!("StlArchivist_{version}_x64-setup.exe");
-    (format!("{RELEASE_DOWNLOADS}/v{version}/{name}"), name, format!("{RELEASE_API}/v{version}"))
-}
-
-/// The SHA-256 GitHub publishes for the asset `name`, from a release's JSON.
-fn asset_digest(release: &str, name: &str) -> Option<String> {
-    let release: serde_json::Value = serde_json::from_str(release).ok()?;
-    let asset = release["assets"].as_array()?.iter().find(|a| a["name"] == name)?;
-    Some(asset["digest"].as_str()?.strip_prefix("sha256:")?.to_lowercase())
-}
-
-fn sha256_of(path: &Path) -> std::io::Result<String> {
-    use sha2::Digest as _;
-    let mut hash = sha2::Sha256::new();
-    std::io::copy(&mut std::fs::File::open(path)?, &mut hash)?;
-    Ok(format!("{:x}", hash.finalize()))
-}
-
-/// Download the installer to `dest`; it stays there only if its checksum is right and it
-/// carries a valid signature ([`update_sig`]).
-fn download_installer(url: &str, release: &str, name: &str, dest: &Path) -> Result<(), String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(INSTALLER_TIMEOUT)).build().into();
-    let about = agent.get(release).call().and_then(|mut r| r.body_mut().read_to_string());
-    let about = about.map_err(|e| format!("Cannot read the release: {e}"))?;
-    let expected = asset_digest(&about, name).ok_or_else(|| format!("The release gives no checksum for {name}"))?;
-    let signature = agent.get(format!("{url}.minisig")).call().and_then(|mut r| r.body_mut().with_config().limit(64 * 1024).read_to_string());
-    let signature = signature.map_err(|e| format!("The release has no signature for {name}, so nothing was installed ({e})"))?;
-    let mut resp = agent.get(url).call().map_err(|e| format!("Download failed: {e}"))?;
-    let mut file = std::fs::File::create(dest).map_err(|e| format!("{}: {e}", dest.display()))?;
-    std::io::copy(&mut resp.body_mut().as_reader(), &mut file).map_err(|e| format!("Download failed: {e}"))?;
-    drop(file);
-    if sha256_of(dest).map_err(|e| format!("{}: {e}", dest.display()))? != expected {
-        let _ = std::fs::remove_file(dest);
-        return Err("The download is damaged (its checksum differs), so nothing was installed".to_string());
-    }
-    if let Err(e) = update_sig::verify_installer(dest, name, &signature, update_sig::UPDATE_KEYS) {
-        let _ = std::fs::remove_file(dest);
-        return Err(e);
-    }
-    Ok(())
-}
-
-/// Download `version`'s installer, run it and close the app, once the user agrees.
-#[tauri::command]
-async fn install_update(app: AppHandle, version: String) -> Result<(), String> {
-    if !cfg!(windows) {
-        return Err("Updates install only on Windows; download this one from the release page".to_string());
-    }
-    let version = newer_version(&version, env!("CARGO_PKG_VERSION"))?;
-    if update_sig::UPDATE_KEYS.is_empty() {
-        return Err("This build of the app cannot check an update's signature: download it from the release page".to_string());
-    }
-    let (url, name, release) = installer_of(&version);
-    let agreed = app
-        .dialog()
-        .message(format!("Download and install StlArchivist {version}? The app closes to update."))
-        .title("Update StlArchivist")
-        .buttons(MessageDialogButtons::OkCancelCustom("Install".to_string(), "Cancel".to_string()))
-        .blocking_show();
-    if !agreed {
-        return Ok(());
-    }
-    let dest = std::env::temp_dir().join(&name);
-    let target = dest.clone();
-    tauri::async_runtime::spawn_blocking(move || download_installer(&url, &release, &name, &target)).await.map_err(|e| e.to_string())??;
-    Command::new(&dest).spawn().map_err(|e| format!("The installer could not start: {e}"))?;
-    app.exit(0);
-    Ok(())
 }
 
 /// The bundled launcher page (`ui/index.html`). Not read from the new window: that
@@ -1431,22 +898,22 @@ fn main() {
             set_open_last,
             set_local_accounts,
             open_folder,
-            meshpeek_state,
-            pick_meshpeek,
-            clear_meshpeek,
-            open_in_meshpeek,
-            packer_state,
-            pick_packer,
-            clear_packer,
-            open_in_packer,
-            install_update,
-            start_worker,
-            stop_worker,
-            worker_state,
-            worker_components,
-            change_worker_components,
-            worker_install_state,
-            pick_worker_folder
+            programs::meshpeek_state,
+            programs::pick_meshpeek,
+            programs::clear_meshpeek,
+            programs::open_in_meshpeek,
+            programs::packer_state,
+            programs::pick_packer,
+            programs::clear_packer,
+            programs::open_in_packer,
+            update::install_update,
+            worker::start_worker,
+            worker::stop_worker,
+            worker::worker_state,
+            worker::worker_components,
+            worker::change_worker_components,
+            worker::worker_install_state,
+            worker::pick_worker_folder
         ])
         .on_menu_event(|app, e| on_menu(app, e.id().as_ref()))
         .setup(setup)
@@ -1508,35 +975,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    #[test]
-    fn installer_checksums() {
-        let release = r#"{"assets": [{"name": "a.exe", "digest": "sha256:ABC1"}, {"name": "b.exe", "digest": null}]}"#;
-        assert_eq!(asset_digest(release, "a.exe").as_deref(), Some("abc1"));
-        assert_eq!(asset_digest(release, "b.exe"), None, "an older asset without one");
-        assert_eq!(asset_digest(release, "c.exe"), None);
-        assert_eq!(asset_digest("not json", "a.exe"), None);
-
-        let file = std::env::temp_dir().join(format!("stl-desktop-sha-{}", std::process::id()));
-        std::fs::write(&file, "abc").unwrap();
-        let hash = sha256_of(&file).unwrap();
-        std::fs::remove_file(&file).unwrap();
-        assert_eq!(hash, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-    }
-
     use super::*;
-
-    #[test]
-    fn a_page_can_only_ask_for_a_newer_release() {
-        assert_eq!(newer_version("2026.046.00", "2026.45.13").unwrap(), "2026.46.0", "as the dialog shows it");
-        let (url, name, release) = installer_of(&newer_version("2026.46.0", "2026.45.13").unwrap());
-        assert!(release.ends_with("/releases/tags/v2026.46.0"));
-        assert_eq!(name, "StlArchivist_2026.46.0_x64-setup.exe");
-        assert_eq!(url, format!("{RELEASE_DOWNLOADS}/v2026.46.0/{name}"));
-        assert!(newer_version("2026.45.13", "2026.45.13").is_err());
-        assert!(newer_version("2026.45.12", "2026.45.13").is_err());
-        assert!(newer_version("../../evil", "2026.45.13").is_err());
-        assert!(newer_version("2027.1", "2026.45.13").is_err());
-    }
 
     #[test]
     fn a_local_server_is_found_once_it_answers() {
@@ -1652,26 +1091,5 @@ mod tests {
     fn open_folder_refuses_relative_and_missing_paths() {
         assert!(show_in_file_manager("relative/dir").is_err());
         assert!(show_in_file_manager("C:/definitely/not/here/xyz").is_err());
-    }
-
-    #[test]
-    fn meshpeek_gets_an_archive_or_a_file_inside_it() {
-        let dir = std::env::temp_dir().join(format!("stl-desktop-meshpeek-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let archive = dir.join("Dragon.ZIP");
-        std::fs::write(&archive, b"PK").unwrap();
-        std::fs::write(dir.join("notes.txt"), b"").unwrap();
-        let path = archive.to_string_lossy();
-        assert_eq!(meshpeek_target(&path, None).unwrap(), archive);
-        assert_eq!(meshpeek_target(&path, Some("parts/body.stl")).unwrap(), archive.join("parts").join("body.stl"));
-        for bad in ["../x.stl", "a//b.stl", "/abs.stl", "a\\..\\b.stl","C:x.stl", ""] {
-            assert!(meshpeek_target(&path, Some(bad)).is_err(), "{bad}");
-        }
-        assert!(meshpeek_target(&dir.join("notes.txt").to_string_lossy(), None).is_err());
-        assert!(meshpeek_target("relative.zip", None).is_err());
-        // A chosen program wins, and counts as missing while it is not there.
-        assert_eq!(meshpeek_program(Some(&path)), Some(archive.clone()));
-        assert_eq!(meshpeek_program(Some(&dir.join("gone.exe").to_string_lossy())), None);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

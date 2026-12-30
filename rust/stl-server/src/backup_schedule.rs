@@ -156,15 +156,8 @@ pub fn start(lib: &Arc<Library>) {
 /// [`start`], looking every `tick` (tests use a short one); as `monitor::start_every`,
 /// within the tokio runtime.
 pub fn start_every(lib: &Arc<Library>, tick: Duration) {
-    let weak = Arc::downgrade(lib);
-    tokio::spawn(async move {
-        loop {
-            tokio::time::sleep(tick).await;
-            let Some(lib) = weak.upgrade() else { return };
-            if tokio::task::spawn_blocking(move || check_at(&lib, now())).await.is_err() {
-                tracing::error!("the check for scheduled backups failed");
-            }
-        }
+    crate::monitor::repeat(lib, tick, "the check for scheduled backups", |lib| {
+        check_at(lib, now());
     });
 }
 

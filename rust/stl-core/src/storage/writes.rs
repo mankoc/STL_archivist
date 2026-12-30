@@ -125,6 +125,15 @@ pub fn subcollection(tx: &Transaction, name: &str, collection_id: i64) -> Result
     Ok(tx.last_insert_rowid())
 }
 
+/// The subcollection `name` found for a model: of its collection (made when new), or without
+/// one the oldest of that name, if any.
+pub(crate) fn subcollection_for(tx: &Transaction, name: &str, collection_id: Option<i64>) -> Result<Option<i64>> {
+    match collection_id {
+        Some(col) => subcollection(tx, name, col).map(Some),
+        None => tx.query_row("SELECT id FROM subcollections WHERE name = ?1 ORDER BY id LIMIT 1", [name], |r| r.get(0)).optional(),
+    }
+}
+
 // ── cell edits (editing.py) ──────────────────────────────────────────────────
 
 /// `editing.CELL_FIELDS`.

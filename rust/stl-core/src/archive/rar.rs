@@ -237,7 +237,7 @@ fn parse_rar3<R: Read + Seek>(f: &mut R) -> Result<Catalog, ArchiveError> {
         let mut pos = 7;
         let mut add_size = 0u64;
         if flags & 0x8000 != 0 {
-            add_size = le32(&hdata, pos).ok_or_else(|| ArchiveError::Unsupported("short header".into()))? as u64;
+            add_size = le32(&hdata, pos).ok_or_else(|| short("header"))? as u64;
             pos += 4;
         }
         let crc_pos;
@@ -268,81 +268,12 @@ fn parse_rar3<R: Read + Seek>(f: &mut R) -> Result<Catalog, ArchiveError> {
                 if flags & 0x8000 == 0 {
                     return unsupported("file block without a data size");
                 }
-                let p = pos - 4;
-                let fld = hdata.get(p..p + 25).ok_or_else(|| ArchiveError::Unsupported("short file header".into()))?;
-                let mut compress = u32::from_le_bytes([fld[0], fld[1], fld[2], fld[3]]) as u64;
-                let mut file_size = u32::from_le_bytes([fld[4], fld[5], fld[6], fld[7]]) as u64;
-                let host_os = fld[8];
-                let crc = u32::from_le_bytes([fld[9], fld[10], fld[11], fld[12]]);
-                let method = fld[18];
-                let name_size = u16::from_le_bytes([fld[19], fld[20]]) as usize;
-                let mode = u32::from_le_bytes([fld[21], fld[22], fld[23], fld[24]]);
-                let mut q = p + 25;
-                if flags & 0x0100 != 0 {
-                    let h1 = le32(&hdata, q).ok_or_else(|| ArchiveError::Unsupported("short header".into()))? as u64;
-                    let h2 = le32(&hdata, q + 4).ok_or_else(|| ArchiveError::Unsupported("short header".into()))? as u64;
-                    q += 8;
-                    compress |= h1 << 32;
-                    file_size |= h2 << 32;
-                    add_size = compress;
-                }
-                let raw = hdata.get(q..q + name_size).ok_or_else(|| ArchiveError::Unsupported("short name".into()))?;
-                q += name_size;
-                let name = if flags & 0x0200 != 0 {
-                    match raw.iter().position(|&b| b == 0) {
-                        Some(nul) => {
-                            let (u, failed) = unicode_filename(&raw[..nul], &raw[nul + 1..]);
-                            if failed { decode_name(&raw[..nul]) } else { u }
-                        }
-                        None => String::from_utf8_lossy(raw).into_owned(),
-                    }
-                } else {
-                    decode_name(raw)
-                };
-                if flags & 0x0400 != 0 {
-                    hdata.get(q..q + 8).ok_or_else(|| ArchiveError::Unsupported("short salt".into()))?;
-                    q += 8;
-                }
-                if flags & 0x1000 != 0 {
-                    q = ext_time_end(&hdata, q, true).ok_or_else(|| ArchiveError::Unsupported("short ext time".into()))?;
-                }
-                if typ == 0x74 {
-                    crc_pos = q;
-                    if flags & 0x0008 != 0 {
-                        return unsupported("file comment");
-                    }
-                    if flags & 0x0003 != 0 {
-                        return unsupported("split file (volumes)");
-                    }
-                    let symlink = host_os == 3 && mode & 0xF000 == 0xA000;
-                    let is_dir = !symlink && flags & 0x00E0 == 0x00E0;
-                    let name = name.replace('\\', "/").trim_end_matches('/').to_string();
-                    if flags & 0x0800 == 0 && !is_dir {
-                        entry = Some(Entry {
-                            name,
-                            crc,
-                            size: file_size,
-                            data_offset,
-                            compress_size: compress,
-                            stored: method == 0x30,
-                            password: flags & 0x0004 != 0,
-                            has_crc: true,
-                        });
-                    }
-                } else {
-                    crc_pos = size;
-                    if name == "CMT" {
-                        return unsupported("archive comment (sub-block)");
-                    }
-                }
+                (crc_pos, add_size, entry) = rar3_file(&hdata, pos - 4, typ, flags, data_offset)?;
             }
             0x7b => {
                 // ENDARC
                 if flags & 0x0001 != 0 {
                     return unsupported("multi-volume archive");
-                }
-                if !crc_ok(&hdata, size, header_crc) {
-                    break;
                 }
                 break;
             }
@@ -359,6 +290,79 @@ fn parse_rar3<R: Read + Seek>(f: &mut R) -> Result<Catalog, ArchiveError> {
         }
     }
     Ok(Catalog { entries })
+}
+
+/// A block that ends before its fields do.
+fn short(what: &str) -> ArchiveError {
+    ArchiveError::Unsupported(format!("short {what}"))
+}
+
+/// A RAR3 file block (`0x74`) or sub-block (`0x7a`), whose fields start at `p`: where its
+/// checksum ends, the size of the data after it, and the member it describes (none for a
+/// folder, an older version of a file and a sub-block).
+fn rar3_file(hdata: &[u8], p: usize, typ: u8, flags: u16, data_offset: u64) -> Result<(usize, u64, Option<Entry>), ArchiveError> {
+    let fld = hdata.get(p..p + 25).ok_or_else(|| short("file header"))?;
+    let mut compress = u32::from_le_bytes([fld[0], fld[1], fld[2], fld[3]]) as u64;
+    let mut file_size = u32::from_le_bytes([fld[4], fld[5], fld[6], fld[7]]) as u64;
+    let host_os = fld[8];
+    let crc = u32::from_le_bytes([fld[9], fld[10], fld[11], fld[12]]);
+    let method = fld[18];
+    let name_size = u16::from_le_bytes([fld[19], fld[20]]) as usize;
+    let mode = u32::from_le_bytes([fld[21], fld[22], fld[23], fld[24]]);
+    let mut q = p + 25;
+    if flags & 0x0100 != 0 {
+        // The high halves of the sizes.
+        compress |= (le32(hdata, q).ok_or_else(|| short("header"))? as u64) << 32;
+        file_size |= (le32(hdata, q + 4).ok_or_else(|| short("header"))? as u64) << 32;
+        q += 8;
+    }
+    let raw = hdata.get(q..q + name_size).ok_or_else(|| short("name"))?;
+    q += name_size;
+    let name = rar3_name(raw, flags);
+    if flags & 0x0400 != 0 {
+        hdata.get(q..q + 8).ok_or_else(|| short("salt"))?;
+        q += 8;
+    }
+    if flags & 0x1000 != 0 {
+        q = ext_time_end(hdata, q, true).ok_or_else(|| short("ext time"))?;
+    }
+    if typ != 0x74 {
+        if name == "CMT" {
+            return unsupported("archive comment (sub-block)");
+        }
+        return Ok((hdata.len(), compress, None));
+    }
+    if flags & 0x0008 != 0 {
+        return unsupported("file comment");
+    }
+    if flags & 0x0003 != 0 {
+        return unsupported("split file (volumes)");
+    }
+    let symlink = host_os == 3 && mode & 0xF000 == 0xA000;
+    let is_dir = !symlink && flags & 0x00E0 == 0x00E0;
+    let old_version = flags & 0x0800 != 0;
+    let entry = (!old_version && !is_dir).then(|| Entry {
+        name: name.replace('\\', "/").trim_end_matches('/').to_string(),
+        crc,
+        size: file_size,
+        data_offset,
+        compress_size: compress,
+        stored: method == 0x30,
+        password: flags & 0x0004 != 0,
+        has_crc: true,
+    });
+    Ok((q, compress, entry))
+}
+
+/// The name in a RAR3 file block: two spellings of it when flag `0x0200` is set, a plain one
+/// and the encoded Unicode one.
+fn rar3_name(raw: &[u8], flags: u16) -> String {
+    if flags & 0x0200 == 0 {
+        return decode_name(raw);
+    }
+    let Some(nul) = raw.iter().position(|&b| b == 0) else { return String::from_utf8_lossy(raw).into_owned() };
+    let (name, failed) = unicode_filename(&raw[..nul], &raw[nul + 1..]);
+    if failed { decode_name(&raw[..nul]) } else { name }
 }
 
 fn crc_ok(hdata: &[u8], crc_pos: usize, expect: u16) -> bool {
@@ -422,7 +426,7 @@ fn parse_rar5<R: Read + Seek>(f: &mut R) -> Result<Catalog, ArchiveError> {
             start.push(b[0]);
         }
         let header_crc = u32::from_le_bytes([start[0], start[1], start[2], start[3]]);
-        let Some((hdrlen, p)) = vint(&start, 4) else { return bad() };
+        let (hdrlen, p) = field(&start, 4)?;
         if hdrlen > 2 * 1024 * 1024 {
             break;
         }
@@ -440,100 +444,38 @@ fn parse_rar5<R: Read + Seek>(f: &mut R) -> Result<Catalog, ArchiveError> {
         if crc32fast::hash(&hdata[4..]) != header_crc {
             break;
         }
-        let Some((block_type, pos)) = vint(&hdata, p) else { return bad() };
-        let Some((block_flags, mut pos)) = vint(&hdata, pos) else { return bad() };
+        let (block_type, pos) = field(&hdata, p)?;
+        let (block_flags, mut pos) = field(&hdata, pos)?;
         let mut extra_size = 0u64;
         let mut add_size = 0u64;
         if block_flags & 0x01 != 0 {
-            let Some((v, q)) = vint(&hdata, pos) else { return bad() };
+            let (v, q) = field(&hdata, pos)?;
             extra_size = v;
             pos = q;
         }
         if block_flags & 0x02 != 0 {
-            let Some((v, q)) = vint(&hdata, pos) else { return bad() };
+            let (v, q) = field(&hdata, pos)?;
             add_size = v;
             pos = q;
         }
         match block_type {
             1 => {
                 // MAIN
-                let Some((main_flags, q)) = vint(&hdata, pos) else { return bad() };
+                let (main_flags, q) = field(&hdata, pos)?;
                 if main_flags & 0x02 != 0 {
-                    vint(&hdata, q).ok_or_else(|| ArchiveError::Unsupported("malformed".into()))?;
+                    field(&hdata, q)?;
                 }
                 if main_flags & 0x03 != 0 {
                     return unsupported("multi-volume archive");
                 }
             }
             2 | 3 => {
-                let Some((file_flags, q)) = vint(&hdata, pos) else { return bad() };
-                let Some((file_size, q)) = vint(&hdata, q) else { return bad() };
-                let Some((_mode, mut q)) = vint(&hdata, q) else { return bad() };
-                if file_flags & 0x02 != 0 {
-                    if le32(&hdata, q).is_none() {
-                        return bad();
-                    }
-                    q += 4;
-                }
-                let mut crc = None;
-                if file_flags & 0x04 != 0 {
-                    crc = le32(&hdata, q);
-                    if crc.is_none() {
-                        return bad();
-                    }
-                    q += 4;
-                }
-                let Some((compr, q)) = vint(&hdata, q) else { return bad() };
-                let Some((_os, q)) = vint(&hdata, q) else { return bad() };
-                let Some((nlen, q)) = vint(&hdata, q) else { return bad() };
-                let Some(raw) = hdata.get(q..q + nlen as usize) else { return bad() };
-                let mut q = q + nlen as usize;
-                let name = String::from_utf8_lossy(raw).trim_end_matches('/').to_string();
-                let (mut version, mut redir, mut password) = (false, false, false);
-                if extra_size > 0 {
-                    while q + 1 < hdata.len() {
-                        let Some((xsize, r)) = vint(&hdata, q) else { return bad() };
-                        let Some(xdata) = hdata.get(r..r + xsize as usize) else { return bad() };
-                        q = r + xsize as usize;
-                        let Some((xtype, _)) = vint(xdata, 0) else { return bad() };
-                        match xtype {
-                            1 => password = true,
-                            4 => version = true,
-                            5 => redir = true,
-                            2 | 3 | 6 | 7 => {}
-                            _ => {}
-                        }
-                        if !rar5_extra_ok(xtype, xdata) {
-                            return bad();
-                        }
-                    }
-                }
-                if block_flags & 0x18 != 0 {
-                    return unsupported("split file (volumes)");
-                }
-                if block_type == 3 {
-                    if name == "CMT" {
-                        return unsupported("archive comment");
-                    }
-                } else {
-                    let is_dir = !redir && file_flags & 0x01 != 0;
-                    if !version && !is_dir {
-                        entries.push(Entry {
-                            name,
-                            crc: crc.unwrap_or(0),
-                            size: file_size,
-                            data_offset,
-                            compress_size: add_size,
-                            stored: (compr >> 7) & 7 == 0,
-                            password,
-                            has_crc: crc.is_some(),
-                        });
-                    }
-                }
+                let block = Rar5File { extra: extra_size > 0, split: block_flags & 0x18 != 0, service: block_type == 3, data_offset, size: add_size };
+                entries.extend(rar5_file(&hdata, pos, block)?);
             }
             4 => break, // encrypted headers, no password: rarfile stops
             5 => {
-                let Some((endarc_flags, _)) = vint(&hdata, pos) else { return bad() };
+                let (endarc_flags, _) = field(&hdata, pos)?;
                 if endarc_flags & 0x01 != 0 {
                     return unsupported("multi-volume archive");
                 }
@@ -546,6 +488,86 @@ fn parse_rar5<R: Read + Seek>(f: &mut R) -> Result<Catalog, ArchiveError> {
         }
     }
     Ok(Catalog { entries })
+}
+
+/// [`vint`] in a header that must have it.
+fn field(b: &[u8], pos: usize) -> Result<(u64, usize), ArchiveError> {
+    vint(b, pos).map_or_else(bad, Ok)
+}
+
+/// What a RAR5 file (or service) block says before its own fields.
+struct Rar5File {
+    /// It has an extra area, after the name.
+    extra: bool,
+    /// It goes on from, or in, another volume.
+    split: bool,
+    /// A service block (a comment, …), not a member.
+    service: bool,
+    data_offset: u64,
+    /// Of the data after the header.
+    size: u64,
+}
+
+/// The member a RAR5 file block describes, its fields starting at `pos`: none for a folder,
+/// an older version of a file and a service block.
+fn rar5_file(hdata: &[u8], pos: usize, block: Rar5File) -> Result<Option<Entry>, ArchiveError> {
+    let (file_flags, q) = field(hdata, pos)?;
+    let (file_size, q) = field(hdata, q)?;
+    let (_mode, mut q) = field(hdata, q)?;
+    if file_flags & 0x02 != 0 {
+        // The modification time.
+        if le32(hdata, q).is_none() {
+            return bad();
+        }
+        q += 4;
+    }
+    let mut crc = None;
+    if file_flags & 0x04 != 0 {
+        crc = le32(hdata, q);
+        if crc.is_none() {
+            return bad();
+        }
+        q += 4;
+    }
+    let (compr, q) = field(hdata, q)?;
+    let (_os, q) = field(hdata, q)?;
+    let (nlen, q) = field(hdata, q)?;
+    let Some(raw) = hdata.get(q..q + nlen as usize) else { return bad() };
+    let mut q = q + nlen as usize;
+    let name = String::from_utf8_lossy(raw).trim_end_matches('/').to_string();
+    let (mut version, mut redir, mut password) = (false, false, false);
+    while block.extra && q + 1 < hdata.len() {
+        let (xsize, r) = field(hdata, q)?;
+        let Some(xdata) = hdata.get(r..r + xsize as usize) else { return bad() };
+        q = r + xsize as usize;
+        let (xtype, _) = field(xdata, 0)?;
+        match xtype {
+            1 => password = true,
+            4 => version = true,
+            5 => redir = true,
+            _ => {}
+        }
+        if !rar5_extra_ok(xtype, xdata) {
+            return bad();
+        }
+    }
+    if block.split {
+        return unsupported("split file (volumes)");
+    }
+    if block.service {
+        return if name == "CMT" { unsupported("archive comment") } else { Ok(None) };
+    }
+    let is_dir = !redir && file_flags & 0x01 != 0;
+    Ok((!version && !is_dir).then(|| Entry {
+        name,
+        crc: crc.unwrap_or(0),
+        size: file_size,
+        data_offset: block.data_offset,
+        compress_size: block.size,
+        stored: (compr >> 7) & 7 == 0,
+        password,
+        has_crc: crc.is_some(),
+    }))
 }
 
 /// Whether `rarfile` parses this file-extra record without raising.
@@ -871,6 +893,73 @@ mod tests {
         }
         out.extend(block(vec![5, 0, 0]));
         std::fs::write(path, out).unwrap();
+    }
+
+    /// A RAR3 block: its checksum, then `typ`, `flags`, its size and `body`.
+    fn rar3_block(typ: u8, flags: u16, body: &[u8]) -> Vec<u8> {
+        let mut b = vec![typ];
+        b.extend(flags.to_le_bytes());
+        b.extend((7 + body.len() as u16).to_le_bytes());
+        b.extend(body);
+        [((crc32fast::hash(&b) & 0xffff) as u16).to_le_bytes().to_vec(), b].concat()
+    }
+
+    /// A stored RAR3 file block (`0x74`) or sub-block (`0x7a`) and its data; `tail` follows the name.
+    fn rar3_member(typ: u8, flags: u16, name: &[u8], data: &[u8], tail: &[u8]) -> Vec<u8> {
+        let size = (data.len() as u32).to_le_bytes();
+        let mut b = [size, size].concat();
+        b.push(2); // Windows
+        b.extend(crc32fast::hash(data).to_le_bytes());
+        b.extend([0; 4]); // the time
+        b.extend([29, 0x30]); // version, stored
+        b.extend((name.len() as u16).to_le_bytes());
+        b.extend([0; 4]); // attributes
+        if flags & 0x0100 != 0 {
+            b.extend([0; 8]); // the high halves of the sizes
+        }
+        b.extend(name);
+        b.extend(tail);
+        [rar3_block(typ, flags | 0x8000, &b), data.to_vec()].concat()
+    }
+
+    fn rar3_archive(blocks: &[Vec<u8>]) -> Vec<u8> {
+        [RAR3_ID.to_vec(), rar3_block(0x73, 0, &[0; 6]), blocks.concat(), rar3_block(0x7b, 0, &[])].concat()
+    }
+
+    #[test]
+    fn rar3_blocks_give_the_members() {
+        let read = |blocks: &[Vec<u8>]| parse_rar3(&mut std::io::Cursor::new(rar3_archive(blocks)));
+        let c = read(&[
+            rar3_member(0x74, 0, b"parts\\body.stl", b"solid", &[]),
+            rar3_member(0x74, 0x00E0, b"parts", b"", &[]),
+            rar3_member(0x74, 0x0800, b"old.stl", b"older version", &[]),
+            rar3_member(0x74, 0x0100, b"large.stl", b"12", &[]),
+            rar3_member(0x74, 0x0200, b"plain.stl", b"3", &[]),
+            rar3_member(0x74, 0x0404, b"secret.stl", b"4", &[0; 8]),
+            rar3_member(0x74, 0x1000, b"timed.stl", b"5", &[0, 0]),
+            rar3_member(0x7a, 0, b"RR", b"recovery", &[]),
+            rar3_member(0x74, 0, b"last.stl", b"end", &[]),
+        ])
+        .unwrap();
+        let got: Vec<_> = c.entries.iter().map(|e| (e.name.as_str(), e.size, e.stored, e.password)).collect();
+        assert_eq!(
+            got,
+            [
+                ("parts/body.stl", 5, true, false),
+                ("large.stl", 2, true, false),
+                ("plain.stl", 1, true, false),
+                ("secret.stl", 1, true, true),
+                ("timed.stl", 1, true, false),
+                ("last.stl", 3, true, false),
+            ]
+        );
+        assert_eq!(c.entries[5].crc, crc32fast::hash(b"end"));
+        assert!(read(&[rar3_member(0x7a, 0, b"CMT", b"x", &[])]).is_err(), "a comment");
+        assert!(read(&[rar3_member(0x74, 0x0001, b"a.stl", b"x", &[])]).is_err(), "goes on from another volume");
+        // A damaged header ends the list, as in rarfile.
+        let mut damaged = rar3_member(0x74, 0, b"b.stl", b"x", &[]);
+        damaged[0] ^= 1;
+        assert_eq!(read(&[rar3_member(0x74, 0, b"a.stl", b"x", &[]), damaged]).unwrap().entries.len(), 1);
     }
 
     #[test]
