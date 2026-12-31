@@ -639,8 +639,9 @@ mod tests {
         let staged = dir.path().join("staged");
         extract(&src, &staged, Parts::All).unwrap();
         let partial = ThumbStore::open(&staged.join(THUMB_DIR)).unwrap();
-        assert_eq!(partial.fill_missing_blobs(&receiver).unwrap(), (1, 0));
-        assert_eq!(partial.get_many(&[1, 2]).unwrap(), vec![(1, b"known".to_vec()), (2, b"new".to_vec())]);
+        assert_eq!(receiver.add_missing_blobs(&partial, &Control::new()).unwrap(), 1);
+        assert_eq!(receiver.take_refs(&partial).unwrap(), (3, 0));
+        assert_eq!(receiver.get_many(&[1, 2, 7]).unwrap(), vec![(1, b"known".to_vec()), (2, b"new".to_vec())]);
     }
 
     #[test]

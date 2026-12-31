@@ -162,6 +162,12 @@ export function JobLog({ id, job, onClose }: { id: number; job: Job | undefined;
     [id],
   );
   useServerEvent(onEvent);
+  // Lines sent while the event stream was down are only in the server's log: read it again at the end.
+  const ended = !!job && !isActive(job);
+  const { refetch } = detail;
+  useEffect(() => {
+    if (ended) void refetch().then((r) => r.isSuccess && setExtra([]));
+  }, [ended, id, refetch]);
   const lines = [...(detail.data ?? []), ...extra];
   // A crawl opens on the archives it changed; its log is one click away.
   const counts = job?.counts;

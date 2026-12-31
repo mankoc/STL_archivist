@@ -916,6 +916,7 @@ One of a package's outermost folders.
 | `new_root` | string | Its root here: the one given, else the old one (kept when nothing maps it). |
 | `root` | string | Its root where the package was made. |
 | `root_exists` | boolean | `new_root` is a folder on this server. |
+| `unchanged` | integer | Not looked up: a sync of only the changes leaves them where this server has them. |
 | `uuid` | string |  |
 
 ### ImportPreview

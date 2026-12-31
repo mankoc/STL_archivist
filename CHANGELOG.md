@@ -4,6 +4,11 @@ Notes up to 2026.53.2 were shortened on 2026-12-30. Their full text, with every 
 [earlier changelog](https://github.com/mankoc/STL_archivist/blob/8711f3f/CHANGELOG.md) and on the
 [releases page](https://github.com/mankoc/STL_archivist/releases).
 
+## Unreleased
+
+- **Faster syncs:** the receiving server writes only new thumbnails and changed references, and when only the changes
+  are sent, looks on the disk only for new or moved archives. The job log says how long each step took. Update both servers.
+
 ## 2026.53.9 — 2026-12-31
 
 - **Remove files from inside an archive**, such as presupported files or wrong images. The original goes to the trash

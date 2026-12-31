@@ -427,7 +427,9 @@ To keep two servers alike, use *Sync with other servers* on the same tab instead
 - Give it folder rules (`D:\Minis` here is `/library` there).
 - **Pull** makes this library a copy of the other's; **Push** does the reverse.
 - Each sync shows where the folders go and asks you to type `REPLACE`. Only the thumbnails
-  the receiving side lacks are sent.
+  the receiving side lacks are sent and written.
+- When only the changes are sent, only new or moved archives are looked for on the disk; the others count as
+  *unchanged*. The job's log says how long each step took.
 
 ### Known limitations
 
