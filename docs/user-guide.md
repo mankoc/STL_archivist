@@ -223,7 +223,8 @@ Drag the filter pane's right edge to resize it (a double-click resets it). The d
   model's id. Values a spreadsheet would read as a formula (starting with `=`, `+`, `-`, `@`) get
   a leading `'`.
 - The **Image** column (first, on by default; hide it in **Columns**) shows each model's first
-  picture, larger while you point at it. A **⚠** before a title says the model has warnings;
+  picture, larger while you point at it. Drag its header's right edge to make the pictures (and the rows)
+  larger or smaller; this browser remembers the size. A **⚠** before a title says the model has warnings;
   point at it to read them. When columns go past the right edge, a shadow there says so and
   the scrollbar below scrolls to them.
 - **Columns** chooses which columns are shown (saved with your account). The standard

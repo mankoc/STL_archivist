@@ -174,15 +174,15 @@
 
 .thumb {
   display: block;
-  width: 40px;
-  height: 40px;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
   margin-top: 4px;
   object-fit: cover;
   border-radius: 6px;
 }
 
 .noThumb {
-  margin-top: 16px;
+  margin-top: calc((var(--row-height) - 16px) / 2);
   color: var(--mantine-color-dimmed);
 }
 

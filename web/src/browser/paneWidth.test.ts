@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { BIG_STEP, clampHeight, clampWidth, DEFAULT_WIDTH, DETAIL_TOP, FILTER_PANE, keyedHeight, keyedWidth, loadWidth, MASS_EDIT, MIN_WIDTH, saveWidth, separatorProps, STEP, startWidth } from "./paneWidth";
+import { BIG_STEP, clampHeight, clampWidth, DEFAULT_WIDTH, DETAIL_TOP, FILTER_PANE, keyedHeight, keyedWidth, loadWidth, MASS_EDIT, MIN_WIDTH, saveWidth, separatorProps, STEP, startWidth, thumbSize } from "./paneWidth";
 
 describe("detail pane width", () => {
   it("stays within limits", () => {
@@ -81,5 +81,11 @@ describe("a pane's edge from the keyboard", () => {
       "aria-valuemax": 240,
       tabIndex: 0,
     });
+  });
+});
+
+describe("thumbSize", () => {
+  it("grows with the Image column and never passes its edge", () => {
+    expect([50, 84, 100, 112, 320].map(thumbSize)).toEqual([34, 40, 72, 96, 304]);
   });
 });
