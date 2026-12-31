@@ -193,18 +193,18 @@ stl_database/
   `stl-server restore` command (it takes the library lock). Never replace the database
   *file* of an open library. The `import_library` job (a backup from another server, folders
   remapped by `libraries::import_roots`) replaces the open library's content through
-  `backup::replace_live` (SQLite's online backup) and `ThumbStore::replace_data`, with
+  `backup::replace_live` (SQLite's online backup) and `ThumbStore::add_missing_blobs` before it and
+  `take_refs` after it (in place, only what differs, the references in one transaction), with
   `Library.importing` refusing writes meanwhile.
 - **Sync:** `sync.rs` (remotes in `server.db`'s `sync_remotes`, never `settings.json`; the
   blocking `Remote` client) and the `sync` / `sync_export` jobs. The server where a sync is
   started makes every request; the receiving side runs the import. Tokens are remote
   sessions, never sent to clients; passwords are never stored. The receiver must not be
   older than the sender (`check_versions`); raise `sync::MIN_VERSION` when the sync wire
-  format changes. Only thumbnails the receiver lacks travel (`backup::write_sync`, filled by
-  `ThumbStore::fill_missing_blobs` in the import), and the database as a delta when it can
+  format changes. Only thumbnails the receiver lacks travel (`backup::write_sync`), and the database as a delta when it can
   (`storage::delta`: block fingerprints, `delta.db` in the package, applied to a copy of the
   live database and verified against the sender's fingerprints; a mismatch retries with
-  the whole database). A delta covers every ordinary table, so new tables need nothing. Rows go by their real rowid
+  the whole database). With a delta the import looks up only archives this server does not have at the same path. A delta covers every ordinary table, so new tables need nothing. Rows go by their real rowid
   (`delta::rowid_name`): sqlite-vec's `image_vec_vector_chunks00` has a column named `rowid` that hides it.
 - Spawned helpers (`llama-server`, the desktop's local server) call
   `stl_proc::end_with_parent`.

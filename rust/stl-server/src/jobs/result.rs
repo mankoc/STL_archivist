@@ -60,6 +60,8 @@ pub struct ImportFolder {
     pub inner: usize,
     /// Archives found under `new_root`.
     pub found: usize,
+    /// Not looked up: a sync of only the changes leaves them where this server has them.
+    pub unchanged: usize,
     /// Found only with another letter case.
     pub case_only: usize,
     pub missing: usize,

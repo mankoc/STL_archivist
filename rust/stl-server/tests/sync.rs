@@ -173,11 +173,18 @@ async fn pull_and_push_mirror_the_library() {
     let v = done(&local, &me, json!({"kind": "sync", "remote": id, "direction": "pull", "confirm": "REPLACE", "backup_first": false})).await;
     assert!(log(&v).contains("only the changes"), "{}", log(&v));
     assert!(log(&v).contains("Applied the changes"), "{}", log(&v));
+    assert!(log(&v).contains("0 of 0 new or moved archive(s) found, 2 unchanged"), "{}", log(&v));
+    assert!(log(&v).contains("0 new thumbnail image(s) added") && log(&v).contains("0 thumbnail reference(s) changed"), "{}", log(&v));
     assert_eq!(titles(&local).await, ["Dragon (remote edit)", "Knight (painted)"]);
     let libs = call(&local.state, "GET", "/api/libraries", Some(&me), None).await.json();
     assert_eq!(libs[0]["folders"][0]["root"], mirror.to_string_lossy().as_ref(), "the folder rule still applies");
     thumbnails_resolve(&local, &me).await;
     assert_eq!(backups(&local), local_backups, "no backup this time");
+
+    // An archive flagged missing here is looked for again.
+    local.state.db.with(|c| c.execute("UPDATE models SET is_missing = 1 WHERE title LIKE 'Dragon%'", [])).unwrap();
+    let v = done(&local, &me, json!({"kind": "sync", "remote": id, "direction": "pull", "confirm": "REPLACE", "backup_first": false})).await;
+    assert!(log(&v).contains("1 of 1 new or moved archive(s) found, 1 unchanged"), "{}", log(&v));
 
     let knight = local.state.db.with(|c| c.query_row("SELECT id FROM models WHERE title = 'Knight (painted)'", [], |r| r.get::<_, i64>(0))).unwrap();
     let edit = json!({"edits": [{"id": knight, "field": "title", "value": "Knight (varnished)"}]});

@@ -7318,6 +7318,7 @@
           "models",
           "inner",
           "found",
+          "unchanged",
           "case_only",
           "missing",
           "missing_examples"
@@ -7372,6 +7373,11 @@
           "root_exists": {
             "type": "boolean",
             "description": "`new_root` is a folder on this server."
+          },
+          "unchanged": {
+            "type": "integer",
+            "description": "Not looked up: a sync of only the changes leaves them where this server has them.",
+            "minimum": 0
           },
           "uuid": {
             "type": "string"

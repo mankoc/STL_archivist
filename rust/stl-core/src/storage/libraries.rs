@@ -9,6 +9,7 @@
 //! folder above it ([`Roots::locate`]); creating an inner folder adopts the
 //! records below its root, removing it gives them back to the folder around it.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, Result, Transaction, params};
@@ -658,6 +659,8 @@ pub struct RelocateCheck {
     /// Found only with another letter case (`(model id, the spelling on disk)`).
     pub case_only: Vec<(i64, RelPath)>,
     pub missing: usize,
+    /// Not looked up: `known` in [`count_found`].
+    pub unchanged: usize,
     /// A few missing relative paths, to show.
     pub missing_examples: Vec<String>,
     /// Libraries inside this one, moved along: `(id, new root)`.
@@ -699,14 +702,14 @@ pub fn check_relocate(conn: &Connection, id: i64, new_root: &str, ctl: Option<&c
             return Err(format!("{new_root} overlaps the library {name} ({root})"));
         }
     }
-    let mut out = count_found(conn, id, &new_root, ctl)?;
+    let mut out = count_found(conn, id, &new_root, &HashSet::new(), ctl)?;
     out.inner = inner.iter().filter_map(|(i, r)| RelPath::from_abs(&lib.root, r).map(|rel| (*i, rel.resolve(&new_root)))).collect();
     Ok(out)
 }
 
 /// Which of folder `id`'s archives (its own records, not those of folders
 /// inside it) are under `root`; `inner` stays empty.
-pub fn count_found(conn: &Connection, id: i64, root: &str, ctl: Option<&crate::control::Control>) -> std::result::Result<RelocateCheck, String> {
+pub fn count_found(conn: &Connection, id: i64, root: &str, known: &HashSet<String>, ctl: Option<&crate::control::Control>) -> std::result::Result<RelocateCheck, String> {
     let new_root = clean_root(root);
     let mut out = RelocateCheck::default();
     let mut st = conn.prepare("SELECT id, rel_path FROM models WHERE library_id = ?1 ORDER BY id").map_err(|e| e.to_string())?;
@@ -720,7 +723,10 @@ pub fn count_found(conn: &Connection, id: i64, root: &str, ctl: Option<&crate::c
         if ctl.is_some_and(|c| c.is_stopped()) {
             return Err("stopped".into());
         }
-        if Path::new(&relpath::join(&new_root, &rel)).exists() {
+        let path = relpath::join(&new_root, &rel);
+        if known.contains(&path) {
+            out.unchanged += 1;
+        } else if Path::new(&path).exists() {
             out.found += 1;
         } else if let Some(m) = case_insensitive_match(Path::new(&new_root), &rel) {
             out.case_only.push((mid, m));

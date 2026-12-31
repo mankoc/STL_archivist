@@ -11,6 +11,22 @@ const STAGED: &str = "staged";
 /// The thumbnails a package from before libraries leaves behind (JSON ids).
 const DROPPED: &str = "dropped_thumbnails.json";
 
+/// Times a transfer's steps, for its log.
+struct Steps(std::time::Instant);
+
+impl Steps {
+    fn start() -> Steps {
+        Steps(std::time::Instant::now())
+    }
+
+    /// The time since the last step ended (`12.3 s`); the next one starts now.
+    fn took(&mut self) -> String {
+        let took = self.0.elapsed().as_secs_f64();
+        self.0 = std::time::Instant::now();
+        format!("{took:.1} s")
+    }
+}
+
 /// Clears [`Library::importing`] when the import ends, however it ends.
 struct Importing<'a>(&'a Library);
 
@@ -21,19 +37,21 @@ impl Drop for Importing<'_> {
 }
 
 /// Take package `name` apart (once; another package's leftovers go) and bring
-/// its database to this version. Returns its folder.
-fn stage_package(lib: &Library, job: &Job, src: &std::path::Path, name: &str) -> Result<std::path::PathBuf, String> {
+/// its database to this version. Returns its folder, and whether the package held
+/// only the changes to this library.
+fn stage_package(lib: &Library, job: &Job, src: &std::path::Path, name: &str) -> Result<(std::path::PathBuf, bool), String> {
     use stl_core::backup::{self, Parts};
     let staging = lib.config.data_dir.join(IMPORT_DIR);
     let dir = staging.join(name);
     if dir.join(STAGED).is_file() {
-        return Ok(dir);
+        return Ok((dir, false));
     }
     let _ = std::fs::remove_dir_all(&staging);
     lib.job_log(job, format!("Reading {name}…"));
     backup::extract(src, &dir, Parts::Database).map_err(|e| e.to_string())?;
     let delta = dir.join(backup::DELTA_FILE);
-    if delta.is_file() && !dir.join(backup::DB_FILE).is_file() {
+    let changes = delta.is_file() && !dir.join(backup::DB_FILE).is_file();
+    if changes {
         // A smart sync's package: this library with the changes it carries.
         let built = (|| {
             let base = dir.join(backup::DB_FILE);
@@ -71,7 +89,7 @@ fn stage_package(lib: &Library, job: &Job, src: &std::path::Path, name: &str) ->
         std::fs::write(dir.join(DROPPED), serde_json::to_string(&ids).expect("ids serialise")).map_err(|e| e.to_string())?;
     }
     std::fs::write(dir.join(STAGED), b"").map_err(|e| e.to_string())?;
-    Ok(dir)
+    Ok((dir, changes))
 }
 
 /// Pre-import backups kept: older ones go after each import.
@@ -97,7 +115,9 @@ pub(super) fn import_library(
     use stl_core::backup;
     use storage::libraries;
     let src = crate::api::backups::package(&lib.config.data_dir, name).map_err(|e| e.message)?;
-    let dir = stage_package(lib, job, &src, name)?;
+    let mut steps = Steps::start();
+    let (dir, changes) = stage_package(lib, job, &src, name)?;
+    lib.job_log(job, format!("Package read and checked ({}).", steps.took()));
     let db = dir.join(backup::DB_FILE);
     // Its settings are checked as the settings route checks them, and this server's file, which
     // takes them, is readable: before anything changes.
@@ -121,14 +141,19 @@ pub(super) fn import_library(
 
     let models: i64 = folders.iter().map(|f| f.models).sum();
     job.ctl.set_total(models.max(0) as u64);
+    // With only the changes, an archive this server has at the same path is not looked up again:
+    // on a network drive or a hard disk that takes minutes for a large library.
+    let known = if changes { present_archives(lib)? } else { HashSet::new() };
     let mut rows = Vec::new();
     for f in &outer {
-        let row = check_folder(job, &conn, f, &plan, &groups)?;
-        lib.job_log(job, format!("{}: {} of {} archive(s) found under {}", f.name, row.found + row.case_only, row.models, row.new_root));
+        let row = check_folder(job, &conn, f, &plan, &groups, &known)?;
+        let found = found_text(row.found + row.case_only, row.models, row.unchanged);
+        lib.job_log(job, format!("{}: {found} under {} ({})", f.name, row.new_root, steps.took()));
         rows.push(row);
     }
     let found: usize = rows.iter().map(|r| r.found + r.case_only).sum();
-    let summary = format!("{} folder(s), {found} of {models} archive(s) found", rows.len());
+    let unchanged = rows.iter().map(|r| r.unchanged).sum();
+    let summary = format!("{} folder(s), {}", rows.len(), found_text(found, models, unchanged));
     let mut preview = ImportPreview { name: name.to_string(), folders: rows, models, applied: false };
     if !apply || job.stopped() {
         job.set_result(JobResult::Import(preview));
@@ -140,8 +165,10 @@ pub(super) fn import_library(
     let pre = backup_first.then(|| crate::api::backups::new_name().replace(".7z", "_pre_import.7z"));
     if let Some(pre) = &pre {
         backup_before_import(lib, job, pre)?;
+        lib.job_log(job, format!("Backed up ({}).", steps.took()));
     }
-    stage_thumbnails(lib, job, &src, &dir)?;
+    let (staged, added) = stage_thumbnails(lib, job, &src, &dir)?;
+    lib.job_log(job, format!("{added} new thumbnail image(s) added ({}).", steps.took()));
     {
         let tx = conn.transaction().map_err(db_err)?;
         libraries::import_roots(&tx, &map)?;
@@ -159,8 +186,20 @@ pub(super) fn import_library(
     })();
     replaced.map_err(|e| format!("{e}; nothing was changed"))?;
     lib.db.close();
+    lib.job_log(job, format!("Database replaced ({}).", steps.took()));
+    let taken = lib.thumbs.take_refs(&staged);
+    staged.close();
     let rest = (|| {
-        lib.thumbs.replace_data(&dir.join(backup::THUMB_DIR).join("data.mdb")).map_err(|e| format!("thumbnail store: {e}"))?;
+        let (changed, lost) = taken.map_err(|e| format!("thumbnail store: {e}"))?;
+        lib.job_log(job, format!("{changed} thumbnail reference(s) changed ({}).", steps.took()));
+        if lost > 0 {
+            lib.job_log(job, format!("{lost} thumbnail(s) have no image on either server (Generate thumbnails makes them again)."));
+        }
+        // Another library's images go. After a sync of changes they stay for Compact: the sender
+        // would send again the unused ones it still has.
+        if !changes {
+            lib.thumbs.delete_orphan_blobs().map_err(|e| format!("thumbnail store: {e}"))?;
+        }
         import_settings(&lib.config.data_dir, &dir)
     })();
     lib.sidecars.clear();
@@ -173,6 +212,21 @@ pub(super) fn import_library(
     job.set_result(JobResult::Import(preview));
     lib.job_log(job, format!("Imported{before}."));
     Ok(format!("{summary}; imported"))
+}
+
+/// What a check found, for the log.
+fn found_text(found: usize, models: i64, unchanged: usize) -> String {
+    if unchanged == 0 {
+        return format!("{found} of {models} archive(s) found");
+    }
+    format!("{found} of {} new or moved archive(s) found, {unchanged} unchanged", models - unchanged as i64)
+}
+
+/// The paths of this library's archives, without those flagged missing.
+fn present_archives(lib: &Library) -> Result<HashSet<String>, String> {
+    let sql = format!("SELECT {} FROM models m WHERE NOT coalesce(m.is_missing, 0)", storage::schema_sql::archive_path_sql("m"));
+    let paths = lib.db.with(|c| c.prepare(&sql)?.query_map([], |r| r.get::<_, Option<String>>(0))?.collect::<rusqlite::Result<Vec<_>>>());
+    Ok(paths.map_err(db_err)?.into_iter().flatten().collect())
 }
 
 /// The package's outermost folders: the folders inside them move along.
@@ -198,13 +252,14 @@ fn root_map(outer: &[&storage::libraries::Folder], roots: &BTreeMap<String, Stri
 }
 
 /// Outer folder `f`'s preview row: its archives (and those of the folders inside it)
-/// looked for under their new roots. `Err("stopped")` when the job is stopped.
+/// looked for under their new roots, but for the paths in `known`. `Err("stopped")` when the job is stopped.
 fn check_folder(
     job: &Job,
     conn: &rusqlite::Connection,
     f: &storage::libraries::Folder,
     plan: &[storage::libraries::Rooted],
     groups: &[storage::libraries::Group],
+    known: &HashSet<String>,
 ) -> Result<ImportFolder, String> {
     use storage::libraries::{count_found, foreign_rel};
     let new_root = plan.iter().find(|p| p.id == f.id).map_or_else(|| f.root.clone(), |p| p.new.clone());
@@ -218,16 +273,18 @@ fn check_folder(
         models: 0,
         inner: 0,
         found: 0,
+        unchanged: 0,
         case_only: 0,
         missing: 0,
         missing_examples: Vec::new(),
     };
     for p in plan {
         let Some(rel) = foreign_rel(&f.root, &p.old) else { continue };
-        let check = count_found(conn, p.id, &p.new, None)?;
+        let check = count_found(conn, p.id, &p.new, known, None)?;
         row.models += check.total as i64;
         row.inner += usize::from(p.id != f.id);
         row.found += check.found;
+        row.unchanged += check.unchanged;
         row.case_only += check.case_only.len();
         row.missing += check.missing;
         let room = 20usize.saturating_sub(row.missing_examples.len());
@@ -253,28 +310,21 @@ fn backup_before_import(lib: &Library, job: &Job, pre: &str) -> Result<(), Strin
     Ok(())
 }
 
-/// The package's thumbnail store taken out into `dir`, without the thumbnails of
-/// records merged away when its database was brought up to date, and completed with
-/// the images this server has (a sync's package leaves them out).
-fn stage_thumbnails(lib: &Library, job: &Job, src: &std::path::Path, dir: &std::path::Path) -> Result<(), String> {
+/// The package's thumbnail store, taken out into `dir` without the thumbnails of records
+/// merged away when its database was brought up to date, and how many of its images were
+/// new here: they are in this server's store now, where nothing uses them yet.
+fn stage_thumbnails(lib: &Library, job: &Job, src: &std::path::Path, dir: &std::path::Path) -> Result<(stl_core::thumbstore::ThumbStore, u64), String> {
     use stl_core::backup;
+    let bad = |e: &dyn std::fmt::Display| format!("the package's thumbnails: {e}");
     lib.job_log(job, "Reading the thumbnails…".into());
     backup::extract(src, dir, backup::Parts::Thumbnails).map_err(|e| e.to_string())?;
     // Opening it makes an empty store for a package without thumbnails.
-    let staged = stl_core::thumbstore::ThumbStore::open(&dir.join(backup::THUMB_DIR)).map_err(|e| format!("the package's thumbnails: {e}"))?;
+    let staged = stl_core::thumbstore::ThumbStore::open(&dir.join(backup::THUMB_DIR)).map_err(|e| bad(&e))?;
     if let Some(ids) = std::fs::read_to_string(dir.join(DROPPED)).ok().and_then(|t| serde_json::from_str::<Vec<u64>>(&t).ok()) {
-        staged.delete_many(&ids).map_err(|e| format!("the package's thumbnails: {e}"))?;
+        staged.delete_many(&ids).map_err(|e| bad(&e))?;
     }
-    let filled = staged.fill_missing_blobs(&lib.thumbs);
-    staged.close();
-    let (filled, lost) = filled.map_err(|e| format!("the package's thumbnails: {e}"))?;
-    if filled > 0 {
-        lib.job_log(job, format!("{filled} thumbnail image(s) taken from this server's store."));
-    }
-    if lost > 0 {
-        lib.job_log(job, format!("{lost} thumbnail image(s) are in neither (Generate thumbnails makes them again)."));
-    }
-    Ok(())
+    let added = lib.thumbs.add_missing_blobs(&staged, &job.ctl).map_err(|e| bad(&e))?;
+    Ok((staged, added))
 }
 
 // ── sync ─────────────────────────────────────────────────────────────────────
@@ -308,6 +358,7 @@ fn sync_pull(lib: &Library, job: &Job, r: &crate::sync::Stored, client: &crate::
     lib.job_log(job, format!("Pulling the library of {} ({})…", r.name, r.url));
     // Only the changed rows when this library can be fingerprinted and the
     // remote can make a delta; else (or when the changes do not fit) all of it.
+    let mut steps = Steps::start();
     let fingerprints = lib.db.with(|c| {
         let tx = c.unchecked_transaction()?;
         Ok::<_, rusqlite::Error>(storage::delta::state(&tx))
@@ -319,6 +370,7 @@ fn sync_pull(lib: &Library, job: &Job, r: &crate::sync::Stored, client: &crate::
             None
         }
     };
+    lib.job_log(job, format!("Compared with this library's rows ({}).", steps.took()));
     match pull_once(lib, job, r, client, blocks.as_deref()) {
         Err(e) if blocks.is_some() && e.contains(crate::sync::DIVERGED) => {
             lib.job_log(job, format!("{e}: pulling the whole library instead."));
@@ -343,10 +395,11 @@ fn pull_once(lib: &Library, job: &Job, r: &crate::sync::Stored, client: &crate::
     let local = backups::new_name().replace(".7z", "_pull.7z");
     let dest = backups::dir(&lib.config.data_dir).join(&local);
     lib.job_log(job, format!("Downloading {name}…"));
+    let mut steps = Steps::start();
     let got = client.download(&format!("/api/backups/{name}"), &dest, &job.ctl);
     let _ = client.delete(&format!("/api/backups/{name}"));
     let size = got?;
-    lib.job_log(job, format!("Downloaded {:.1} MB.", size as f64 / (1024.0 * 1024.0)));
+    lib.job_log(job, format!("Downloaded {:.1} MB ({}).", size as f64 / (1024.0 * 1024.0), steps.took()));
     let rules: Vec<_> = r.rules.iter().map(|p| p.toward(crate::sync::Direction::Pull)).collect();
     let imported = import_library(lib, job, &local, &BTreeMap::new(), &rules, true, r.backup_first);
     let _ = std::fs::remove_file(&dest);
@@ -356,7 +409,9 @@ fn pull_once(lib: &Library, job: &Job, r: &crate::sync::Stored, client: &crate::
 /// The remote's library becomes a copy of this one.
 fn sync_push(lib: &Library, job: &Job, r: &crate::sync::Stored, client: &crate::sync::Remote) -> Result<String, String> {
     lib.job_log(job, format!("Pushing this library to {} ({})…", r.name, r.url));
+    let mut steps = Steps::start();
     let theirs = client.blocks()?;
+    lib.job_log(job, format!("Asked {} what it has ({}).", r.name, steps.took()));
     if theirs.is_none() {
         lib.job_log(job, format!("{} cannot take only the changes: sending the whole library.", r.name));
     }
@@ -372,6 +427,7 @@ fn sync_push(lib: &Library, job: &Job, r: &crate::sync::Stored, client: &crate::
 /// One push: with `theirs` (the remote's fingerprints), only the changes.
 fn push_once(lib: &Library, job: &Job, r: &crate::sync::Stored, client: &crate::sync::Remote, theirs: Option<&storage::delta::State>) -> Result<String, String> {
     use crate::api::backups;
+    let mut steps = Steps::start();
     let have = client.blob_keys()?;
     let name = backups::new_name().replace(".7z", "_push.7z");
     let src = backups::dir(&lib.config.data_dir).join(&name);
@@ -383,10 +439,11 @@ fn push_once(lib: &Library, job: &Job, r: &crate::sync::Stored, client: &crate::
         .map_err(db_err)?
         .map_err(|e| e.to_string());
     let p = packed?;
-    lib.job_log(job, format!("{}. Uploading…", package_text(&p)));
+    lib.job_log(job, format!("{} ({}). Uploading…", package_text(&p), steps.took()));
     let uploaded = client.upload("/api/backups/upload", &src, &job.ctl);
     let _ = std::fs::remove_file(&src);
     let uploaded = uploaded?;
+    lib.job_log(job, format!("Uploaded ({}).", steps.took()));
     let there = uploaded["name"].as_str().ok_or_else(|| format!("{}: no package name in the answer", r.name))?.to_string();
     let rules: Vec<_> = r.rules.iter().map(|p| p.toward(crate::sync::Direction::Push)).collect();
     let request = serde_json::json!({
@@ -412,6 +469,7 @@ pub(super) fn sync_export(lib: &Library, job: &Job, have: &str, blocks: Option<&
         }
         None => None,
     };
+    let mut steps = Steps::start();
     let name = crate::api::backups::new_name().replace(".7z", "_sync.7z");
     let dest = crate::api::backups::dir(&lib.config.data_dir).join(&name);
     lib.job_log(job, format!("Packing the library for a sync ({} thumbnail image(s) are there already)…", keys.len()));
@@ -422,7 +480,7 @@ pub(super) fn sync_export(lib: &Library, job: &Job, have: &str, blocks: Option<&
         .map_err(db_err)?
         .map_err(|e| e.to_string());
     let _ = std::fs::remove_file(&path);
-    Ok(format!("{name}: {}", package_text(&packed?)))
+    Ok(format!("{name}: {} ({})", package_text(&packed?), steps.took()))
 }
 
 /// What a sync's package holds, for the log.

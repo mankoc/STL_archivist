@@ -12,6 +12,7 @@ const folder = (over: Partial<ImportFolder>): ImportFolder => ({
   models: 3,
   inner: 0,
   found: 0,
+  unchanged: 0,
   case_only: 0,
   missing: 3,
   missing_examples: [],

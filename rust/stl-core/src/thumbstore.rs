@@ -426,42 +426,69 @@ impl ThumbStore {
         Ok((copied, skipped))
     }
 
-    /// Copy from `from` the blobs this store's references point at but it
-    /// lacks (a sync's store, completed from the receiver's own). Returns
-    /// `(blobs filled, blobs still missing)`.
-    pub fn fill_missing_blobs(&self, from: &ThumbStore) -> Result<(u64, u64)> {
-        let missing: Vec<Vec<u8>> = {
-            let s = self.shared()?;
-            let txn = s.env.read_txn()?;
-            let mut keys = HashSet::new();
-            for item in s.db.prefix_iter(&txn, &[REF_PREFIX])? {
-                let (_, blob) = item?;
-                if s.db.get(&txn, blob)?.is_none() {
-                    keys.insert(blob.to_vec());
-                }
+    /// Copy from `from` (an import's store) the blobs this one lacks. Nothing points at them until
+    /// [`Self::take_refs`], so stopping in between harms nothing. Returns how many were copied.
+    pub fn add_missing_blobs(&self, from: &ThumbStore, ctl: &Control) -> Result<u64> {
+        const CHUNK_BYTES: usize = 32 << 20;
+        let have: HashSet<Vec<u8>> = self.blob_keys()?.into_iter().collect();
+        let s = from.shared()?;
+        let txn = s.env.read_txn()?;
+        let (mut added, mut chunk, mut bytes) = (0, Vec::new(), 0);
+        for item in s.db.prefix_iter(&txn, &[BLOB_PREFIX])? {
+            let (k, v) = item?;
+            if have.contains(&k[1..]) {
+                continue;
             }
-            keys.into_iter().collect()
-        };
-        let (mut filled, mut lost) = (0, 0);
-        for keys in missing.chunks(1000) {
-            let found = {
-                let s = from.shared()?;
-                let txn = s.env.read_txn()?;
-                let mut found = Vec::with_capacity(keys.len());
-                for k in keys {
-                    if let Some(v) = s.db.get(&txn, k)? {
-                        found.push((k.clone(), v.to_vec()));
-                    }
+            added += 1;
+            bytes += k.len() + v.len();
+            chunk.push((k.to_vec(), v.to_vec()));
+            if bytes >= CHUNK_BYTES {
+                self.put_raw(&std::mem::take(&mut chunk))?;
+                bytes = 0;
+                if ctl.is_stopped() {
+                    return Err(heed::Error::Io(std::io::Error::other("stopped")));
                 }
-                found
-            };
-            filled += found.len() as u64;
-            lost += (keys.len() - found.len()) as u64;
-            if !found.is_empty() {
-                self.put_raw(&found)?;
             }
         }
-        Ok((filled, lost))
+        if !chunk.is_empty() {
+            self.put_raw(&chunk)?;
+        }
+        Ok(added)
+    }
+
+    /// Make this store's image references (and legacy entries) those of `from`, writing only the ones that
+    /// differ, in one transaction: all of them change or none. The blobs come before
+    /// ([`Self::add_missing_blobs`]). Returns `(references changed or removed, references without a blob)`.
+    pub fn take_refs(&self, from: &ThumbStore) -> Result<(u64, u64)> {
+        let s = from.shared()?;
+        let theirs = s.env.read_txn()?;
+        self.write(|txn, db| {
+            let (mut changed, mut lost) = (0, 0);
+            let mut gone = Vec::new();
+            for item in db.iter(txn)? {
+                let (k, _) = item?;
+                if k.first() != Some(&BLOB_PREFIX) && s.db.get(&theirs, k)?.is_none() {
+                    gone.push(k.to_vec());
+                }
+            }
+            for k in &gone {
+                db.delete(txn, k)?;
+            }
+            for item in s.db.iter(&theirs)? {
+                let (k, v) = item?;
+                if k.first() == Some(&BLOB_PREFIX) {
+                    continue;
+                }
+                if k.first() == Some(&REF_PREFIX) && db.get(txn, v)?.is_none() {
+                    lost += 1;
+                }
+                if db.get(txn, k)? != Some(v) {
+                    db.put(txn, k, v)?;
+                    changed += 1;
+                }
+            }
+            Ok((changed + gone.len() as u64, lost))
+        })
     }
 
     /// Write raw key/value pairs (tests and tools: e.g. a legacy-layout entry).
@@ -540,19 +567,6 @@ impl ThumbStore {
         swapped?;
         Ok((before, size(&data)))
     }
-
-    /// Replace every thumbnail with those of `data`, another store's
-    /// `data.mdb` (a backup's, for one), moved into place while the
-    /// environment is closed. Every other use of the store waits meanwhile.
-    pub fn replace_data(&self, data: &Path) -> Result<()> {
-        let mut exclusive = self.inner.write().unwrap_or_else(|e| e.into_inner());
-        let inner = exclusive.take().ok_or_else(closed)?;
-        inner.env.prepare_for_closing().wait();
-        let moved = std::fs::rename(data, self.file());
-        // The store reopens either way (on the old data when the move failed).
-        *exclusive = Some(open_env(&self.dir)?);
-        Ok(moved?)
-    }
 }
 
 #[cfg(test)]
@@ -593,28 +607,19 @@ mod tests {
         assert_eq!(get(&partial, 1), None, "its blob stayed behind");
         assert_eq!(get(&partial, 9).as_deref(), Some(&b"legacy"[..]), "legacy entries always travel");
 
-        assert_eq!(partial.fill_missing_blobs(&theirs).unwrap(), (1, 0));
-        assert_eq!(get(&partial, 1).as_deref(), Some(&b"shared"[..]));
-        assert_eq!(get(&partial, 3).as_deref(), Some(&b"shared"[..]));
+        // Image 2 is another picture there, 50 is gone: only what differs is written.
+        theirs.put_many(&[(1, b"shared"), (2, b"old")]).unwrap();
+        assert_eq!(theirs.add_missing_blobs(&partial, &Control::new()).unwrap(), 1);
+        assert_eq!(get(&theirs, 2).as_deref(), Some(&b"old"[..]), "the references wait");
+        assert_eq!(theirs.take_refs(&partial).unwrap(), (4, 0), "2, 3 and 9 taken, 50 removed, 1 as it was");
+        for id in [1, 2, 3, 9, 50] {
+            assert_eq!(get(&theirs, id), get(&s, id), "image {id}");
+        }
+        assert_eq!(theirs.add_missing_blobs(&partial, &Control::new()).unwrap(), 0);
+        assert_eq!(theirs.take_refs(&partial).unwrap(), (0, 0), "nothing left to change");
         let empty = ThumbStore::open(&dir.path().join("empty.lmdb")).unwrap();
-        partial.delete_many(&[1]).unwrap();
-        let lone = ThumbStore::open(&dir.path().join("lone.lmdb")).unwrap();
-        s.copy_partial(&lone, &have, &Control::new()).unwrap();
-        assert_eq!(lone.fill_missing_blobs(&empty).unwrap(), (0, 1), "a blob neither side has stays missing");
-    }
-
-    #[test]
-    fn replaced_data_brings_its_thumbnails() {
-        let (dir, s) = store();
-        s.put_many(&[(1, b"mine")]).unwrap();
-        let theirs = ThumbStore::open(&dir.path().join("theirs.lmdb")).unwrap();
-        theirs.put_many(&[(2, b"theirs")]).unwrap();
-        theirs.close();
-        s.replace_data(&dir.path().join("theirs.lmdb").join("data.mdb")).unwrap();
-        assert_eq!(get(&s, 1), None);
-        assert_eq!(get(&s, 2).as_deref(), Some(&b"theirs"[..]));
-        s.put_many(&[(3, b"after")]).unwrap();
-        assert_eq!(get(&s, 3).as_deref(), Some(&b"after"[..]), "the store is writable again");
+        empty.add_missing_blobs(&partial, &Control::new()).unwrap();
+        assert_eq!(empty.take_refs(&partial).unwrap(), (4, 2), "a blob neither side has stays missing");
     }
 
     #[test]

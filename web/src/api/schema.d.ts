@@ -2697,6 +2697,8 @@ export interface components {
             root: string;
             /** @description `new_root` is a folder on this server. */
             root_exists: boolean;
+            /** @description Not looked up: a sync of only the changes leaves them where this server has them. */
+            unchanged: number;
             uuid: string;
         };
         /** @description A library package checked (and imported) by `import_library`. */
