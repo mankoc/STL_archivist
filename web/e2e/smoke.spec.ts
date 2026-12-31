@@ -214,6 +214,23 @@ test("sort by a column and edit a cell", async () => {
   await expect(table.getByText("Orc", { exact: true })).toBeVisible();
 });
 
+test("the Image column's edge resizes the thumbnails, also after a reload", async () => {
+  const row = rows().filter({ hasText: "Knight" });
+  const thumb = row.locator("[data-column=thumb] img");
+  const sizes = async () => [(await thumb.boundingBox())?.width, (await thumb.boundingBox())?.height, (await row.boundingBox())?.height];
+  await expect.poll(sizes).toEqual([40, 40, 48]);
+  const next = await row.locator("[data-column=title]").boundingBox();
+  const header = await page.getByTestId("model-table").getByRole("button", { name: "Title" }).boundingBox();
+  const [x, y] = [next!.x - 2, header!.y + header!.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(sizes).toEqual([128, 128, 136]);
+  await page.reload();
+  await expect.poll(sizes).toEqual([128, 128, 136]);
+});
+
 test("duplicates: two models with the same picture", async () => {
   // Knight has this picture since the details test.
   await rows().filter({ hasText: "Orc" }).first().click();

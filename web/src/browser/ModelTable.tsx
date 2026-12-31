@@ -6,7 +6,7 @@ import { IconAlertTriangle, IconPhotoOff } from "@tabler/icons-react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ColumnDef, type ColumnSizingState, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { api, type Schemas, unwrap } from "../api/client";
 import { baseName, formatDate, formatSize } from "../format";
@@ -15,6 +15,7 @@ import { stars } from "./printing";
 import { type ColumnChoice, visible } from "./columns";
 import { rowTone, warningLines } from "./warnings";
 import { type SavedCell, savedText, shownPath, webHref } from "./cells";
+import { loadWidth, saveWidth, THUMB_COLUMN_WIDTH, thumbSize } from "./paneWidth";
 import { blockIds, blocksFor } from "./rowBlocks";
 import type { Selection } from "./selection";
 import classes from "./ModelTable.module.css";
@@ -71,7 +72,7 @@ export const THUMB_COLUMN = "thumb";
 
 /** Every column, in the default order. */
 export const COLUMNS: Column[] = [
-  { id: THUMB_COLUMN, header: "Image", size: 84, render: (r, o) => <ThumbCell url={o.thumbs.get(r.id)} title={r.title ?? baseName(r.archive_path)} /> },
+  { id: THUMB_COLUMN, header: "Image", size: THUMB_COLUMN_WIDTH.fallback, render: (r, o) => <ThumbCell url={o.thumbs.get(r.id)} title={r.title ?? baseName(r.archive_path)} /> },
   { id: "title", header: "Title", size: 280, sortKey: "title", render: (r) => <TitleCell row={r} />, field: "title", text: text("title") },
   { id: "creator", header: "Creator", size: 140, sortKey: "creator", render: (r) => r.creator, field: "creator", text: text("creator") },
   { id: "source", header: "Type", size: 110, sortKey: "source", render: (r) => r.source, field: "source", text: text("source") },
@@ -112,8 +113,8 @@ export const COLUMNS: Column[] = [
 const ROW_HEIGHT = 30;
 /** The ids while they load (one array, so that effects keep still). */
 const NO_IDS: number[] = [];
-/** Rows with the Image column: room for a thumbnail. */
-const THUMB_ROW_HEIGHT = 48;
+/** What a row with the Image column is higher than its thumbnail. */
+const THUMB_MARGIN = 8;
 
 /** A model's first thumbnail, larger while pointed at. */
 function ThumbCell({ url, title }: { url: string | null | undefined; title: string }) {
@@ -225,11 +226,12 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
   const ids = useModelIds(query);
   const all = ids.data ?? NO_IDS;
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [sizing, setSizing] = useState<ColumnSizingState>({});
+  const [sizing, setSizing] = useState<ColumnSizingState>(() => ({
+    [THUMB_COLUMN]: loadWidth(THUMB_COLUMN_WIDTH.key, THUMB_COLUMN_WIDTH.fallback, THUMB_COLUMN_WIDTH.min),
+  }));
 
   const shown = useMemo(() => visible(COLUMNS, choice ?? { hidden: [], shown: [], order: [] }), [choice]);
   const withThumbs = shown.some((c) => c.id === THUMB_COLUMN);
-  const rowHeight = withThumbs ? THUMB_ROW_HEIGHT : ROW_HEIGHT;
   // Columns past the right edge: a shadow there says so.
   const [moreRight, setMoreRight] = useState(false);
   const checkRight = () => {
@@ -238,7 +240,7 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
   };
   const cellChoices = useCellChoices(editing ? shown[editing.column]?.field : undefined, editing != null);
   const columns = useMemo<ColumnDef<number>[]>(
-    () => shown.map((c) => ({ id: c.id, header: c.header, size: c.size, minSize: 50, enableResizing: true })),
+    () => shown.map((c) => ({ id: c.id, header: c.header, size: c.size, minSize: THUMB_COLUMN_WIDTH.min, maxSize: c.id === THUMB_COLUMN ? THUMB_COLUMN_WIDTH.max : undefined, enableResizing: true })),
     [shown],
   );
   const table = useReactTable({
@@ -250,6 +252,13 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
     onColumnSizingChange: setSizing,
     manualSorting: true,
   });
+  // The Image column's width sets the thumbnails' size, and that the rows' height.
+  const thumbWidth = withThumbs ? table.getColumn(THUMB_COLUMN)!.getSize() : null;
+  const thumb = thumbWidth == null ? 0 : thumbSize(thumbWidth);
+  const rowHeight = thumbWidth == null ? ROW_HEIGHT : thumb + THUMB_MARGIN;
+  useEffect(() => {
+    if (thumbWidth != null) saveWidth(thumbWidth, THUMB_COLUMN_WIDTH.key);
+  }, [thumbWidth]);
 
   const virtualizer = useVirtualizer({
     count: all.length,
@@ -257,8 +266,13 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
     estimateSize: () => rowHeight,
     overscan: 20,
   });
-  // Taller rows with the Image column: lay them out again.
-  useEffect(() => virtualizer.measure(), [rowHeight, virtualizer]);
+  // Rows of another height: lay them out again, with the same one at the top.
+  const laidOut = useRef(rowHeight);
+  useLayoutEffect(() => {
+    virtualizer.measure();
+    if (scrollRef.current) scrollRef.current.scrollTop *= rowHeight / laidOut.current;
+    laidOut.current = rowHeight;
+  }, [rowHeight, virtualizer]);
   // The current row stays in view as the keys move it.
   const current = selection.current;
   useEffect(() => {
@@ -302,7 +316,7 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
 
   return (
     <div className={classes.frame} data-more-right={moreRight || undefined}>
-    <div ref={scrollRef} className={classes.scroll} data-testid="model-table" onScroll={checkRight} style={{ "--row-height": `${rowHeight}px` } as CSSProperties}>
+    <div ref={scrollRef} className={classes.scroll} data-testid="model-table" onScroll={checkRight} style={{ "--row-height": `${rowHeight}px`, "--thumb-size": `${thumb}px` } as CSSProperties}>
       <TableHeader
         headers={table.getHeaderGroups()[0].headers}
         columns={shown}

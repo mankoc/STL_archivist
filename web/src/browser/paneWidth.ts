@@ -14,6 +14,15 @@ export const MASS_EDIT = { key: "stl.massEditWidth", fallback: 780, min: 440, ma
 /** The filter pane. */
 export const FILTER_PANE = { key: "stl.filterWidth", fallback: 280, min: 200, maxShare: 0.5 };
 
+/** The table's Image column. */
+export const THUMB_COLUMN_WIDTH = { key: "stl.thumbColumnWidth", fallback: 84, min: 50, max: 320 };
+
+/** The side of the thumbnails in an Image column `width` wide: 40 px at the width it starts with (its header needs
+ * more room than they do), growing twice as fast as the column until they fill it. */
+export function thumbSize(width: number): number {
+  return Math.min(width - 16, Math.max(40, 40 + 2 * (width - THUMB_COLUMN_WIDTH.fallback)));
+}
+
 /** The part of the details pane above its tabs: its least height, and what it leaves the tabs. */
 export const DETAIL_TOP = { key: "stl.detailTop", min: 60, below: 160 };
 
