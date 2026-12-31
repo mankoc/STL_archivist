@@ -10,6 +10,7 @@ Notes up to 2026.53.2 were shortened on 2026-12-30. Their full text, with every 
   are sent, looks on the disk only for new or moved archives. The job log says how long each step took. Update both servers.
 - **Image column of any size:** drag its header's right edge to make the thumbnails and rows larger or smaller. The browser
   remembers it.
+- **Outdated warnings say so:** a presupport or nested archive warning that no file matches any more is shown as out of date.
 
 ## 2026.53.9 — 2026-12-31
 

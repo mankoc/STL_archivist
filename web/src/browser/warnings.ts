@@ -54,10 +54,13 @@ export function warningLines(warning: string | null | undefined): string[] {
   return (warning ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
 }
 
-/** Why a warning is raised, from the files that trigger it: how many, how large together
+/** The warnings that files raise: with none, the warning is older than the rules or the file list. */
+const BY_FILES = [WARNING_LABELS.presupported, WARNING_LABELS.nested];
+
+/** Why `warning` is raised, from the files that trigger it: how many, how large together
  * and what share of the archive (`archiveSize`) that is, when their sizes are known. */
-export function whyText(files: { size?: number | null }[], archiveSize?: number): string {
-  if (files.length === 0) return "raised by something the archive lacks, not by a file";
+export function whyText(warning: string, files: { size?: number | null }[], archiveSize?: number): string {
+  if (files.length === 0) return BY_FILES.includes(warning) ? "out of date: no file matches it now; Rescan clears it" : "about the archive as a whole, not a file in it";
   const count = `${files.length} file${files.length === 1 ? "" : "s"}`;
   const sizes = files.map((f) => f.size).filter((s): s is number => s != null);
   if (sizes.length === 0) return `${count}, marked below`;
