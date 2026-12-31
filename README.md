@@ -55,7 +55,7 @@ Version: 2026.53.10
   with presupported STLs, no images, no printable files (STL, OBJ, 3MF, Lychee, CHITUBOX; sliced
   files do not count), nested archives or (optionally) low compression or a file name that does not
   match its folder's path pattern, with *Warning
-  details* showing which files trigger each and *Files* highlighting them; *Clear warnings* (right-click a row) dismisses
+  details* showing which files trigger each (or that none does any more) and *Files* highlighting them; *Clear warnings* (right-click a row) dismisses
   false positives until the archive is rescanned, and right-clicking a file in *Files* marks it as *Not presupported* for good; the *Warnings* filter selects models by kind of warning
 - **First steps** — a new server's Library page welcomes you with *Add library*; filters that match nothing offer
   *Clear filters and search*

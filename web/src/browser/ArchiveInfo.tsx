@@ -87,7 +87,7 @@ export function FileList({ id, archive, missing, warned, ticked, onTick, show, o
                 </Text>
                 <Text span size="xs" c="dimmed">
                   {" — "}
-                  {s.note ?? whyText(s.members, archiveSize)}
+                  {s.note ?? whyText(s.warning, s.members, archiveSize)}
                 </Text>
               </Text>
             </Group>

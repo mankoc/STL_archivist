@@ -342,7 +342,8 @@ pages are in one menu at the top (Alt+4 opens it).
   computer); **Find automatically** goes back to looking for it.
 - Warnings (for example *Archive without images*) show on the **Files** tab (marked ⚠), with
   the files that trigger each one, how large they are together and their share of the archive
-  (*Models with presupported stl — 12 files, 340.5 MB (48% of the archive)*). *Archive without images* goes once the model has an image
+  (*Models with presupported stl — 12 files, 340.5 MB (48% of the archive)*). When no file matches a warning any more (the patterns or the
+  detection changed since the last crawl), it says so: *Rescan* clears it. *Archive without images* goes once the model has an image
   of its own: one beside the archive, a view added from the model viewer, or an image dropped
   on the pane. A [file name warning](#file-name-check) shows the name expected.
 - Click an image to view it full screen at full resolution: the original is read from the

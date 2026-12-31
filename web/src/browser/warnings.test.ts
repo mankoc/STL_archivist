@@ -39,9 +39,11 @@ describe("warningLines", () => {
 
 describe("whyText", () => {
   it("says how many files raise a warning, how large they are and their share of the archive", () => {
-    expect(whyText([])).toBe("raised by something the archive lacks, not by a file");
-    expect(whyText([{ size: null }])).toBe("1 file, marked below");
-    expect(whyText([{ size: 1024 * 1024 }, { size: 1024 * 1024 }], 8 * 1024 * 1024)).toBe("2 files, 2.0 MB (25% of the archive), marked below");
-    expect(whyText([{ size: 2048 }])).toBe("1 file, 2.0 KB, marked below");
+    const why = (files: { size: number | null }[], archiveSize?: number) => whyText("Models with presupported stl", files, archiveSize);
+    expect(why([])).toBe("out of date: no file matches it now; Rescan clears it");
+    expect(whyText("Archive without images", [])).toBe("about the archive as a whole, not a file in it");
+    expect(why([{ size: null }])).toBe("1 file, marked below");
+    expect(why([{ size: 1024 * 1024 }, { size: 1024 * 1024 }], 8 * 1024 * 1024)).toBe("2 files, 2.0 MB (25% of the archive), marked below");
+    expect(why([{ size: 2048 }])).toBe("1 file, 2.0 KB, marked below");
   });
 });
