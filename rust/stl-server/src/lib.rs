@@ -18,6 +18,7 @@ pub mod error;
 pub mod health;
 pub mod jobs;
 pub mod library_settings;
+pub mod limits;
 pub mod maint;
 pub mod backup_schedule;
 pub mod monitor;
@@ -77,6 +78,8 @@ pub struct Library {
     pub generation: std::sync::atomic::AtomicU64,
     /// The unfiltered filter pane (see `api::filter`).
     pub tree_cache: api::filter::TreeCache,
+    /// The parts of the library users are limited to.
+    pub limits: limits::Limits,
     /// Check for updates on GitHub.
     pub updates: updates::UpdateChecker,
     _lock: LibraryLock,
@@ -169,6 +172,7 @@ impl Library {
             instance: sync::new_instance(),
             generation: Default::default(),
             tree_cache: Default::default(),
+            limits: Default::default(),
             updates: Default::default(),
             config,
             _lock: lock,

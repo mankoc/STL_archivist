@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 
 import { usePrefs, useWriteSetting } from "../settings/useUserSetting";
-import { hasRole, useUser } from "../auth/user";
+import { canManage, hasRole, useUser } from "../auth/user";
 import { currentHash, pageFromHash } from "../shell/route";
 import { SMALL_SCREEN } from "../shell/screen";
 import { DetailPane } from "./DetailPane";
@@ -129,6 +129,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   }, [active]);
   const user = useUser();
   const editor = hasRole(user, "editor");
+  const manage = canManage(user);
   const queryClient = useQueryClient();
   // The Folders tab narrows the list to its folder; the filter pane's tree and chips keep the filters alone.
   const listed = tab === "folders" ? inFolder(filter, folder, subfolders) : filter;
@@ -192,7 +193,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
       folder={folder}
       onFolder={setFolder}
       openRequest={openRequest}
-      onFolderMenu={editor ? (f, e) => open({ kind: "folderMenu", at: { x: e.clientX, y: e.clientY, folder: f } }) : undefined}
+      onFolderMenu={manage ? (f, e) => open({ kind: "folderMenu", at: { x: e.clientX, y: e.clientY, folder: f } }) : undefined}
       onClose={small ? () => setFiltersOpen(false) : undefined}
     />
   );
@@ -220,7 +221,8 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
               Filters
             </Button>
           )}
-          <ViewsMenu state={{ filter, search, sort, model: null, tab, folder, subfolders }} columns={choice} />
+          <ViewsMenu state={{ filter, search, sort, model: null, tab, folder, subfolders }} columns={choice}
+            query={{ filter: listed, search, search_fields: searchOptions.fields, fuzzy: searchOptions.fuzzy, sort: null }} total={ids.isPlaceholderData ? undefined : ids.data?.length} />
           <SearchBox key={searchBox} initial={searchText} inputRef={searchRef} options={searchOptions} onOptions={setSearchOptions} onSearch={setSearch} />
           <Group gap={4} wrap="nowrap">
             <Text size="xs" c="dimmed">
@@ -262,6 +264,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
             selected={selected.length}
             subfolders={subfolders}
             editor={editor}
+            manage={manage}
             onSubfolders={setSubfolders}
             onSelectAll={() => selectEvery(true)}
             onSetPattern={() => folder != null && open({ kind: "setPattern", folder })}
@@ -276,7 +279,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
         <Box className={classes.tableBody}>
           {ids.data?.length === 0 && !(tab === "folders" && folder != null) ? (
             <EmptyState
-              kind={emptyKind(libraries.data?.length, !isEmpty(filter) || search.trim() !== "")}
+              kind={emptyKind(libraries.data?.length, !isEmpty(filter) || search.trim() !== "", user.limited)}
               editor={editor}
               onClear={() => {
                 setFilter(EMPTY);

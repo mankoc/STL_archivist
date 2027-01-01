@@ -79,6 +79,7 @@ pub async fn cells(State(lib): State<AppState>, me: CurrentUser, Json(req): Json
     }
     // These aren't in the filter pane, so its tree stays as it is.
     let rows_only = req.edits.iter().all(|e| matches!(e.field.as_str(), "title" | "sequence" | "to_print"));
+    me.sees(&lib, req.edits.iter().map(|e| e.id)).await?;
     let edits: Vec<(i64, String, Option<String>)> = req.edits.into_iter().map(|e| (e.id, e.field, e.value)).collect();
     let paths = lib.run(move |lib| Ok(lib.db.with_tx(|tx| core_edit::apply_cell_edits(tx, &edits))?)).await?;
     // One path per applied edit: count each model once.
@@ -229,8 +230,8 @@ pub async fn save_editor(
 /// Completion lists: `titles`, `creators`, `sources`, `dates`, `tags`,
 /// `releases`, `sculptors`, `collections`, `subcollections`, `categories`, `scales`.
 #[utoipa::path(get, path = "/api/editor/choices", tag = "editing", responses((status = 200, body = Object)))]
-pub async fn choices(State(lib): State<AppState>, _me: CurrentUser) -> Result<Json<BTreeMap<String, Vec<String>>>, ApiError> {
-    let c = lib.run(|lib| Ok(lib.db.with(model_editor::editor_choices)?)).await?;
+pub async fn choices(State(lib): State<AppState>, me: CurrentUser) -> Result<Json<BTreeMap<String, Vec<String>>>, ApiError> {
+    let c = lib.run(move |lib| Ok(me.db(lib).with(model_editor::editor_choices)?)).await?;
     Ok(Json(c.into_iter().map(|(k, v)| (k.to_string(), v)).collect()))
 }
 
@@ -246,10 +247,10 @@ pub struct CollectionQuery {
     responses((status = 200, body = Vec<String>)))]
 pub async fn subcollections(
     State(lib): State<AppState>,
-    _me: CurrentUser,
+    me: CurrentUser,
     Query(q): Query<CollectionQuery>,
 ) -> Result<Json<Vec<String>>, ApiError> {
-    Ok(Json(lib.run(move |lib| Ok(lib.db.with(|c| model_editor::subcollection_names(c, &q.collection))?)).await?))
+    Ok(Json(lib.run(move |lib| Ok(me.db(lib).with(|c| model_editor::subcollection_names(c, &q.collection))?)).await?))
 }
 
 // ── mass editor ──────────────────────────────────────────────────────────────
@@ -320,6 +321,7 @@ pub async fn mass_edit(State(lib): State<AppState>, me: CurrentUser, Json(m): Js
     if let Some(k) = m.manual.keys().find(|k| !MANUAL_FIELDS.contains(&k.as_str())) {
         return Err(ApiError::bad_request(format!("unknown field {k:?}")));
     }
+    me.sees(&lib, m.ids.iter().copied()).await?;
     let (result, paths) = lib
         .run(move |lib| {
             let paths = lib.db.with(|c| model_editor::archive_paths(c, &m.ids))?;
@@ -389,13 +391,13 @@ pub struct Parsed {
 /// editor's "Show parsed values"); nothing is saved.
 #[utoipa::path(post, path = "/api/models/parse-paths", tag = "editing", request_body = ParseRequest,
     responses((status = 200, body = Vec<Parsed>)))]
-pub async fn parse_paths(State(lib): State<AppState>, _me: CurrentUser, Json(req): Json<ParseRequest>) -> Result<Json<Vec<Parsed>>, ApiError> {
+pub async fn parse_paths(State(lib): State<AppState>, me: CurrentUser, Json(req): Json<ParseRequest>) -> Result<Json<Vec<Parsed>>, ApiError> {
     if req.ids.len() > 10_000 {
         return Err(ApiError::bad_request("at most 10000 models"));
     }
     let out = lib
         .run(move |lib| {
-            let paths = lib.db.with(|c| model_editor::archive_paths(c, &req.ids))?;
+            let paths = me.db(lib).with(|c| model_editor::archive_paths(c, &req.ids))?;
             let pattern = req.pattern.trim().to_string();
             let mut out = Vec::new();
             for (id, archive_path) in req.ids.iter().filter_map(|id| paths.get(id).map(|p| (*id, p.clone()))) {
@@ -423,10 +425,11 @@ pub struct SharedPattern {
 /// The path pattern the models' archives share, for Mass edit to start from.
 #[utoipa::path(post, path = "/api/models/pattern", tag = "editing", request_body = IdsRequest,
     responses((status = 200, body = SharedPattern), (status = 400, body = crate::error::ErrorBody)))]
-pub async fn shared_pattern(State(lib): State<AppState>, _me: CurrentUser, Json(req): Json<IdsRequest>) -> Result<Json<SharedPattern>, ApiError> {
+pub async fn shared_pattern(State(lib): State<AppState>, me: CurrentUser, Json(req): Json<IdsRequest>) -> Result<Json<SharedPattern>, ApiError> {
     if req.ids.len() > 100_000 {
         return Err(ApiError::bad_request("at most 100000 models"));
     }
+    me.sees(&lib, req.ids.iter().copied()).await?;
     let pattern = lib.run(move |lib| Ok(lib.db.with(|c| stl_core::storage::libraries::shared_pattern(c, &req.ids))?)).await?;
     Ok(Json(SharedPattern { pattern }))
 }
@@ -475,6 +478,7 @@ pub async fn delete_models(State(lib): State<AppState>, me: CurrentUser, Json(re
     responses((status = 200, body = Changed), (status = 403, body = crate::error::ErrorBody)))]
 pub async fn clear_warnings(State(lib): State<AppState>, me: CurrentUser, Json(req): Json<IdsRequest>) -> Result<Json<Changed>, ApiError> {
     editor(&me)?;
+    me.sees(&lib, req.ids.iter().copied()).await?;
     let paths = lib
         .run(move |lib| {
             let changed = lib.db.with_tx(|tx| maintenance::clear_warnings(tx, &req.ids))?;
@@ -505,6 +509,7 @@ pub async fn set_check(State(lib): State<AppState>, me: CurrentUser, Json(req): 
     if req.ids.len() > 100_000 {
         return Err(ApiError::bad_request("at most 100000 models"));
     }
+    me.sees(&lib, req.ids.iter().copied()).await?;
     let models = lib
         .run(move |lib| Ok::<_, ApiError>(lib.db.with_tx(|tx| maintenance::set_needs_check(tx, &req.ids, req.needs_check))?.len()))
         .await?;
@@ -564,6 +569,7 @@ pub async fn print_marks(State(lib): State<AppState>, me: CurrentUser, Json(req)
     if req.rating.is_some_and(|r| !(0..=5).contains(&r)) {
         return Err(ApiError::bad_request("rating: 1 to 5, or 0 to clear it"));
     }
+    me.sees(&lib, req.ids.iter().copied()).await?;
     let change = printing::Change {
         queue: req.queue.map(|q| match q {
             QueueChange::Add => printing::Queue::Add,

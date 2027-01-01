@@ -15,6 +15,9 @@ Notes up to 2026.53.2 were shortened on 2026-12-30. Their full text, with every 
   files…*. A dialog lists each archive's files, to untick or look at in the model viewer, and one job removes them.
 - **Warning importance:** filter by a warning and the table gets a column with how much data it is about, such as the size of
   the presupported files or nested archives. Sort by it to find the archives most worth fixing.
+- **Show a user only part of the library:** filter the Library page, then choose *Views → Limit a user to these models…*.
+  That viewer or editor sees only what the filter finds, as the library changes. *Settings → Users* shows and removes
+  limits.
 
 ## 2026.53.9 — 2026-12-31
 

@@ -8,6 +8,9 @@ use std::sync::Mutex;
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
+use super::limit::Limit;
+use super::queries::{FilterSpec, Search};
+
 /// Idle connections kept for reuse; more may be open at once. As many as the filter pane reads
 /// on: opening one takes longer than most of its sections.
 const MAX_IDLE: usize = 16;
@@ -16,6 +19,8 @@ const MAX_IDLE: usize = 16;
 pub struct Pool {
     path: PathBuf,
     idle: Mutex<Vec<Connection>>,
+    /// What part of the library its connections see; all of it when there is none.
+    limit: Option<Box<Limit>>,
 }
 
 /// A connection borrowed from a [`Pool`]; returned to it when dropped.
@@ -26,7 +31,14 @@ pub struct Pooled<'a> {
 
 impl Pool {
     pub fn new(path: &Path) -> Self {
-        Pool { path: path.to_path_buf(), idle: Mutex::new(Vec::new()) }
+        Pool { path: path.to_path_buf(), idle: Mutex::new(Vec::new()), limit: None }
+    }
+
+    /// Connections that see only the models `spec` and `search` find, as the library is at each
+    /// use, and cannot change them (see `storage::limit`); none once `names`, what `spec` names
+    /// ([`FilterSpec::names`]), are others.
+    pub fn limited(path: &Path, spec: FilterSpec, search: Search, names: Vec<String>) -> Self {
+        Pool { limit: Some(Box::new(Limit::new(path, spec, search, names))), ..Pool::new(path) }
     }
 
     /// The database file.
@@ -39,8 +51,17 @@ impl Pool {
         let conn = self.idle.lock().unwrap_or_else(|e| e.into_inner()).pop();
         let conn = match conn {
             Some(c) => c,
-            None => super::open(&self.path)?,
+            None => {
+                let conn = super::open(&self.path)?;
+                if self.limit.is_some() {
+                    Limit::prepare(&conn)?;
+                }
+                conn
+            }
         };
+        if let Some(limit) = &self.limit {
+            limit.refresh(&conn)?;
+        }
         Ok(Pooled { pool: self, conn: Some(conn) })
     }
 

@@ -6,7 +6,7 @@ import { IconEdit, IconListCheck, IconRefresh, IconSelectAll, IconTemplate } fro
 import { count } from "../plural";
 import { folderName } from "./folders";
 
-export function FolderBar({ folder, archives, selected, subfolders, editor, onSubfolders, onSelectAll, onSetPattern, onRescan, onMassEdit, onChecked }: {
+export function FolderBar({ folder, archives, selected, subfolders, editor, manage, onSubfolders, onSelectAll, onSetPattern, onRescan, onMassEdit, onChecked }: {
   /** None: no folder is chosen yet. */
   folder: string | null;
   /** The archives shown (undefined while they load). */
@@ -14,6 +14,8 @@ export function FolderBar({ folder, archives, selected, subfolders, editor, onSu
   selected: number;
   subfolders: boolean;
   editor: boolean;
+  /** May set patterns and start jobs (`canManage`). */
+  manage: boolean;
   onSubfolders: (on: boolean) => void;
   onSelectAll: () => void;
   onSetPattern: () => void;
@@ -46,14 +48,18 @@ export function FolderBar({ folder, archives, selected, subfolders, editor, onSu
         </Button>
         {editor && (
           <>
-            <Button size="compact-xs" variant="subtle" leftSection={<IconTemplate size={14} />} onClick={onSetPattern} data-testid="folder-set-pattern">
-              Set pattern…
-            </Button>
-            <Tooltip label={`Read ${target} again`} disabled={!archives}>
-              <Button size="compact-xs" variant="subtle" leftSection={<IconRefresh size={14} />} onClick={onRescan} disabled={!archives} data-testid="folder-rescan">
-                Rescan
-              </Button>
-            </Tooltip>
+            {manage && (
+              <>
+                <Button size="compact-xs" variant="subtle" leftSection={<IconTemplate size={14} />} onClick={onSetPattern} data-testid="folder-set-pattern">
+                  Set pattern…
+                </Button>
+                <Tooltip label={`Read ${target} again`} disabled={!archives}>
+                  <Button size="compact-xs" variant="subtle" leftSection={<IconRefresh size={14} />} onClick={onRescan} disabled={!archives} data-testid="folder-rescan">
+                    Rescan
+                  </Button>
+                </Tooltip>
+              </>
+            )}
             <Tooltip label={`Mass edit ${target}`} disabled={!archives}>
               <Button size="compact-xs" variant="subtle" leftSection={<IconEdit size={14} />} onClick={onMassEdit} disabled={!archives} data-testid="folder-mass-edit">
                 Mass edit…

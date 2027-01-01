@@ -189,6 +189,7 @@ pub(super) fn compact(lib: &Library, job: &Job) -> Result<String, String> {
     let before = size(&path);
     lib.job_log(job, "Rewriting the database without free pages…".into());
     lib.db.close(); // idle connections would keep the write-ahead log busy
+    lib.limits.forget(); // theirs too
     let conn = storage::open(&path).map_err(db_err)?;
     let truncated = maintenance::compact(&conn).map_err(db_err)?;
     drop(conn);

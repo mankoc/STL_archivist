@@ -1,12 +1,14 @@
 // Settings → Users (administrators): accounts, their roles and passwords.
-import { ActionIcon, Badge, Button, Card, Group, Modal, PasswordInput, Select, Stack, Switch, Table, Text, TextInput, Title, Tooltip } from "@mantine/core";
-import { IconKey, IconTrash } from "@tabler/icons-react";
+import { ActionIcon, Anchor, Badge, Button, Card, Group, Modal, PasswordInput, Select, Stack, Switch, Table, Text, TextInput, Title, Tooltip } from "@mantine/core";
+import { IconFilterOff, IconKey, IconTrash } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 
 import { api, type Schemas, unwrap } from "../api/client";
 import { useUser } from "../auth/user";
+import { ConfirmModal } from "../browser/ConfirmModal";
 import { showError } from "../notify";
+import { accessHash, sees, USERS_QUERY } from "./users";
 
 type Role = Schemas["Role"];
 const ROLES: { value: Role; label: string }[] = [
@@ -18,16 +20,27 @@ const ROLES: { value: Role; label: string }[] = [
 export function Users() {
   const queryClient = useQueryClient();
   const me = useUser();
-  const users = useQuery({ queryKey: ["users"], queryFn: async () => unwrap(await api.GET("/api/users")) });
+  const users = useQuery(USERS_QUERY);
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<Role>("viewer");
   const [resetFor, setResetFor] = useState<Schemas["User"] | null>(null);
   const [newPassword, setNewPassword] = useState("");
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["users"] });
+  // The user about to get the whole library.
+  const [opening, setOpening] = useState<Schemas["User"] | null>(null);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: USERS_QUERY.queryKey });
   const update = async (id: number, body: Schemas["UserChange"]) => {
     try {
       unwrap(await api.PATCH("/api/users/{id}", { params: { path: { id } }, body }));
+    } catch (err) {
+      showError(err);
+    }
+    await refresh();
+  };
+  const openAll = async (id: number) => {
+    setOpening(null);
+    try {
+      unwrap(await api.DELETE("/api/users/{id}/access", { params: { path: { id } } }));
     } catch (err) {
       showError(err);
     }
@@ -52,6 +65,7 @@ export function Users() {
             <Table.Tr>
               <Table.Th>Name</Table.Th>
               <Table.Th w={200}>Role</Table.Th>
+              <Table.Th w={190}>Sees</Table.Th>
               <Table.Th w={100}>Enabled</Table.Th>
               <Table.Th w={80} />
             </Table.Tr>
@@ -64,6 +78,9 @@ export function Users() {
                 </Table.Td>
                 <Table.Td>
                   <Select size="xs" data={ROLES} value={u.role} allowDeselect={false} onChange={(v) => v && update(u.id, { role: v as Role })} />
+                </Table.Td>
+                <Table.Td>
+                  <Access user={u} onOpenAll={() => setOpening(u)} />
                 </Table.Td>
                 <Table.Td>
                   <Switch checked={!u.disabled} onChange={(e) => update(u.id, { disabled: !e.currentTarget.checked })} />
@@ -98,6 +115,9 @@ export function Users() {
             ))}
           </Table.Tbody>
         </Table>
+        <Text size="xs" c="dimmed" mt="sm">
+          To show a viewer or editor only part of the library: filter the Library page, then choose Views → Limit a user to these models…
+        </Text>
       </Card>
       <Card withBorder component="form" onSubmit={create}>
         <Title order={5} mb="sm">
@@ -110,6 +130,16 @@ export function Users() {
           <Button type="submit">Add</Button>
         </Group>
       </Card>
+      <ConfirmModal
+        opened={opening != null}
+        title="Show the whole library"
+        confirm="Show all of it"
+        onCancel={() => setOpening(null)}
+        onConfirm={() => opening && void openAll(opening.id)}
+        testId="confirm-open-all"
+      >
+        {opening?.name} will see every model of every library.
+      </ConfirmModal>
       <Modal opened={resetFor != null} onClose={() => setResetFor(null)} title={`New password for ${resetFor?.name ?? ""}`}>
         <Stack>
           <PasswordInput label="New password" value={newPassword} onChange={(e) => setNewPassword(e.currentTarget.value)} />
@@ -128,5 +158,30 @@ export function Users() {
         </Stack>
       </Modal>
     </Stack>
+  );
+}
+
+/** What of the library a user sees: a limit opens in the Library, and can be taken away. */
+function Access({ user, onOpenAll }: { user: Schemas["UserRow"]; onOpenAll: () => void }) {
+  const what = sees(user);
+  if (what === "all") return <Text size="sm">Whole library</Text>;
+  return (
+    <Group gap={4} wrap="nowrap" data-testid="user-access">
+      {user.access && (
+        <Tooltip label="Open the Library with this user's filter">
+          <Anchor size="sm" href={accessHash(user.access)}>Part of it</Anchor>
+        </Tooltip>
+      )}
+      {what === "broken" && (
+        <Tooltip multiline w={280} label="Something the filter names was deleted or renamed, so this user sees no model. Set the limit again from the Library page.">
+          <Badge size="sm" color="red" variant="light" tt="none">Sees nothing</Badge>
+        </Tooltip>
+      )}
+      <Tooltip label="Show the whole library">
+        <ActionIcon variant="subtle" color="gray" aria-label={`Show ${user.name} the whole library`} onClick={onOpenAll}>
+          <IconFilterOff size={16} />
+        </ActionIcon>
+      </Tooltip>
+    </Group>
   );
 }

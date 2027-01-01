@@ -18,10 +18,10 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
   or `GET /api/jobs/{id}`.
 - Writes that change the library are announced on `/api/events` as `library_changed`.
 
-## Endpoints (125)
+## Endpoints (127)
 
 - [Sign-in and sessions](#sign-in-and-sessions) (7)
-- [Users and preferences](#users-and-preferences) (7)
+- [Users and preferences](#users-and-preferences) (9)
 - [System](#system) (1)
 - [Browsing the library](#browsing-the-library) (14)
 - [Editing models](#editing-models) (21)
@@ -60,10 +60,12 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 | `GET /api/me/settings` | Your own settings: key → any JSON value. |  | 200 map of  |  |
 | `PUT /api/me/settings/{key}` | Store one of your settings (the body is its JSON value, at most 64 KB). Each user keeps at most 200 settings, of 2 MB in all. | path `key`: string<br>body:  | 204 | 400 |
 | `DELETE /api/me/settings/{key}` | Remove one of your settings. | path `key`: string | 204 |  |
-| `GET /api/users` | Every user, by name. |  | 200 [User](#user)[] | 403 |
+| `GET /api/users` | Every user, by name. |  | 200 [UserRow](#userrow)[] | 403 |
 | `POST /api/users` | Create a user. | body: [NewUser](#newuser) | 201 [User](#user) | 409 |
 | `PATCH /api/users/{id}` | Change a user's role, enabled state or password. The last enabled administrator cannot be demoted or disabled. | path `id`: integer<br>body: [UserChange](#userchange) | 200 [User](#user) | 404, 409 |
 | `DELETE /api/users/{id}` | Delete a user (not the last enabled administrator). | path `id`: integer | 204 | 404, 409 |
+| `PUT /api/users/{id}/access` | Limit a viewer or editor to part of the library: the models this filter and search find, as the library is at each request. They see nothing of the others, editors change only what they see, and neither starts jobs or changes what models share. The `sort` is ignored. | path `id`: integer<br>body: [ModelQuery](#modelquery) | 200 [User](#user) | 400, 404 |
+| `DELETE /api/users/{id}/access` | Give a user the whole library again. | path `id`: integer | 200 [User](#user) | 404 |
 
 ### System
 
@@ -169,8 +171,8 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 
 | Endpoint | Description | Request | Response | Errors |
 |---|---|---|---|---|
-| `GET /api/events` | The event stream: `ServerEvent` JSON text frames (job progress and logs, library changes). Authenticates like any route (the session cookie works for browsers, which cannot set headers on a WebSocket); a handshake whose `Origin` is not this server's is refused. |  | 101 [ServerEvent](#serverevent) | 403 |
-| `GET /api/jobs` | Queued, running and recently finished jobs, oldest first. |  | 200 [JobInfo](#jobinfo)[] |  |
+| `GET /api/events` | The event stream: `ServerEvent` JSON text frames (job progress and logs, library changes; for a user limited to part of the library, no jobs). Authenticates like any route (the session cookie works for browsers, which cannot set headers on a WebSocket); a handshake whose `Origin` is not this server's is refused. |  | 101 [ServerEvent](#serverevent) | 403 |
+| `GET /api/jobs` | Queued, running and recently finished jobs, oldest first (none for a user limited to part of the library: they can name any archive). |  | 200 [JobInfo](#jobinfo)[] |  |
 | `POST /api/jobs` | Queue a job. Jobs run in order, up to three at once when they touch different parts of the library. Needs the editor role (compacting the database, backups, imports and syncs: admin). | body: [JobRequest](#jobrequest) | 202 [JobInfo](#jobinfo) | 403 |
 | `DELETE /api/jobs` | Remove the finished jobs from the list, except those holding a result (duplicate searches, record lists, AI suggestions): pages read theirs from the job. Needs the editor role. |  | 200 [Count](#count) | 403 |
 | `GET /api/jobs/{id}` | One job with its log. | path `id`: integer | 200 [JobDetail](#jobdetail) | 404 |
@@ -2035,6 +2037,7 @@ A user, without the password.
 |---|---|---|
 | `disabled` | boolean |  |
 | `id` | integer |  |
+| `limited` | boolean | Has only part of the library: the models an administrator's filter finds. |
 | `name` | string |  |
 | `role` | [Role](#role) |  |
 
@@ -2047,6 +2050,12 @@ Changes to a user; what is absent stays.
 | `disabled` (optional) | boolean \| null |  |
 | `password` (optional) | string \| null | A new password; ends the user's sessions. |
 | `role` (optional) | null \| [Role](#role) |  |
+
+### UserRow
+
+A user as administrators see them.
+
+Type: [User](#user) \| object
 
 ### VariantSize
 

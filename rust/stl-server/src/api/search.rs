@@ -60,7 +60,7 @@ pub struct SearchResult {
               (status = 413, body = crate::error::ErrorBody)))]
 pub async fn by_image(
     State(lib): State<AppState>,
-    _me: CurrentUser,
+    me: CurrentUser,
     Query(q): Query<SearchQuery>,
     mut form: Multipart,
 ) -> Result<Json<SearchResult>, ApiError> {
@@ -75,7 +75,7 @@ pub async fn by_image(
             let max = q.max_distance.unwrap_or(10).min(128);
             lib.run(move |lib| {
                 let query = stl_core::dhash::dhash(&image).map_err(|e| ApiError::bad_request(format!("not a readable image: {e}")))?;
-                let rows = lib.db.with(model_views::image_hashes)?;
+                let rows = me.db(lib).with(model_views::image_hashes)?;
                 let mut outdated = 0;
                 let mut hits: Vec<(u32, usize)> = Vec::new();
                 for (i, (_, _, hash)) in rows.iter().enumerate() {
@@ -100,7 +100,7 @@ pub async fn by_image(
                     }
                 }
                 let ids: Vec<i64> = best.iter().map(|&(_, i)| rows[i].0).collect();
-                let details = lib.db.with(|c| model_views::image_details(c, &ids))?;
+                let details = me.db(lib).with(|c| model_views::image_details(c, &ids))?;
                 let picked: Vec<(f64, i64, String, String, Option<String>)> = best
                     .into_iter()
                     .filter_map(|(d, i)| {
@@ -124,7 +124,9 @@ pub async fn by_image(
                     })
                 })?;
                 let vector = vectors.into_iter().next().flatten().ok_or_else(|| ApiError::bad_request("not a readable image"))?;
-                let (found, capped) = lib.db.with(|c| vectors::find_similar_models(c, &vector, threshold, MAX_RESULT_IMAGES))?;
+                // shortcut: of the nearest images of the whole library, so a user limited to part of it
+                // can get fewer matches than there are; ask sqlite-vec for theirs when that is missed.
+                let (found, capped) = me.db(lib).with(|c| vectors::find_similar_models(c, &vector, threshold, MAX_RESULT_IMAGES))?;
                 Ok(SearchResult { method: "clip".into(), matches: with_thumbnails(lib, found)?, capped, outdated: 0 })
             })
             .await?

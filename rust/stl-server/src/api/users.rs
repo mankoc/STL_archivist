@@ -3,19 +3,39 @@
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::accounts::{self, Role, User};
 use crate::auth::CurrentUser;
+use crate::limits;
+use super::models::ModelQuery;
 use crate::{ApiError, AppState};
+
+/// A user as administrators see them.
+#[derive(Serialize, ToSchema)]
+pub struct UserRow {
+    #[serde(flatten)]
+    pub user: User,
+    /// The filter they are limited to (`limited`).
+    pub access: Option<ModelQuery>,
+    /// They see no model until the filter is set again: what it names was deleted or renamed.
+    pub access_broken: bool,
+}
 
 /// Every user, by name.
 #[utoipa::path(get, path = "/api/users", tag = "users",
-    responses((status = 200, body = Vec<User>), (status = 403, body = crate::error::ErrorBody)))]
-pub async fn list(State(lib): State<AppState>, me: CurrentUser) -> Result<Json<Vec<User>>, ApiError> {
+    responses((status = 200, body = Vec<UserRow>), (status = 403, body = crate::error::ErrorBody)))]
+pub async fn list(State(lib): State<AppState>, me: CurrentUser) -> Result<Json<Vec<UserRow>>, ApiError> {
     me.require(Role::Admin)?;
-    Ok(Json(lib.run(|lib| Ok(lib.accounts.with(accounts::list_users)?)).await?))
+    let rows = lib.run(|lib| {
+        let row = |user: User| {
+            let (access, works) = user.access.as_deref().filter(|_| user.limited).map_or(Ok((None, true)), |a| limits::describe(lib, a))?;
+            Ok(UserRow { user, access, access_broken: !works })
+        };
+        lib.accounts.with(accounts::list_users)?.into_iter().map(row).collect::<Result<Vec<_>, ApiError>>()
+    });
+    Ok(Json(rows.await?))
 }
 
 /// A user to add.
@@ -68,6 +88,39 @@ pub async fn update(
         .run(move |lib| Ok(lib.accounts.with_tx(|tx| accounts::update_user(tx, id, ch.role, ch.disabled, ch.password.as_deref()))?))
         .await?;
     tracing::info!(by = %me.user.name, user = %user.name, "user changed");
+    Ok(Json(user))
+}
+
+/// Limit a viewer or editor to part of the library: the models this filter and search find, as
+/// the library is at each request. They see nothing of the others, editors change only what they
+/// see, and neither starts jobs or changes what models share. The `sort` is ignored.
+#[utoipa::path(put, path = "/api/users/{id}/access", tag = "users", request_body = ModelQuery,
+    params(("id" = i64, Path, description = "User id")),
+    responses((status = 200, body = User), (status = 400, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn limit(State(lib): State<AppState>, me: CurrentUser, Path(id): Path<i64>, Json(q): Json<ModelQuery>) -> Result<Json<User>, ApiError> {
+    me.require(Role::Admin)?;
+    set_access(&lib, &me, id, Some(q)).await
+}
+
+/// Give a user the whole library again.
+#[utoipa::path(delete, path = "/api/users/{id}/access", tag = "users",
+    params(("id" = i64, Path, description = "User id")),
+    responses((status = 200, body = User), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn unlimit(State(lib): State<AppState>, me: CurrentUser, Path(id): Path<i64>) -> Result<Json<User>, ApiError> {
+    me.require(Role::Admin)?;
+    set_access(&lib, &me, id, None).await
+}
+
+async fn set_access(lib: &AppState, me: &CurrentUser, id: i64, access: Option<ModelQuery>) -> Result<Json<User>, ApiError> {
+    let user = lib
+        .run(move |lib| {
+            let access = access.map(|q| limits::new(lib, q)).transpose()?;
+            let user = lib.accounts.with_tx(|tx| accounts::set_access(tx, id, access.as_deref()))?;
+            lib.limits.forget();
+            Ok(user)
+        })
+        .await?;
+    tracing::info!(by = %me.user.name, user = %user.name, limited = user.limited, "user access changed");
     Ok(Json(user))
 }
 

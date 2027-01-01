@@ -32,6 +32,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 
 import { api, unwrap } from "../api/client";
+import { canManage, useUser } from "../auth/user";
 import { inDesktopShell, meshpeekState, openFolder, openInMeshPeek, openInPacker, packerState } from "../desktop";
 import type { JobRequest } from "../jobs/jobs";
 import { SETTINGS_QUERY } from "../settings/librarySettings";
@@ -75,7 +76,8 @@ export interface ModelActionHandlers {
  * Menu items for `ids`. The toolbar's (`where: "toolbar"`) leave out editing, its own
  * button; a right-click menu's (`"menu"`) start with Edit… (one model) or Mass edit…
  * and, for one model, its archive. What changes archives (sorting, renaming and deleting them,
- * removing files from them) shows only when the library settings allow it.
+ * removing files from them) shows only when the library settings allow it; jobs and removals not to a
+ * user limited to part of the library.
  */
 export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; where: "toolbar" | "menu"; editor: boolean; on: ModelActionHandlers }) {
   const one = ids.length === 1 ? ids[0] : null;
@@ -84,6 +86,7 @@ export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; wh
   const moves = settings?.file_sorting_enabled === true;
   const deletes = settings?.allow_file_delete === true;
   const removable = useRemovable(false);
+  const manage = canManage(useUser());
   return (
     <>
       {menu && editor && (
@@ -100,8 +103,12 @@ export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; wh
       {editor && (
         <>
           <Menu.Label>Metadata</Menu.Label>
-          <Menu.Item leftSection={<IconSparkles size={14} />} rightSection={key("aiTagger")} onClick={on.aiTagger}>AI tagger…</Menu.Item>
-          <Menu.Item leftSection={<IconSparkles size={14} />} rightSection={key("aiCheck")} onClick={() => on.aiCheck(ids)}>AI metadata check…</Menu.Item>
+          {manage && (
+            <>
+              <Menu.Item leftSection={<IconSparkles size={14} />} rightSection={key("aiTagger")} onClick={on.aiTagger}>AI tagger…</Menu.Item>
+              <Menu.Item leftSection={<IconSparkles size={14} />} rightSection={key("aiCheck")} onClick={() => on.aiCheck(ids)}>AI metadata check…</Menu.Item>
+            </>
+          )}
           <Menu.Item leftSection={<IconAlertTriangleOff size={14} />} onClick={() => on.clearWarnings(ids)}>Clear warnings</Menu.Item>
           <Menu.Item leftSection={<IconListCheck size={14} />} onClick={() => on.setChecked(ids, false)} data-testid="mark-checked">Mark checked</Menu.Item>
           <Menu.Item leftSection={<IconListDetails size={14} />} onClick={() => on.setChecked(ids, true)}>Mark to check</Menu.Item>
@@ -113,6 +120,10 @@ export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; wh
           <Menu.Item leftSection={<IconCheck size={14} />} rightSection={key("printed")} onClick={() => on.print(ids, { printed_on: localDay() })}>
             Mark printed
           </Menu.Item>
+        </>
+      )}
+      {manage && (
+        <>
           <Menu.Label>Archive files</Menu.Label>
           <Menu.Item leftSection={<IconRefresh size={14} />} rightSection={key("rescan")} onClick={() => on.queueJob({ kind: "rescan", ids }, "Rescan")}>
             {ids.length > 1 ? `Rescan ${ids.length} archives` : "Rescan"}

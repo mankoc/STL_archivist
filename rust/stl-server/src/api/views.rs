@@ -60,13 +60,13 @@ pub struct GridRequest {
 /// Thumbnail cells for models, in the order asked.
 #[utoipa::path(post, path = "/api/views/grid", tag = "library", request_body = GridRequest,
     responses((status = 200, body = Vec<Cell>), (status = 400, body = crate::error::ErrorBody)))]
-pub async fn grid(State(lib): State<AppState>, _me: CurrentUser, Json(req): Json<GridRequest>) -> Result<Json<Vec<Cell>>, ApiError> {
+pub async fn grid(State(lib): State<AppState>, me: CurrentUser, Json(req): Json<GridRequest>) -> Result<Json<Vec<Cell>>, ApiError> {
     if req.ids.len() > MAX_GRID {
         return Err(ApiError::bad_request(format!("at most {MAX_GRID} models per request")));
     }
     let cells = lib
         .run(move |lib| {
-            let rows = lib.db.with(|c| model_views::grid_models(c, &req.ids))?;
+            let rows = me.db(lib).with(|c| model_views::grid_models(c, &req.ids))?;
             let thumbs = first_thumb(lib, &rows.iter().map(|r| r.thumbs.clone()).collect::<Vec<_>>())?;
             let text = |r: &model_views::GridModel, k: &str| -> Option<String> {
                 r.fields.iter().find(|(f, _)| *f == k).and_then(|(_, v)| match v {
@@ -108,8 +108,8 @@ pub async fn grid(State(lib): State<AppState>, _me: CurrentUser, Json(req): Json
 
 /// The folders holding catalogued archives (forward slashes), sorted.
 #[utoipa::path(get, path = "/api/folders", tag = "library", responses((status = 200, body = Vec<String>)))]
-pub async fn folders(State(lib): State<AppState>, _me: CurrentUser) -> Result<Json<Vec<String>>, ApiError> {
-    Ok(Json(lib.run(|lib| Ok::<_, ApiError>(lib.db.with(model_views::archive_folders)?)).await?))
+pub async fn folders(State(lib): State<AppState>, me: CurrentUser) -> Result<Json<Vec<String>>, ApiError> {
+    Ok(Json(lib.run(move |lib| Ok::<_, ApiError>(me.db(lib).with(model_views::archive_folders)?)).await?))
 }
 
 /// A folder whose models are wanted.
@@ -125,10 +125,10 @@ pub struct FolderRequest {
 /// Thumbnail cells for the archives in a folder (and its subfolders), by path.
 #[utoipa::path(post, path = "/api/views/folder", tag = "library", request_body = FolderRequest,
     responses((status = 200, body = Vec<Cell>)))]
-pub async fn folder(State(lib): State<AppState>, _me: CurrentUser, Json(req): Json<FolderRequest>) -> Result<Json<Vec<Cell>>, ApiError> {
+pub async fn folder(State(lib): State<AppState>, me: CurrentUser, Json(req): Json<FolderRequest>) -> Result<Json<Vec<Cell>>, ApiError> {
     let cells = lib
         .run(move |lib| {
-            let rows = lib.db.with(|c| model_views::folder_models(c, &req.folder, req.include_subfolders))?;
+            let rows = me.db(lib).with(|c| model_views::folder_models(c, &req.folder, req.include_subfolders))?;
             let thumbs = first_thumb(lib, &rows.iter().map(|r| r.thumbs.clone()).collect::<Vec<_>>())?;
             Ok::<_, ApiError>(
                 rows.into_iter()

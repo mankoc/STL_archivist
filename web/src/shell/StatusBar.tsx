@@ -4,7 +4,7 @@
 import { Box, Group, Progress, Text, UnstyledButton } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 
-import { hasRole, useUser } from "../auth/user";
+import { canManage, useUser } from "../auth/user";
 import { status, totalsText } from "./status";
 import { UpdateAllButton } from "./UpdateAllButton";
 import { useNow } from "../useNow";
@@ -19,12 +19,13 @@ export function StatusBar() {
   const libs = useQuery(LIBRARIES_QUERY);
   const running = (jobs.data ?? []).some((j) => j.state === "running");
   const s = status(jobs.data, libs.data, useNow(running));
-  const editor = hasRole(useUser(), "editor");
+  const user = useUser();
 
   return (
     <Group h={STATUS_BAR_HEIGHT} px="md" gap="md" justify="space-between" wrap="nowrap" data-testid="status-bar">
-      {editor && <UpdateAllButton />}
-      <UnstyledButton onClick={() => (location.hash = "#/jobs")} style={{ minWidth: 0, flex: 1 }} aria-label="Jobs">
+      {canManage(user) && <UpdateAllButton />}
+      {/* The server tells a user limited to part of the library of no job. */}
+      <UnstyledButton disabled={user.limited} onClick={() => (location.hash = "#/jobs")} style={{ minWidth: 0, flex: 1 }} aria-label="Jobs">
         <Group gap="xs" wrap="nowrap">
           {s.job ? (
             <>
@@ -37,7 +38,7 @@ export function StatusBar() {
               </Text>
             </>
           ) : (
-            <Text size="xs" c="dimmed">No job running</Text>
+            !user.limited && <Text size="xs" c="dimmed">No job running</Text>
           )}
           {s.others > 0 && (
             <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>

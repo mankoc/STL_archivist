@@ -313,15 +313,15 @@ async fn long_connections_follow_account_changes() {
     let s = &lib.state;
     let token = lib.user("erin", Role::Editor);
     let id = s.accounts.with(|c| accounts::session_user(c, &token)).unwrap().unwrap().id;
-    assert!(still_allowed(s, &token, Role::Editor).await);
+    assert!(still_allowed(s, &token, Role::Editor).await.is_some());
     s.accounts.with(|c| accounts::update_user(c, id, Some(Role::Viewer), None, None)).unwrap();
-    assert!(!still_allowed(s, &token, Role::Editor).await, "demoted: no more worker");
-    assert!(still_allowed(s, &token, Role::Viewer).await, "but still events");
+    assert!(still_allowed(s, &token, Role::Editor).await.is_none(), "demoted: no more worker");
+    assert!(still_allowed(s, &token, Role::Viewer).await.is_some(), "but still events");
     s.accounts.with(|c| accounts::update_user(c, id, None, Some(true), None)).unwrap();
-    assert!(!still_allowed(s, &token, Role::Viewer).await, "disabled");
+    assert!(still_allowed(s, &token, Role::Viewer).await.is_none(), "disabled");
     let other = lib.user("fay", Role::Viewer);
     s.accounts.with(|c| accounts::end_session(c, &other)).unwrap();
-    assert!(!still_allowed(s, &other, Role::Viewer).await, "signed out");
+    assert!(still_allowed(s, &other, Role::Viewer).await.is_none(), "signed out");
 }
 
 /// A change made with the session cookie needs the web client's header, which no

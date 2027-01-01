@@ -42,7 +42,8 @@ account in the local library** on the start page (it applies from the library's 
 
 What you can do depends on your role: **viewers** browse; **editors** also edit, crawl and run
 maintenance; **administrators** also manage users, library settings and backups. Buttons you
-cannot use are hidden or disabled.
+cannot use are hidden or disabled. An administrator can also let a viewer or editor see only
+[part of the library](#showing-a-user-only-part-of-the-library).
 
 ## The pages
 
@@ -701,7 +702,33 @@ at the bottom of the page.
   archives, and archives as they were before files were removed, go to (**Choose…** picks or makes one
   on the server; keep it outside your libraries, or a crawl adds what lies there).
 - **Users** (administrators) — add users with a role, change roles, set a new password,
-  disable or delete accounts.
+  disable or delete accounts, and see which of them have only part of the library.
+
+### Showing a user only part of the library
+
+An administrator can limit a viewer or editor to the models a filter finds:
+
+1. On the **Library** page, set the filters, the search or the folder (Folders tab) until the table
+   lists what the user may see.
+2. Choose **Views → Limit a user to these models…**, pick the user and press **Limit**.
+
+It works at once (a page the user has open needs a reload to lose its buttons). The user sees only those models, and their files, pictures, tags, creators, libraries,
+folders, counts and search results; the rest is as if it did not exist, also for somebody who types an address by hand.
+An editor can still edit the models they see. Limited users start no jobs (crawls, rescans, AI), remove
+nothing, and have no Libraries, Jobs and Duplicates pages and no library settings.
+
+The filter is kept, not the list of models: a model that is tagged, moved or added later appears or
+disappears as the filter says. So:
+
+- Prefer a filter for what the user **may** see (the tag `kids`, the library *Family*) to one that leaves
+  things out: new models without the tag that is left out would show.
+- An editor who may edit the tags or fields the filter looks at can change what it finds.
+- When a tag, creator, collection, sculptor or library named in the filter is deleted, or a tag or creator is
+  renamed, the user sees **nothing** until you set the limit again, so that they never see something else by
+  mistake. **Settings → Users** then says *Sees nothing* beside them.
+
+**Settings → Users** shows what each user sees: **Part of it** opens the Library with that user's filter,
+and the button beside it gives them the whole library again. Administrators always have all of it.
 
 ## Path patterns
 

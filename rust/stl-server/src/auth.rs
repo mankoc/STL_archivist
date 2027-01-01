@@ -12,10 +12,12 @@ use axum::extract::ws::WebSocketUpgrade;
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
+use stl_core::storage::pool::Pool;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::accounts::{self, Role, User};
-use crate::{ApiError, AppState};
+use crate::limits::{self, Limited};
+use crate::{ApiError, AppState, Library};
 
 /// The name of the session cookie.
 pub const COOKIE: &str = "stl_session";
@@ -110,13 +112,36 @@ pub fn proxied(headers: &HeaderMap) -> bool {
 }
 
 /// The signed-in user of a request; rejects with 401 when there is none.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct CurrentUser {
     pub user: User,
     pub token: String,
+    /// The part of the library they have; `None`: all of it.
+    limited: Option<Arc<Limited>>,
 }
 
 impl CurrentUser {
+    /// The library as this user may read it: every route that lists or counts models, or what
+    /// they have, reads through it. Limited users cannot write through it (see [`Self::sees`]).
+    pub fn db<'a>(&'a self, lib: &'a Library) -> &'a Pool {
+        self.limited.as_ref().map_or(&lib.db, |l| &l.db)
+    }
+
+    /// The cache of the filter pane [`Self::db`] gives.
+    pub fn tree_cache<'a>(&'a self, lib: &'a Library) -> &'a crate::api::filter::TreeCache {
+        self.limited.as_ref().map_or(&lib.tree_cache, |l| &l.tree_cache)
+    }
+
+    /// 404 unless the user may see every model of `ids` (for a limited user; another's ids are
+    /// not looked at). For requests that change the models they name, before the change.
+    pub async fn sees(&self, lib: &AppState, ids: impl IntoIterator<Item = i64>) -> Result<(), ApiError> {
+        let Some(limited) = self.limited.clone() else { return Ok(()) };
+        let ids = stl_core::storage::id_json(&ids.into_iter().collect::<Vec<_>>());
+        let sql = "SELECT EXISTS (SELECT 1 FROM json_each(?1) WHERE value NOT IN (SELECT id FROM models))";
+        let hidden: bool = lib.run(move |_| Ok(limited.db.with(|c| c.query_row(sql, [ids], |r| r.get(0)))?)).await?;
+        if hidden { Err(ApiError::not_found("some of these models do not exist")) } else { Ok(()) }
+    }
+
     /// 403 unless the user has at least `role`.
     pub fn require(&self, role: Role) -> Result<(), ApiError> {
         if self.user.role >= role {
@@ -127,14 +152,14 @@ impl CurrentUser {
     }
 }
 
-/// Whether `token` is still a session of an enabled user with at least `role`:
+/// The user, when `token` is still a session of an enabled one with at least `role`:
 /// long-lived connections (the event stream, compute workers) check again now
-/// and then, so that disabling, demoting or signing a user out reaches them.
-pub async fn still_allowed(lib: &AppState, token: &str, role: Role) -> bool {
+/// and then, so that disabling, demoting, limiting or signing a user out reaches them.
+pub async fn still_allowed(lib: &AppState, token: &str, role: Role) -> Option<User> {
     let token = token.to_string();
     // A session's kind never changes: a compute worker's passes here only on its connection.
     let user = lib.run(move |lib| Ok(lib.accounts.with(|c| accounts::worker_session_user(c, &token))?)).await;
-    matches!(user, Ok(Some(u)) if u.role >= role)
+    user.ok().flatten().filter(|u| u.role >= role)
 }
 
 impl FromRequestParts<AppState> for CurrentUser {
@@ -147,7 +172,12 @@ impl FromRequestParts<AppState> for CurrentUser {
         }
         let t = token.clone();
         let user = lib.run(move |lib| Ok(lib.accounts.with(|c| accounts::session_user(c, &t))?)).await?;
-        user.map(|user| CurrentUser { user, token }).ok_or_else(unauthorized)
+        let user = user.ok_or_else(unauthorized)?;
+        let limited = limits::of(lib, &user)?;
+        if let Some(limited) = &limited {
+            limits::check(lib, limited, parts).await?;
+        }
+        Ok(CurrentUser { user, token, limited })
     }
 }
 
@@ -156,7 +186,7 @@ impl FromRequestParts<AppState> for CurrentUser {
 /// The token comes only from `Authorization: Bearer`, as `stl-server worker`
 /// sends it: a browser would send the session cookie with a handshake that any
 /// page starts, but sets no such header on a WebSocket.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct WorkerUser(pub CurrentUser);
 
 impl FromRequestParts<AppState> for WorkerUser {
@@ -166,7 +196,12 @@ impl FromRequestParts<AppState> for WorkerUser {
         let token = bearer_token(&parts.headers).ok_or_else(unauthorized)?;
         let t = token.clone();
         let user = lib.run(move |lib| Ok(lib.accounts.with(|c| accounts::worker_session_user(c, &t))?)).await?;
-        user.map(|user| WorkerUser(CurrentUser { user, token })).ok_or_else(unauthorized)
+        let user = user.ok_or_else(unauthorized)?;
+        // A worker is sent the pictures and questions of every model.
+        if user.limited {
+            return Err(ApiError::new(StatusCode::FORBIDDEN, "this account is limited to part of the library and cannot run a compute worker"));
+        }
+        Ok(WorkerUser(CurrentUser { user, token, limited: None }))
     }
 }
 
@@ -254,7 +289,7 @@ fn origin_authority(origin: &str) -> Option<(String, &'static str)> {
 /// A signed-in administrator. Unlike `me.require(Role::Admin)` in the handler, the
 /// role is checked before a body extractor reads the body: for routes without a body
 /// limit, so that anyone else is refused before the server takes in what they send.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Admin(pub CurrentUser);
 
 impl FromRequestParts<AppState> for Admin {

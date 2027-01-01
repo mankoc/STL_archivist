@@ -18,10 +18,11 @@ use crate::{ApiError, AppState};
 /// The largest job request: `remove_files_from_archives` names every file, of thousands of archives.
 pub const MAX_REQUEST_BYTES: usize = 64 * 1024 * 1024;
 
-/// Queued, running and recently finished jobs, oldest first.
+/// Queued, running and recently finished jobs, oldest first (none for a user limited to part of
+/// the library: they can name any archive).
 #[utoipa::path(get, path = "/api/jobs", tag = "jobs", responses((status = 200, body = Vec<JobInfo>)))]
-pub async fn list(State(lib): State<AppState>, _me: CurrentUser) -> Json<Vec<JobInfo>> {
-    Json(lib.jobs.list())
+pub async fn list(State(lib): State<AppState>, me: CurrentUser) -> Json<Vec<JobInfo>> {
+    Json(if me.user.limited { Vec::new() } else { lib.jobs.list() })
 }
 
 /// Remove the finished jobs from the list, except those holding a result
@@ -147,7 +148,8 @@ fn set_paused(lib: &AppState, me: &CurrentUser, id: u64, paused: bool) -> Result
 }
 
 /// The event stream: [`ServerEvent`] JSON text frames (job progress and logs,
-/// library changes). Authenticates like any route (the session cookie works
+/// library changes; for a user limited to part of the library, no jobs).
+/// Authenticates like any route (the session cookie works
 /// for browsers, which cannot set headers on a WebSocket); a handshake whose
 /// `Origin` is not this server's is refused.
 #[utoipa::path(get, path = "/api/events", tag = "jobs",
@@ -155,20 +157,20 @@ fn set_paused(lib: &AppState, me: &CurrentUser, id: u64, paused: bool) -> Result
         (status = 403, description = "Opened from another origin", body = crate::error::ErrorBody)))]
 pub async fn events(State(lib): State<AppState>, me: CurrentUser, SameOriginUpgrade(ws): SameOriginUpgrade) -> Response {
     let rx = lib.jobs.events.subscribe();
-    ws.on_upgrade(move |socket| stream(lib, me.token, socket, rx))
+    ws.on_upgrade(move |socket| stream(lib, me, socket, rx))
 }
 
 /// How often the event stream checks that its session still exists.
 const SESSION_CHECK: std::time::Duration = std::time::Duration::from_secs(60);
 
-async fn stream(lib: AppState, token: String, mut socket: WebSocket, mut rx: tokio::sync::broadcast::Receiver<ServerEvent>) {
+async fn stream(lib: AppState, me: CurrentUser, mut socket: WebSocket, mut rx: tokio::sync::broadcast::Receiver<ServerEvent>) {
+    let mut limited = me.user.limited;
     let mut check = tokio::time::interval_at(tokio::time::Instant::now() + SESSION_CHECK, SESSION_CHECK);
     loop {
         tokio::select! {
             _ = check.tick() => {
-                if !crate::auth::still_allowed(&lib, &token, Role::Viewer).await {
-                    return;
-                }
+                let Some(user) = crate::auth::still_allowed(&lib, &me.token, Role::Viewer).await else { return };
+                limited = user.limited;
             }
             event = rx.recv() => {
                 let event = match event {
@@ -176,6 +178,9 @@ async fn stream(lib: AppState, token: String, mut socket: WebSocket, mut rx: tok
                     Err(RecvError::Lagged(_)) => ServerEvent::Resync,
                     Err(RecvError::Closed) => return,
                 };
+                if limited && !matches!(event, ServerEvent::LibraryChanged { .. } | ServerEvent::Resync) {
+                    continue;
+                }
                 let text = serde_json::to_string(&event).unwrap_or_default();
                 if socket.send(Message::Text(text.into())).await.is_err() {
                     return;

@@ -459,6 +459,50 @@ test("remove the presupported files of the selected models", async () => {
   expect(existsSync(`${process.env.E2E_ARCHIVES}-trash/Orc.zip`)).toBeTruthy();
 });
 
+test("limit a user to a filter", async ({ browser }) => {
+  const added = await page.request.post("/api/users", { data: { name: "kid", password: PASSWORD, role: "editor" }, headers: HEADERS });
+  expect(added.ok(), await added.text()).toBeTruthy();
+  await page.goto("/#/library?q=knight");
+  await expect(rows()).toHaveCount(1);
+  await page.getByTestId("views-menu").click();
+  await page.getByTestId("limit-user-item").click();
+  await page.getByTestId("limit-user-select").click();
+  await page.getByRole("option", { name: /^kid/ }).click();
+  await page.getByTestId("confirm-limit-user").click();
+  await expect(page.getByTestId("limit-user")).toHaveCount(0);
+
+  const context = await browser.newContext();
+  const kid = await context.newPage();
+  await kid.goto("/");
+  await kid.getByLabel("Name").fill("kid");
+  await kid.getByLabel("Password").fill(PASSWORD);
+  await kid.getByRole("button", { name: "Sign in" }).click();
+  await expect(kid.getByTestId("row")).toHaveCount(1);
+  await expect(kid.getByTestId("row")).toContainText("Knight");
+  await expect(kid.getByTestId("pages")).toHaveText(/Library/);
+  await expect(kid.getByTestId("pages")).not.toHaveText(/Jobs|Libraries/);
+  // An editor still edits what they see, without the jobs and removals.
+  await kid.getByTestId("row").click({ button: "right" });
+  await expect(kid.getByTestId("mark-checked")).toBeVisible();
+  await expect(kid.getByTestId("remove-models")).toHaveCount(0);
+  await kid.keyboard.press("Escape");
+  await kid.goto("/#/settings/users");
+  await expect(kid.getByRole("tab")).toHaveText(["Account"]);
+  await kid.goto("/#/jobs");
+  await expect(kid.getByTestId("row")).toHaveCount(1);
+  await expect(kid.getByTestId("page-error")).toHaveCount(0);
+
+  await page.goto("/#/settings/users");
+  const access = page.getByTestId("user-row").filter({ hasText: "kid" }).getByTestId("user-access");
+  await expect(access).toContainText("Part of it");
+  await access.getByRole("button").click();
+  await page.getByTestId("confirm-open-all").click();
+  await expect(access).toHaveCount(0);
+  await kid.goto("/");
+  await expect(kid.getByTestId("row").nth(1)).toBeVisible();
+  await context.close();
+});
+
 test("open a page and a model from the command palette", async () => {
   await page.goto("/#/library");
   await page.keyboard.press("Control+K");

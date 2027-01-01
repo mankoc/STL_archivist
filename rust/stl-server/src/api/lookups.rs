@@ -109,13 +109,15 @@ pub async fn rename(
     }
     let outcome = lib
         .run(move |lib| {
-            Ok(lib.db.with_tx(|tx| -> rusqlite::Result<_> {
-                if admin::name_of(tx, &kind, id)?.is_none() {
-                    return Ok(None);
-                }
+            let mut old = String::new();
+            let outcome = lib.db.with_tx(|tx| -> rusqlite::Result<_> {
+                let Some((was, _)) = admin::name_of(tx, &kind, id)? else { return Ok(None) };
+                old = was;
                 let paths = admin::archive_paths(tx, &kind, id)?;
                 Ok(Some(admin::rename(tx, &kind, id, &name)?.then_some(paths)))
-            })?)
+            })?;
+            crate::limits::renamed(lib, &old, &name)?;
+            Ok(outcome)
         })
         .await?;
     match outcome {

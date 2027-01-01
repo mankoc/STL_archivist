@@ -3,6 +3,7 @@ import { useHotkeys } from "@mantine/hooks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { RefObject } from "react";
 
+import { canManage, useUser } from "../auth/user";
 import { SETTINGS_QUERY } from "../settings/librarySettings";
 import { setPrintMarks } from "./marks";
 import { localDay } from "./printing";
@@ -38,6 +39,7 @@ export function useBrowserKeys({ active, editor, order, selection, selected, set
   const deletes = settings.data?.allow_file_delete === true;
   // Editing keys work for editors, on at least one selected model.
   const edits = editor && selected.length > 0;
+  const manages = canManage(useUser()) && selected.length > 0;
   const move = (by: 1 | -1, shift: boolean) => {
     const next = step(order, selection.current, by);
     if (next != null) setSelection((s) => click(s, order, next, { ctrl: false, shift }));
@@ -58,13 +60,13 @@ export function useBrowserKeys({ active, editor, order, selection, selected, set
     edit: () => editor && selection.current != null && edit(selection.current),
     massEdit: () => edits && open({ kind: "massEdit" }),
     view: () => selection.current != null && onView(),
-    rename: () => edits && moves && open({ kind: "rename" }),
-    sort: () => edits && moves && open({ kind: "sort" }),
-    rescan: () => edits && void queueJob({ kind: "rescan", ids: selected }, "Rescan"),
-    aiTagger: () => edits && open({ kind: "aiTagger" }),
-    aiCheck: () => edits && open({ kind: "aiCheck", ids: selected }),
-    remove: () => edits && open({ kind: "confirmRemove" }),
-    deleteFiles: () => edits && deletes && open({ kind: "confirmDelete" }),
+    rename: () => manages && moves && open({ kind: "rename" }),
+    sort: () => manages && moves && open({ kind: "sort" }),
+    rescan: () => manages && void queueJob({ kind: "rescan", ids: selected }, "Rescan"),
+    aiTagger: () => manages && open({ kind: "aiTagger" }),
+    aiCheck: () => manages && open({ kind: "aiCheck", ids: selected }),
+    remove: () => manages && open({ kind: "confirmRemove" }),
+    deleteFiles: () => manages && deletes && open({ kind: "confirmDelete" }),
     printQueue: () => edits && void setPrintMarks(queryClient, selected, { queue: "toggle" }),
     printed: () => edits && void setPrintMarks(queryClient, selected, { printed_on: localDay() }),
     rate1: rate(1),
