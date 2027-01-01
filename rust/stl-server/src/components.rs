@@ -22,6 +22,7 @@ use utoipa::ToSchema;
 
 use crate::Config;
 use crate::ai::AiRuntime;
+use crate::download::{self, Watched};
 use crate::tools::Tools;
 use crate::workers::sha256_file;
 
@@ -571,6 +572,7 @@ fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(30)))
         .timeout_recv_response(Some(Duration::from_secs(60)))
+        .timeout_recv_body(Some(download::LONGEST))
         .user_agent(concat!("stlLibrary/", env!("CARGO_PKG_VERSION")))
         .build()
         .into()
@@ -615,11 +617,11 @@ fn download_checked(url: &str, dest: &Path, size: u64, sha256: &str, signer: Opt
             fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
         let part = PathBuf::from(format!("{}.part", dest.display()));
-        let mut resp = agent().get(url).call().map_err(|e| format!("download {url}: {e}"))?;
+        let resp = agent().get(url).call().map_err(|e| format!("download {url}: {e}"))?;
         let mut out = File::create(&part).map_err(|e| format!("{}: {e}", part.display()))?;
         // The size is only what the file was: allow it to grow, not to be endless.
         let cap = size.saturating_mul(4).max(64 << 20);
-        let copied = copy_bounded(&mut resp.body_mut().as_reader(), &mut out, cap, ctl, size);
+        let copied = copy_bounded(&mut Watched::new(resp.into_body().into_reader(), ctl), &mut out, cap, ctl, size);
         drop(out);
         if let Err(e) = copied {
             let _ = fs::remove_file(&part);
@@ -649,7 +651,7 @@ fn download_checked(url: &str, dest: &Path, size: u64, sha256: &str, signer: Opt
         if have > 0 {
             req = req.header("Range", &format!("bytes={have}-"));
         }
-        let mut resp = req.call().map_err(|e| format!("download {url}: {e}"))?;
+        let resp = req.call().map_err(|e| format!("download {url}: {e}"))?;
         let resumed = resp.status().as_u16() == 206;
         if !resumed {
             have = 0; // the server sent the whole file
@@ -662,14 +664,10 @@ fn download_checked(url: &str, dest: &Path, size: u64, sha256: &str, signer: Opt
             .open(&part)
             .map_err(|e| format!("{}: {e}", part.display()))?;
         ctl.advance(have);
-        let mut reader = resp.body_mut().as_reader();
+        let mut reader = Watched::new(resp.into_body().into_reader(), ctl);
         let mut buf = vec![0u8; 1 << 20];
         loop {
-            // Not a checkpoint: a paused download would time out.
-            if ctl.stop_requested() {
-                return Err("stopped".into());
-            }
-            let n = reader.read(&mut buf).map_err(|e| format!("download {url}: {e}"))?;
+            let n = reader.read(&mut buf).map_err(|e| if ctl.stop_requested() { "stopped".into() } else { format!("download {url}: {e}") })?;
             if n == 0 {
                 break;
             }
@@ -1200,6 +1198,15 @@ mod tests {
             }
         });
         format!("http://{addr}")
+    }
+
+    #[test]
+    fn a_download_that_goes_silent_can_be_stopped() {
+        let dir = tempfile::tempdir().unwrap();
+        for signer in [None, Some("Somebody")] {
+            let got = download::tests::stopped_while_silent(|url, ctl| download_checked(url, &dir.path().join("a"), 1000, "", signer, ctl));
+            assert_eq!(got, Err("stopped".into()));
+        }
     }
 
     fn zip_of(members: &[(&str, &[u8])]) -> Vec<u8> {

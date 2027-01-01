@@ -39,6 +39,12 @@ pub(crate) fn located_json(conn: &Connection, paths: &[String]) -> Result<String
 /// The models at [`located_json`]'s paths (`?1`); `j.value->>2` is the path asked for.
 pub(crate) const LOCATED: &str = "json_each(?1) j JOIN models ON models.library_id = j.value->>0 AND models.rel_path = j.value->>1";
 
+/// The models whose archives are at `paths`, by path.
+pub fn ids_at(conn: &Connection, paths: &[String]) -> Result<HashMap<String, i64>> {
+    let mut st = conn.prepare(&format!("SELECT j.value->>2, models.id FROM {LOCATED}"))?;
+    st.query_map([located_json(conn, paths)?], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+}
+
 /// `(size, mtime_ns)` of a file, as `int(st.st_size)`, `int(st.st_mtime_ns)`.
 pub fn stat(path: &str) -> Option<(i64, i64)> {
     stat_of(&std::fs::metadata(path).ok()?)
@@ -1029,10 +1035,7 @@ pub fn store_files(tx: &Transaction, lists: &[(String, Vec<crate::archive::Archi
         return Ok(0);
     }
     let paths: Vec<String> = lists.iter().map(|(p, _)| p.clone()).collect();
-    let ids: HashMap<String, i64> = {
-        let mut st = tx.prepare(&format!("SELECT j.value->>2, models.id FROM {LOCATED}"))?;
-        st.query_map([located_json(tx, &paths)?], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_>>()?
-    };
+    let ids = ids_at(tx, &paths)?;
     let mut clear = tx.prepare("DELETE FROM archive_files WHERE model_id = ?1")?;
     let mut ins = tx.prepare("INSERT INTO archive_files (model_id, name, size, crc) VALUES (?1, ?2, ?3, ?4)")?;
     let mut stored = 0;
@@ -1059,10 +1062,7 @@ pub fn store_stl_lists(tx: &Transaction, lists: &[StlList]) -> Result<()> {
         return Ok(());
     }
     let paths: Vec<String> = lists.iter().map(|(p, ..)| p.clone()).collect();
-    let ids: HashMap<String, i64> = {
-        let mut st = tx.prepare(&format!("SELECT j.value->>2, models.id FROM {LOCATED}"))?;
-        st.query_map([located_json(tx, &paths)?], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_>>()?
-    };
+    let ids = ids_at(tx, &paths)?;
     let mut clear = tx.prepare("DELETE FROM stl_files WHERE model_id = ?1")?;
     let mut ins = tx.prepare("INSERT INTO stl_files (model_id, filename, file_size, archive_hash) VALUES (?1, ?2, ?3, ?4)")?;
     let mut mark = tx.prepare("UPDATE models SET stl_list_hash = ?2 WHERE id = ?1")?;

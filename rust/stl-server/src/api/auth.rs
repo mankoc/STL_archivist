@@ -172,31 +172,40 @@ pub async fn login(
     }
     let name = c.name.clone();
     let client = client_addr(&lib, peer, &headers);
-    let _turn = check_turn(&lib, &name, client).await?;
-    let found = lib
-        .run(move |lib| {
-            Ok(lib.accounts.with(|db| {
-                let Some(user) = accounts::authenticate(db, &c.name, &c.password)? else { return Ok(None) };
-                Ok::<_, accounts::AccountError>(Some((accounts::create_session(db, user.id)?, user)))
-            })?)
-        })
-        .await?;
-    match found {
-        Some((token, user)) => {
-            lib.logins.succeeded(&name, client, auth::now_ms());
-            Ok(signed_in(token, user, &headers))
+    to_its_end(async move {
+        let _turn = check_turn(&lib, &name, client).await?;
+        let found = lib
+            .run(move |lib| {
+                Ok(lib.accounts.with(|db| {
+                    let Some(user) = accounts::authenticate(db, &c.name, &c.password)? else { return Ok(None) };
+                    Ok::<_, accounts::AccountError>(Some((accounts::create_session(db, user.id)?, user)))
+                })?)
+            })
+            .await?;
+        match found {
+            Some((token, user)) => {
+                lib.logins.succeeded(&name, client, auth::now_ms());
+                Ok(signed_in(token, user, &headers))
+            }
+            None => {
+                lib.logins.failed(&name, client, auth::now_ms());
+                tracing::warn!(name = %name, client = %client, "failed sign-in");
+                Err(ApiError::new(StatusCode::UNAUTHORIZED, "wrong name or password"))
+            }
         }
-        None => {
-            lib.logins.failed(&name, client, auth::now_ms());
-            tracing::warn!(name = %name, client = %client, "failed sign-in");
-            Err(ApiError::new(StatusCode::UNAUTHORIZED, "wrong name or password"))
-        }
-    }
+    })
+    .await
 }
 
 /// The address a request comes from (behind a trusted proxy, the one it forwarded).
 fn client_addr(lib: &AppState, peer: SocketAddr, headers: &HeaderMap) -> IpAddr {
     crate::peer::client_ip(peer.ip(), headers, &lib.config.trusted_proxies)
+}
+
+/// Run `check`, which a client that hangs up does not end: a password check goes on then, so it
+/// keeps its [`Turn`], and a wrong password counts.
+async fn to_its_end<T: Send + 'static>(check: impl Future<Output = Result<T, ApiError>> + Send + 'static) -> Result<T, ApiError> {
+    tokio::spawn(check).await.map_err(|e| ApiError::internal(format!("task failed: {e}")))?
 }
 
 /// A password check that may run; dropped (in this order) once it has.
@@ -267,18 +276,21 @@ pub async fn change_password(
     // Checked like a sign-in: the same memory bound, and the same limits for guesses.
     let name = me.user.name.clone();
     let client = client_addr(&lib, peer, &headers);
-    let _turn = check_turn(&lib, &name, client).await?;
-    let (id, session) = (me.user.id, me.token.clone());
-    let changed = lib.run(move |lib| Ok(lib.accounts.with_tx(|tx| accounts::change_own_password(tx, id, &p.current, &p.new, &session)))).await?;
-    if let Err(accounts::AccountError::Invalid(m)) = &changed
-        && m == accounts::WRONG_CURRENT
-    {
-        lib.logins.failed(&name, client, auth::now_ms());
-        tracing::warn!(name = %name, client = %client, "wrong current password");
-    }
-    changed?;
-    tracing::info!(name = %name, "password changed; other sessions ended");
-    Ok(StatusCode::NO_CONTENT.into_response())
+    to_its_end(async move {
+        let _turn = check_turn(&lib, &name, client).await?;
+        let (id, session) = (me.user.id, me.token.clone());
+        let changed = lib.run(move |lib| Ok(lib.accounts.with_tx(|tx| accounts::change_own_password(tx, id, &p.current, &p.new, &session)))).await?;
+        if let Err(accounts::AccountError::Invalid(m)) = &changed
+            && m == accounts::WRONG_CURRENT
+        {
+            lib.logins.failed(&name, client, auth::now_ms());
+            tracing::warn!(name = %name, client = %client, "wrong current password");
+        }
+        changed?;
+        tracing::info!(name = %name, "password changed; other sessions ended");
+        Ok(StatusCode::NO_CONTENT.into_response())
+    })
+    .await
 }
 
 /// The answer to signing out everywhere else.

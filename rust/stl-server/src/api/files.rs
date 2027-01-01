@@ -220,23 +220,10 @@ fn folder_name(name: &str) -> Result<&str, String> {
     if let Some(c) = name.chars().find(|c| r#"\/:*?"<>|"#.contains(*c) || c.is_control()) {
         return Err(format!("a folder name cannot contain {c:?}"));
     }
-    if is_reserved_on_windows(name) {
+    if stl_core::relpath::is_reserved_on_windows(name) {
         return Err(format!("{name:?} is a device name on Windows"));
     }
     Ok(name)
-}
-
-/// A name Windows keeps for a device (`CON`, `NUL`, `COM1`…, also with an extension), on
-/// every system: Windows clients and path maps could not open such a folder.
-fn is_reserved_on_windows(name: &str) -> bool {
-    let stem = name.split('.').next().unwrap_or("").trim_end().to_uppercase();
-    if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") {
-        return true;
-    }
-    let mut chars = stem.chars();
-    let prefix: String = chars.by_ref().take(3).collect();
-    let rest: Vec<char> = chars.collect();
-    matches!(prefix.as_str(), "COM" | "LPT") && matches!(rest.as_slice(), ['1'..='9' | '¹' | '²' | '³'])
 }
 
 /// Create a folder inside `parent` (editor role, inside the library's roots

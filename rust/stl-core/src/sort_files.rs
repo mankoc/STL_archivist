@@ -13,6 +13,7 @@ use rusqlite::types::Value;
 
 use crate::fsmove;
 use crate::path_pattern;
+use crate::relpath::is_reserved_on_windows;
 use crate::storage::model_files::SortSource;
 use crate::storage::names;
 use crate::storage::sidecar::METADATA_FILENAME;
@@ -67,18 +68,23 @@ pub fn values(s: &SortSource, missing: &str) -> HashMap<String, String> {
     pairs.into_iter().map(|(k, v)| (k.to_string(), safe(v, missing))).collect()
 }
 
+/// The longest name made, in bytes: disks take 255, and the extension and a number come after it.
+const MAX_NAME: usize = 200;
+
 /// `_sanitise_segment`: unsafe characters become `_` and runs of `_` collapse.
 /// Trailing dots and spaces go, as Windows drops them from names (the stored path
-/// would not match the file's). Nothing left gives `""`.
+/// would not match the file's). Nothing left gives `""`. Names are cut to [`MAX_NAME`], and
+/// those that Windows keeps for devices get a `_` in front.
 pub fn sanitise_segment(segment: &str) -> String {
     let mut out = String::new();
     for ch in segment.trim().chars() {
-        let c = if r#"\/:*?"<>|"#.contains(ch) { '_' } else { ch };
+        let c = if r#"\/:*?"<>|"#.contains(ch) || ch.is_control() { '_' } else { ch };
         if !(c == '_' && out.ends_with('_')) {
             out.push(c);
         }
     }
-    out.trim_matches('_').trim_end_matches(['.', ' ']).to_string()
+    let name = out[..out.floor_char_boundary(MAX_NAME)].trim_matches('_').trim_end_matches(['.', ' ']);
+    if is_reserved_on_windows(name) { format!("_{name}") } else { name.to_string() }
 }
 
 /// `_compute_target`: `base` / sanitised folders / sanitised name + the archive's
@@ -507,6 +513,13 @@ mod tests {
         assert_eq!(sanitise_segment(" .. "), "");
         assert_eq!(sanitise_segment("Vol. 2."), "Vol. 2", "Windows drops trailing dots");
         assert_eq!(sanitise_segment("a . ."), "a");
+        assert_eq!(sanitise_segment("a\tb"), "a_b");
+        for (name, safe) in [("Con", "_Con"), ("aux.v2", "_aux.v2"), ("LPT1", "_LPT1"), ("Console", "Console")] {
+            assert_eq!(sanitise_segment(name), safe, "a device on Windows");
+            assert_eq!(sanitise_segment(safe), safe, "and again");
+        }
+        assert_eq!(sanitise_segment(&"L".repeat(300)), "L".repeat(200));
+        assert_eq!(sanitise_segment(&"龍".repeat(100)), "龍".repeat(66), "bytes, whole characters");
         let s = source(1, "D:/old/Dragon.zip", Some("Red: Dragon"), None);
         let t = target(Path::new("D:/new"), "/{collection}/{creator}/{title} {date}/", &s, UNKNOWN);
         assert_eq!(t, Path::new("D:/new").join("Fantasy").join("unknown").join("Red_ Dragon 2024.zip"), "as Python: \"_unknown\".strip(\"_\")");

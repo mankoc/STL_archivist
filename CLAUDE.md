@@ -140,7 +140,9 @@ stl_database/
 
 ## Server (`rust/stl-server`)
 
-- Handlers convert JSON and call `stl-core`; blocking work goes through `Library::run`.
+- Handlers convert JSON and call `stl-core`; blocking work goes through `Library::run`, heavy work of which only
+  so many may run at once through `Library::run_in`: a client that hangs up drops the handler, not the work.
+  Read downloads through `download::Watched` (they end when silent, and Stop works).
   Every route gets a `#[utoipa::path]`, an entry in `api::ApiDoc`, and a test in
   `stl-server/tests/` (the router on a temporary library, `tests/common`; the files are modules of
   one program, so a new one gets its `mod` line in `tests/all.rs`). Request types use

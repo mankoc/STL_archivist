@@ -13,6 +13,7 @@ pub mod api;
 pub mod auth;
 pub mod components;
 pub mod config;
+mod download;
 pub mod dupes;
 pub mod error;
 pub mod health;
@@ -37,6 +38,7 @@ use std::sync::Arc;
 use stl_core::lock::LibraryLock;
 use stl_core::storage::{self, pool::Pool};
 use stl_core::thumbstore::ThumbStore;
+use tokio::sync::Semaphore;
 
 pub use config::Config;
 pub use error::ApiError;
@@ -64,12 +66,14 @@ pub struct Library {
     pub workers: workers::Workers,
     /// When monitored folders were last checked (see `monitor`).
     pub monitor: monitor::Monitor,
+    /// When a scheduled backup was last tried (Unix seconds; see `backup_schedule`).
+    pub backup_tried: std::sync::atomic::AtomicI64,
     /// Model viewer loads running at once (`POST /api/models/{id}/view`).
-    pub view_loads: tokio::sync::Semaphore,
+    pub view_loads: Arc<Semaphore>,
     /// Full-size images read at once (`GET /api/images/{id}/original`).
-    pub image_loads: tokio::sync::Semaphore,
+    pub image_loads: Arc<Semaphore>,
     /// Password checks running at once (`POST /api/auth/login`).
-    pub password_checks: tokio::sync::Semaphore,
+    pub password_checks: Semaphore,
     /// An imported library is replacing this one (`import_library`): writes wait.
     pub importing: std::sync::atomic::AtomicBool,
     /// Random, for this run: a sync refuses a "remote" that is this server.
@@ -165,9 +169,10 @@ impl Library {
             ai: Arc::default(),
             workers: workers::Workers::default(),
             monitor: monitor::Monitor::default(),
-            view_loads: tokio::sync::Semaphore::new(2),
-            image_loads: tokio::sync::Semaphore::new(4),
-            password_checks: tokio::sync::Semaphore::new(4),
+            backup_tried: Default::default(),
+            view_loads: Arc::new(Semaphore::new(2)),
+            image_loads: Arc::new(Semaphore::new(4)),
+            password_checks: Semaphore::new(4),
             importing: Default::default(),
             instance: sync::new_instance(),
             generation: Default::default(),
@@ -186,6 +191,21 @@ impl Library {
     ) -> Result<T, ApiError> {
         let lib = Arc::clone(self);
         tokio::task::spawn_blocking(move || f(&lib)).await.map_err(|e| ApiError::internal(format!("task failed: {e}")))?
+    }
+
+    /// [`Self::run`] for heavy work, of which only so many run at once: it waits for one of
+    /// `places` and keeps it until `f` ends. A client that hangs up ends the request, not `f`.
+    pub async fn run_in<T: Send + 'static>(
+        self: &Arc<Self>,
+        places: &Arc<Semaphore>,
+        f: impl FnOnce(&Library) -> Result<T, ApiError> + Send + 'static,
+    ) -> Result<T, ApiError> {
+        let place = Arc::clone(places).acquire_owned().await.map_err(|e| ApiError::internal(e.to_string()))?;
+        self.run(move |lib| {
+            let _place = place;
+            f(lib)
+        })
+        .await
     }
 }
 

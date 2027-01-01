@@ -257,9 +257,8 @@ pub async fn view(State(lib): State<AppState>, _me: CurrentUser, Path(id): Path<
         return Err(ApiError::bad_request("names: a file name in the archive"));
     }
     // Loading takes a few times the files' size in memory: two at a time.
-    let _permit = lib.view_loads.acquire().await.map_err(|e| ApiError::internal(e.to_string()))?;
     let bundle = lib
-        .run(move |lib| {
+        .run_in(&lib.view_loads, move |lib| {
             let path = archive_on_disk(lib, id)?;
             let loaded = view::load_members(&path, &req.names, &lib.config.unrar_tool()).map_err(|e| match e {
                 ViewError::BatchTooLarge { .. } => ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, e.to_string()),

@@ -113,7 +113,8 @@ fn fingerprint(path: &str) -> String {
 }
 
 /// Search in Folder: archives under `folder` whose content hash matches one of
-/// the records; matches are pointed at their new path. Returns the found rows
+/// the records; matches are pointed at their new path, but for archives that are
+/// another record's already (Merge Moved joins those). Returns the found rows
 /// and the archive paths touched (old and new) for the sidecars.
 pub fn search_folder(
     lib: &Library,
@@ -153,7 +154,15 @@ pub fn search_folder(
             .collect();
         ctl.advance(chunk.len() as u64);
         let mut moves = Vec::new();
+        let matching: Vec<String> = hashed.iter().filter(|(_, h)| targets.contains_key(h)).map(|(c, _)| c.clone()).collect();
+        let known = lib.db.with(|c| crawl_db::ids_at(c, &matching)).map_err(db_err)?;
         for (candidate, h) in hashed {
+            if let (Some((id, ..)), Some(other)) = (targets.get(&h), known.get(&candidate))
+                && id != other
+            {
+                log(format!("Skipped: {candidate} is in the library already, as record #{other}. Find moved in DB, then Merge moved, joins record #{id} with it."));
+                continue;
+            }
             if let Some((id, old, size)) = targets.remove(&h) {
                 log(format!("Found: {} → record #{id}", file_name(&candidate)));
                 moves.push((id, candidate.clone()));

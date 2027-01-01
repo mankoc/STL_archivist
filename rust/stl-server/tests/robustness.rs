@@ -63,6 +63,23 @@ fn a_member_claiming_an_impossible_size_is_left_out() {
     assert!(read.is_ok_and(|r| r.is_empty()), "no data, and above all no crash");
 }
 
+/// Heavy work (`Library::run_in`) keeps its place until it ends, also when its request is gone.
+#[tokio::test(flavor = "multi_thread")]
+async fn heavy_work_keeps_its_place_until_it_ends() {
+    let lib = empty_library();
+    let places = std::sync::Arc::new(tokio::sync::Semaphore::new(1));
+    let (end, ended) = std::sync::mpsc::channel::<()>();
+    let first = lib.state.run_in(&places, move |_| {
+        let _ = ended.recv();
+        Ok(())
+    });
+    assert!(tokio::time::timeout(Duration::from_millis(200), first).await.is_err(), "it goes on");
+    let second = async |ms| tokio::time::timeout(Duration::from_millis(ms), lib.state.run_in(&places, |_| Ok(()))).await;
+    assert!(second(200).await.is_err(), "no place is free");
+    end.send(()).unwrap();
+    assert!(second(10_000).await.is_ok());
+}
+
 /// No account has such a name: it is refused without being remembered.
 #[tokio::test(flavor = "multi_thread")]
 async fn sign_ins_with_absurd_names_are_not_kept() {

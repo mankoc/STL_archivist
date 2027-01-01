@@ -474,7 +474,8 @@ Select models, then open **Archives** above the table (or right-click a row or i
   of its own names the files sorted into it by that pattern's last part, whatever you typed (the preview
   says so); the other folders keep the pattern you typed for later crawls and the file name check, or
   only its file name part when crawls would read other values from the folders (`{creator:1}`). The
-  library folder's own pattern is never changed. Choosing a target starts from the pattern used there.
+  library folder's own pattern is never changed. Names longer than a disk takes are cut (to 200 bytes), and
+  those Windows keeps for devices, such as `Con` or `Aux`, get a `_` in front. Choosing a target starts from the pattern used there.
 - **Rename to match pattern…** gives the archives the names their folders' [path patterns](#path-patterns)
   build from the models' data (the folder's own pattern, else the library folder's). Each archive stays in
   its folder. The preview lists the new names, and the archives that cannot be renamed with the reason: the
@@ -568,8 +569,8 @@ with a line saying what it does; **Sidecars**, **Backups** (administrators) and 
   - On the list: **Find moved in DB** looks for each missing record's archive among the other
     records (the same content crawled elsewhere); **Merge moved** moves the missing record's
     metadata onto it. **Search in folder…** looks for the missing archives inside a folder you
-    pick and points the records at them. **Remove selected** / **Remove all missing** delete
-    records. Actions apply to the ticked rows, or to all matching rows when none is ticked.
+    pick and points the records at them; it skips those that have a record of their own, which *Find
+    moved in DB* finds. **Remove selected** / **Remove all missing** delete records. Actions apply to the ticked rows, or to all matching rows when none is ticked.
   - **Remove missing archives** deletes the records of every archive marked missing (for
     example by monitored folders), after a confirmation. Archive files are not touched.
   - **Removed records** lists the records removed in the last 30 days (Remove from library,
@@ -614,7 +615,8 @@ with a line saying what it does; **Sidecars**, **Backups** (administrators) and 
     [deployment.md](deployment.md#backups-restore-and-upgrades)).
   - **Scheduled backups**: daily or weekly, at an hour (kept in UTC; the list shows the time
     here too). The server keeps the last few (**Keep the last**) and deletes older scheduled
-    ones, named `…_auto.7z`; backups made by hand are never deleted. A failed one shows in Jobs.
+    ones, named `…_auto.7z`; backups made by hand are never deleted. One that fails or
+    that you stop shows in Jobs and is tried again the next day.
   - **Export library** makes a backup and downloads it: the package that copies this
     library to another server.
   - **Import library…** (or the import button of a backup in the list) replaces this
