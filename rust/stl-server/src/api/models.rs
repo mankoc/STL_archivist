@@ -291,7 +291,7 @@ fn json_value(v: Value) -> serde_json::Value {
     responses((status = 200, body = ModelDetail), (status = 404, body = crate::error::ErrorBody)))]
 pub async fn detail(
     State(lib): State<AppState>,
-    _me: CurrentUser,
+    me: CurrentUser,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Path(id): Path<i64>,
@@ -314,8 +314,10 @@ pub async fn detail(
                     archive_file: members.remove(&image_id),
                 })
                 .collect();
+            // Where the archive lies for the client's computer, to open it there: not for who may not have it.
             let client_path = summary
                 .iter()
+                .filter(|_| me.user.can_download)
                 .find(|(k, _)| k == "archive_path")
                 .and_then(|(_, v)| if let Value::Text(p) = v { Some(p.clone()) } else { None })
                 .and_then(|p| super::files::client_path(&p, &peer, &headers, &lib.config.path_map));

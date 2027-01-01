@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { decodeLibrary } from "../browser/urlState";
 import { accessHash, sees } from "./users";
 
-const user = { id: 2, name: "kid", role: "viewer" as const, disabled: false, limited: false, access: null, access_broken: false };
+const user = { id: 2, name: "kid", role: "viewer" as const, disabled: false, limited: false, can_download: true, access: null, access_broken: false };
 
 describe("what an account sees", () => {
   it("is everything without a limit", () => {

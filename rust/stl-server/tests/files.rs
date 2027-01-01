@@ -157,6 +157,32 @@ async fn archives_download_and_client_paths() {
     let remote = send_from(&state, REMOTE, request("GET", &format!("/api/models/{id}"), Some(&token), None)).await.json();
     assert_eq!(remote["client_path"], r"\\nas\stl\Drachen Büste.zip", "a remote client gets the mapped path");
 
+    // A user who may not download: no archive, and not where it lies for them either; the details and the file list stay.
+    let admin = state.accounts.with(|c| {
+        let u = stl_server::accounts::create_user(c, "ad", "password123", Role::Admin)?;
+        stl_server::accounts::create_session(c, u.id)
+    }).unwrap();
+    let change = async |user: i64, body: serde_json::Value| call(&state, "PATCH", &format!("/api/users/{user}"), Some(&admin), Some(body)).await;
+    let r = change(1, serde_json::json!({"can_download": false})).await;
+    assert_eq!((r.status, &r.json()["can_download"]), (StatusCode::OK, &serde_json::json!(false)));
+    for method in ["GET", "HEAD"] {
+        assert_eq!(call(&state, method, &format!("/api/models/{id}/archive"), Some(&token), None).await.status, StatusCode::FORBIDDEN);
+    }
+    let detail = call(&state, "GET", &format!("/api/models/{id}"), Some(&token), None).await;
+    assert_eq!((detail.status, &detail.json()["client_path"]), (StatusCode::OK, &serde_json::Value::Null));
+    assert_eq!(call(&state, "GET", &format!("/api/models/{id}/archive-files"), Some(&token), None).await.status, StatusCode::OK);
+    // Editors the same; administrators always may; then it holds again, until it is allowed.
+    for (body, status) in [
+        (serde_json::json!({"role": "editor"}), StatusCode::FORBIDDEN),
+        (serde_json::json!({"role": "admin"}), StatusCode::OK),
+        (serde_json::json!({"role": "viewer"}), StatusCode::FORBIDDEN),
+        (serde_json::json!({"can_download": true}), StatusCode::OK),
+    ] {
+        assert_eq!(change(1, body.clone()).await.status, StatusCode::OK);
+        assert_eq!(call(&state, "GET", &format!("/api/models/{id}/archive"), Some(&token), None).await.status, status, "{body}");
+    }
+    assert_eq!(change(2, serde_json::json!({"can_download": false})).await.status, StatusCode::BAD_REQUEST, "an administrator");
+
     // A record that climbs out of its library (written straight into the database:
     // imports refuse one) names no file, though the one it points at is there.
     let outside = state

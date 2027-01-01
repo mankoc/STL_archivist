@@ -158,6 +158,7 @@ export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; wh
 
 /** One model's archive: download it, open it on this computer (desktop app), copy its path. */
 function ArchiveItems({ id }: { id: number }) {
+  const { can_download } = useUser();
   // The detail pane's queries: the right-clicked model is the one it shows.
   const detail = useQuery({
     queryKey: ["model", id],
@@ -177,9 +178,11 @@ function ArchiveItems({ id }: { id: number }) {
   return (
     <>
       <Menu.Label>This archive</Menu.Label>
-      <Menu.Item component="a" href={`/api/models/${id}/archive`} download leftSection={<IconDownload size={14} />}>
-        Download
-      </Menu.Item>
+      {can_download && (
+        <Menu.Item component="a" href={`/api/models/${id}/archive`} download leftSection={<IconDownload size={14} />}>
+          Download
+        </Menu.Item>
+      )}
       {path && inDesktopShell() && (
         <Menu.Item leftSection={<IconFolderOpen size={14} />} onClick={() => openFolder(path).catch(showError)}>Open folder</Menu.Item>
       )}

@@ -526,7 +526,7 @@ export const TOPICS: Topic[] = [
     summary: "Who can do what.",
     blocks: [
       { table: { head: ["", "Viewer", "Editor", "Administrator"], rows: [
-        ["Browse, search, filter, download", "✓", "✓", "✓"],
+        ["Browse, search, filter, download (unless an administrator turned it off)", "✓", "✓", "✓"],
         ["Edit models, mass edit, lookups, AI tagger", "", "✓", "✓"],
         ["Crawl, monitor folders, maintenance jobs", "", "✓", "✓"],
         ["Folders inside the allowed roots", "", "✓", "✓"],
@@ -535,6 +535,7 @@ export const TOPICS: Topic[] = [
         ["Library settings, users, components, backups, compacting, deleting all", "", "", "✓"],
       ] } },
       { p: "Administrators manage accounts on **Settings → Users**: add users with a role, change roles, set a new password, disable or delete accounts. Everyone changes their own password from the menu under their name." },
+      { p: "Two switches on **Settings → Users** say what a viewer or editor may do. **Edit** is the role: without it the user is a viewer, who changes nothing and starts no jobs. Without **Download** the user has no **Download** or **Open** actions and the server refuses them the archives; pictures, file lists and the model viewer still work. The viewer has to send a model's shape to the browser, so this keeps people from taking the files, not from copying what they can see." },
       { h: "Showing a user only part of the library" },
       { p: "An administrator can limit a viewer or editor to the models a filter finds: on the **Library** page set the filters, the search or the folder, then choose **Views → Limit a user to these models…**. The user sees only those models and what belongs to them (files, pictures, tags, creators, folders, counts); the rest is as if it did not exist. An editor can still edit the models they see. Limited users start no jobs, remove nothing, and have no Libraries, Jobs and Duplicates pages." },
       { list: [

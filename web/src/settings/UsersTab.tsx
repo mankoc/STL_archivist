@@ -58,7 +58,7 @@ export function Users() {
     }
   };
   return (
-    <Stack maw={860}>
+    <Stack maw={960}>
       <Card withBorder>
         <Table fz="sm" verticalSpacing={4}>
           <Table.Thead>
@@ -66,7 +66,9 @@ export function Users() {
               <Table.Th>Name</Table.Th>
               <Table.Th w={200}>Role</Table.Th>
               <Table.Th w={190}>Sees</Table.Th>
-              <Table.Th w={100}>Enabled</Table.Th>
+              <Table.Th w={70}>Edit</Table.Th>
+              <Table.Th w={90}>Download</Table.Th>
+              <Table.Th w={80}>Enabled</Table.Th>
               <Table.Th w={80} />
             </Table.Tr>
           </Table.Thead>
@@ -83,7 +85,23 @@ export function Users() {
                   <Access user={u} onOpenAll={() => setOpening(u)} />
                 </Table.Td>
                 <Table.Td>
-                  <Switch checked={!u.disabled} onChange={(e) => update(u.id, { disabled: !e.currentTarget.checked })} />
+                  <Switch
+                    aria-label={`${u.name} may edit`}
+                    checked={u.role !== "viewer"}
+                    disabled={u.role === "admin"}
+                    onChange={(e) => update(u.id, { role: e.currentTarget.checked ? "editor" : "viewer" })}
+                  />
+                </Table.Td>
+                <Table.Td>
+                  <Switch
+                    aria-label={`${u.name} may download`}
+                    checked={u.can_download}
+                    disabled={u.role === "admin"}
+                    onChange={(e) => update(u.id, { can_download: e.currentTarget.checked })}
+                  />
+                </Table.Td>
+                <Table.Td>
+                  <Switch aria-label={`${u.name} is enabled`} checked={!u.disabled} onChange={(e) => update(u.id, { disabled: !e.currentTarget.checked })} />
                 </Table.Td>
                 <Table.Td>
                   <Group gap={4} wrap="nowrap">
@@ -116,6 +134,10 @@ export function Users() {
           </Table.Tbody>
         </Table>
         <Text size="xs" c="dimmed" mt="sm">
+          Edit is the role: an editor who may not edit is a viewer, who starts no jobs either. Without Download a user still sees the
+          pictures and the 3D viewer, but cannot download or open the archives.
+        </Text>
+        <Text size="xs" c="dimmed" mt={4}>
           To show a viewer or editor only part of the library: filter the Library page, then choose Views → Limit a user to these models…
         </Text>
       </Card>

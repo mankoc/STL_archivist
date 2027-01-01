@@ -4238,6 +4238,8 @@ export interface components {
         };
         /** @description A user, without the password. */
         User: {
+            /** @description May download archives (administrators always may). */
+            can_download: boolean;
             disabled: boolean;
             /** Format: int64 */
             id: number;
@@ -4248,6 +4250,8 @@ export interface components {
         };
         /** @description Changes to a user; what is absent stays. */
         UserChange: {
+            /** @description Whether a viewer or editor may download archives. */
+            can_download?: boolean | null;
             disabled?: boolean | null;
             /** @description A new password; ends the user's sessions. */
             password?: string | null;
@@ -6900,6 +6904,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description This user may not download */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             404: {
                 headers: {
