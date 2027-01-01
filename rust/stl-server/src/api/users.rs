@@ -69,6 +69,8 @@ pub struct UserChange {
     pub disabled: Option<bool>,
     /// A new password; ends the user's sessions.
     pub password: Option<String>,
+    /// Whether a viewer or editor may download archives.
+    pub can_download: Option<bool>,
 }
 
 /// Change a user's role, enabled state or password. The last enabled
@@ -85,7 +87,12 @@ pub async fn update(
 ) -> Result<Json<User>, ApiError> {
     me.require(Role::Admin)?;
     let user = lib
-        .run(move |lib| Ok(lib.accounts.with_tx(|tx| accounts::update_user(tx, id, ch.role, ch.disabled, ch.password.as_deref()))?))
+        .run(move |lib| {
+            Ok(lib.accounts.with_tx(|tx| {
+                let user = accounts::update_user(tx, id, ch.role, ch.disabled, ch.password.as_deref())?;
+                ch.can_download.map_or(Ok(user), |allowed| accounts::set_can_download(tx, id, allowed))
+            })?)
+        })
         .await?;
     tracing::info!(by = %me.user.name, user = %user.name, "user changed");
     Ok(Json(user))

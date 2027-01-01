@@ -101,6 +101,8 @@ pub struct User {
     /// That filter as stored (a `ModelQuery` as JSON; an administrator's own is not used).
     #[serde(skip)]
     pub access: Option<String>,
+    /// May download archives (administrators always may).
+    pub can_download: bool,
 }
 
 /// Why an account operation was refused.
@@ -148,15 +150,28 @@ pub fn ensure_schema(conn: &Connection) -> rusqlite::Result<()> {
     if !has_access {
         conn.execute_batch("ALTER TABLE users ADD COLUMN access TEXT")?;
     }
+    let has_no_download: bool = conn.query_row("SELECT count(*) > 0 FROM pragma_table_info('users') WHERE name = 'no_download'", [], |r| r.get(0))?;
+    if !has_no_download {
+        conn.execute_batch("ALTER TABLE users ADD COLUMN no_download INTEGER NOT NULL DEFAULT 0")?;
+    }
     Ok(())
 }
 
 fn user_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<User> {
     let (role, access): (_, Option<String>) = (Role::parse(&r.get::<_, String>(2)?), r.get(4)?);
-    Ok(User { id: r.get(0)?, name: r.get(1)?, role, disabled: r.get(3)?, limited: role != Role::Admin && access.is_some(), access })
+    let admin = role == Role::Admin;
+    Ok(User {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        role,
+        disabled: r.get(3)?,
+        limited: !admin && access.is_some(),
+        access,
+        can_download: admin || !r.get::<_, bool>(5)?,
+    })
 }
 
-const USER_COLS: &str = "id, name, role, disabled, access";
+const USER_COLS: &str = "id, name, role, disabled, access, no_download";
 
 fn clean_name(name: &str) -> Result<String> {
     let name = name.trim();
@@ -278,6 +293,15 @@ pub fn set_access(conn: &Connection, id: i64, access: Option<&str>) -> Result<Us
     get_user(conn, id)
 }
 
+/// Let a viewer or editor download archives, or not. Administrators always may.
+pub fn set_can_download(conn: &Connection, id: i64, allowed: bool) -> Result<User> {
+    if !allowed && get_user(conn, id)?.role == Role::Admin {
+        return Err(AccountError::Invalid("an administrator can always download: give the user another role first".into()));
+    }
+    conn.execute("UPDATE users SET no_download = ?2 WHERE id = ?1", params![id, !allowed])?;
+    get_user(conn, id)
+}
+
 /// Delete a user with their sessions and settings; the last administrator stays.
 pub fn delete_user(conn: &Connection, id: i64) -> Result<()> {
     let user = get_user(conn, id)?;
@@ -390,10 +414,10 @@ fn live_session(conn: &Connection, token: &str, worker_ok: bool) -> Result<Optio
     let t = now();
     let row: Option<(User, i64, bool, i64)> = conn
         .query_row(
-            "SELECT u.id, u.name, u.role, u.disabled, u.access, s.last_used, s.worker, s.created_at FROM sessions s \
+            "SELECT u.id, u.name, u.role, u.disabled, u.access, u.no_download, s.last_used, s.worker, s.created_at FROM sessions s \
              JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?1",
             [&hash],
-            |r| Ok((user_from_row(r)?, r.get(5)?, r.get(6)?, r.get(7)?)),
+            |r| Ok((user_from_row(r)?, r.get("last_used")?, r.get("worker")?, r.get("created_at")?)),
         )
         .optional()?;
     let Some((user, last_used, worker, created_at)) = row else { return Ok(None) };

@@ -3,11 +3,13 @@ import { ActionIcon, Button, CopyButton, Group, Menu, Tooltip } from "@mantine/c
 import { IconCheck, IconChevronDown, IconCopy, IconCube, IconDownload, IconExternalLink, IconFileZip, IconFolderOpen } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 
+import { useUser } from "../auth/user";
 import { inDesktopShell, meshpeekState, openFolder, openInMeshPeek, openInPacker, packerState } from "../desktop";
 import { showError } from "../notify";
 
 /** `local`: the archive's path on this computer, when it has one. `missing`: the archive is gone. */
 export function DetailActions({ id, path, local, missing, onView }: { id: number; path: string; local: string | null; missing: boolean; onView: () => void }) {
+  const { can_download } = useUser();
   const meshpeek = useQuery({ queryKey: ["meshpeek"], queryFn: meshpeekState, enabled: inDesktopShell() });
   const packer = useQuery({ queryKey: ["packer"], queryFn: packerState, enabled: inDesktopShell() });
   const opens = [
@@ -20,9 +22,11 @@ export function DetailActions({ id, path, local, missing, onView }: { id: number
       <Button size="xs" variant="light" leftSection={<IconCube size={14} />} disabled={missing} onClick={onView} data-testid="view-model">
         View model
       </Button>
-      <Button component="a" href={`/api/models/${id}/archive`} download size="xs" variant="light" leftSection={<IconDownload size={14} />}>
-        Download
-      </Button>
+      {can_download && (
+        <Button component="a" href={`/api/models/${id}/archive`} download size="xs" variant="light" leftSection={<IconDownload size={14} />}>
+          Download
+        </Button>
+      )}
       {opens.length > 0 && (
         <Menu position="bottom-start" shadow="md">
           <Menu.Target>

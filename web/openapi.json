@@ -3308,6 +3308,16 @@
           "304": {
             "description": "Not modified since the time asked about"
           },
+          "403": {
+            "description": "This user may not download",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "404": {
             "description": "",
             "content": {
@@ -12017,9 +12027,14 @@
           "name",
           "role",
           "disabled",
-          "limited"
+          "limited",
+          "can_download"
         ],
         "properties": {
+          "can_download": {
+            "type": "boolean",
+            "description": "May download archives (administrators always may)."
+          },
           "disabled": {
             "type": "boolean"
           },
@@ -12043,6 +12058,13 @@
         "type": "object",
         "description": "Changes to a user; what is absent stays.",
         "properties": {
+          "can_download": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a viewer or editor may download archives."
+          },
           "disabled": {
             "type": [
               "boolean",

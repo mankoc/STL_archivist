@@ -150,7 +150,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 |---|---|---|---|---|
 | `GET /api/files/browse` | List a folder on the server (editor role): subfolders and archives. | query `path`?: string | 200 [Listing](#listing) | 403, 404 |
 | `POST /api/files/folder` | Create a folder inside `parent` (editor role, inside the library's roots unless an administrator), for a target such as *Sort files*' folder. | body: [NewFolder](#newfolder) | 200 [CreatedFolder](#createdfolder) | 400, 403, 404, 409 |
-| `GET /api/models/{id}/archive` | Download a model's archive file. `Range` and conditional requests are answered, so an interrupted download can resume. | path `id`: integer | 200 `application/octet-stream`<br>206 `application/octet-stream` | 304, 404, 416 |
+| `GET /api/models/{id}/archive` | Download a model's archive file. `Range` and conditional requests are answered, so an interrupted download can resume. | path `id`: integer | 200 `application/octet-stream`<br>206 `application/octet-stream` | 304, 403, 404, 416 |
 
 ### Libraries and their folders
 
@@ -2035,6 +2035,7 @@ A user, without the password.
 
 | Field | Type | Description |
 |---|---|---|
+| `can_download` | boolean | May download archives (administrators always may). |
 | `disabled` | boolean |  |
 | `id` | integer |  |
 | `limited` | boolean | Has only part of the library: the models an administrator's filter finds. |
@@ -2047,6 +2048,7 @@ Changes to a user; what is absent stays.
 
 | Field | Type | Description |
 |---|---|---|
+| `can_download` (optional) | boolean \| null | Whether a viewer or editor may download archives. |
 | `disabled` (optional) | boolean \| null |  |
 | `password` (optional) | string \| null | A new password; ends the user's sessions. |
 | `role` (optional) | null \| [Role](#role) |  |

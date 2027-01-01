@@ -702,7 +702,13 @@ at the bottom of the page.
   archives, and archives as they were before files were removed, go to (**Choose…** picks or makes one
   on the server; keep it outside your libraries, or a crawl adds what lies there).
 - **Users** (administrators) — add users with a role, change roles, set a new password,
-  disable or delete accounts, and see which of them have only part of the library.
+  disable or delete accounts, and see which of them have only part of the library. Two switches say
+  what a viewer or editor may do:
+  - **Edit** is the role: without it the user is a viewer, who changes nothing and starts no jobs.
+  - **Download**: without it the user has no *Download* or *Open* actions, and the server refuses them the
+    archives. Pictures, file lists, the model viewer and *Export* (a list of the models) still work. The viewer has to
+    send a model's shape to the browser, so this keeps people from taking the files, not from copying what they can see. A
+    shared folder or drive that holds the archives has its own permissions.
 
 ### Showing a user only part of the library
 

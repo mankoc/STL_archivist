@@ -18,6 +18,8 @@ Notes up to 2026.53.2 were shortened on 2026-12-30. Their full text, with every 
 - **Show a user only part of the library:** filter the Library page, then choose *Views → Limit a user to these models…*.
   That viewer or editor sees only what the filter finds, as the library changes. *Settings → Users* shows and removes
   limits.
+- **Edit and Download switches per user** in *Settings → Users*: a viewer or editor can be kept from editing (they become
+  a viewer) or from downloading and opening the archives.
 
 ## 2026.53.9 — 2026-12-31
 

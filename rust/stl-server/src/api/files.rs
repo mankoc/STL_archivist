@@ -275,9 +275,13 @@ pub async fn create_folder(State(lib): State<AppState>, me: CurrentUser, Json(re
     responses((status = 200, description = "The archive file", content_type = "application/octet-stream"),
               (status = 206, description = "The range asked for", content_type = "application/octet-stream"),
               (status = 304, description = "Not modified since the time asked about"),
+              (status = 403, description = "This user may not download", body = crate::error::ErrorBody),
               (status = 404, body = crate::error::ErrorBody),
               (status = 416, description = "The range is outside the file")))]
-pub async fn download(State(lib): State<AppState>, _me: CurrentUser, UrlPath(id): UrlPath<i64>, req: axum::extract::Request) -> Result<Response, ApiError> {
+pub async fn download(State(lib): State<AppState>, me: CurrentUser, UrlPath(id): UrlPath<i64>, req: axum::extract::Request) -> Result<Response, ApiError> {
+    if !me.user.can_download {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "this account may not download archives"));
+    }
     let path = lib.run(move |lib| Ok(lib.db.with(|c| model_editor::archive_paths(c, &[id]))?.remove(&id))).await?;
     let path = stl_core::relpath::on_disk(&path.ok_or_else(|| ApiError::not_found(format!("no model {id}")))?);
     if !tokio::fs::metadata(&path).await.is_ok_and(|m| m.is_file()) {

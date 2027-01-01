@@ -500,6 +500,25 @@ test("limit a user to a filter", async ({ browser }) => {
   await expect(access).toHaveCount(0);
   await kid.goto("/");
   await expect(kid.getByTestId("row").nth(1)).toBeVisible();
+
+  // Without Download, then without Edit (a viewer).
+  const menu = kid.getByTestId("row-menu");
+  const openMenu = async () => {
+    await kid.reload();
+    await kid.getByTestId("row").first().click({ button: "right" });
+    await expect(menu.getByTestId("copy-link")).toBeVisible();
+  };
+  await openMenu();
+  await expect(menu.getByText("Download")).toBeVisible();
+  for (const name of ["kid may download", "kid may edit"]) {
+    const answered = page.waitForResponse((r) => r.request().method() === "PATCH" && r.ok());
+    await page.getByLabel(name).locator("xpath=..").click();
+    await answered;
+    await expect(page.getByLabel(name)).not.toBeChecked();
+    await openMenu();
+    await expect(menu.getByText("Download")).toHaveCount(0);
+    await expect(kid.getByTestId("mark-checked")).toHaveCount(name === "kid may download" ? 1 : 0);
+  }
   await context.close();
 });
 
