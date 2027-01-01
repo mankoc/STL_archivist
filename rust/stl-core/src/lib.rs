@@ -6,6 +6,7 @@
 
 pub mod ahead;
 pub mod archive;
+pub mod ask;
 pub mod avif;
 pub mod ai_tagging;
 pub mod backup;

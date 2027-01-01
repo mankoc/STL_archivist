@@ -91,9 +91,6 @@ Goal: measure whether the local model produces correct plans before building the
 - [ ] **1.7 Write down the results** in this file (scores per model, typical failures, prompt changes made), and
       adjust the schema card and examples before phase 2.
 
-**Where it is:** the draft, its test and the questions wait on the branch `feature/ask-library` for the go/no-go
-(1.6), so that development does not have to keep unused code working. To go on, merge that branch.
-
 **Done (2026-12-27):** `docs/notes/ask-eval.jsonl` holds 56 questions (32 `search`, 21 `sql`, 3 `clarify`;
 Spanish, German and French among them), each with a reference plan and the expected titles or rows. The fixture
 library (15 models: creators, sculptors, collections, releases, tags, scales, files, warnings, prints) is built in
