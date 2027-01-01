@@ -21,6 +21,8 @@ use serde_json::{Value, json};
 use stl_core::control::Control;
 use utoipa::ToSchema;
 
+use crate::download::{self, Watched};
+
 /// The first version that syncs: older remotes are refused.
 const MIN_VERSION: &str = "2026.44.5";
 /// The header `/api/sync/thumbnails` answers with: the server's `Library::instance`.
@@ -399,6 +401,8 @@ impl Remote {
             .timeout_connect(Some(Duration::from_secs(30)))
             // A remote job's status, a package's headers: never minutes.
             .timeout_recv_response(Some(Duration::from_secs(300)))
+            // Its answers are small, but for downloads.
+            .timeout_recv_body(Some(Duration::from_secs(300)))
             .user_agent(concat!("StlArchivist/", env!("CARGO_PKG_VERSION"), " sync"))
             .build()
             .into();
@@ -582,15 +586,15 @@ impl Remote {
     /// Download `path` into `dest` (removed again when it fails); progress in bytes.
     pub fn download(&self, path: &str, dest: &Path, ctl: &Control) -> Result<u64, String> {
         let got = (|| {
-            let resp = self.agent.get(self.url(path)).header("Authorization", self.auth()).call().map_err(|e| self.unreachable(e))?;
-            let mut resp = self.ok(resp)?;
+            let req = self.agent.get(self.url(path)).config().timeout_recv_body(Some(download::LONGEST)).build();
+            let resp = self.ok(req.header("Authorization", self.auth()).call().map_err(|e| self.unreachable(e))?)?;
             let len = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0);
             ctl.set_total(len);
             if let Some(folder) = dest.parent() {
                 std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
             }
             let mut out = std::fs::File::create(dest).map_err(|e| e.to_string())?;
-            let mut reader = Counting { inner: resp.body_mut().with_config().limit(u64::MAX).reader(), ctl };
+            let mut reader = Counting { inner: Watched::new(resp.into_body().into_with_config().limit(u64::MAX).reader(), ctl), ctl };
             io::copy(&mut reader, &mut out).map_err(|e| format!("downloading from {}: {e}", self.name))
         })();
         if got.is_err() {
@@ -751,6 +755,15 @@ pub fn preview_folders(folders: Vec<Sent>, rules: &[RootRule], exists: impl Fn(&
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_download_that_goes_silent_can_be_stopped() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("package");
+        let got = download::tests::stopped_while_silent(|url, ctl| Remote::new("there", url, None).download("/a", &dest, ctl));
+        assert!(got.unwrap_err().ends_with("stopped"));
+        assert!(!dest.exists());
+    }
 
     #[test]
     fn versions_compare_by_number() {

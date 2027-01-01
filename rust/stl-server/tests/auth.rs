@@ -161,6 +161,58 @@ async fn one_address_cannot_take_every_password_check() {
     assert_eq!(send_from(s, LOCAL, login("bob")).await.status, StatusCode::OK, "one ended");
 }
 
+/// A client that hangs up does not end its password check, which keeps its place until then:
+/// else any number of them could run at once.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_password_check_keeps_its_place_when_the_client_hangs_up() {
+    let lib = empty_library();
+    let s = &lib.state;
+    lib.user("ann", Role::Viewer);
+    // The sign-in cannot end while another write goes on.
+    let (writing, is_writing) = std::sync::mpsc::channel();
+    let (end, ended) = std::sync::mpsc::channel::<()>();
+    let state = s.clone();
+    let writer = std::thread::spawn(move || {
+        state.accounts.with_tx(|_| {
+            writing.send(()).unwrap();
+            ended.recv().unwrap();
+            Ok::<_, rusqlite::Error>(())
+        })
+    });
+    is_writing.recv().unwrap();
+    let login = request("POST", "/api/auth/login", None, Some(json!({"name": "ann", "password": "password123"})));
+    assert!(tokio::time::timeout(std::time::Duration::from_millis(500), send_from(s, LOCAL, login)).await.is_err(), "it waits");
+    assert_eq!(s.password_checks.available_permits(), 3, "the client is gone, its check is not");
+    end.send(()).unwrap();
+    writer.join().unwrap().unwrap();
+    for _ in 0..200 {
+        if s.password_checks.available_permits() == 4 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the check ended and its place is still taken");
+}
+
+/// Wrong passwords count towards the lockout also when the client does not wait for the answer.
+#[tokio::test(flavor = "multi_thread")]
+async fn guesses_count_when_the_client_hangs_up() {
+    let lib = empty_library();
+    lib.user("ann", Role::Viewer);
+    let s = &lib.state;
+    for _ in 0..5 {
+        let guess = request("POST", "/api/auth/login", None, Some(json!({"name": "ann", "password": "wrong"})));
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(1), send_from(s, LOCAL, guess)).await;
+    }
+    for _ in 0..200 {
+        if s.logins.locked_for("ann", "127.0.0.1".parse().unwrap(), stl_server::auth::now_ms()).is_some() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("never locked out");
+}
+
 /// A user keeps at most 200 settings (2 MB in all), also when the changes come
 /// together: the limit is checked by the write itself.
 #[tokio::test(flavor = "multi_thread")]

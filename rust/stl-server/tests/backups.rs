@@ -506,3 +506,35 @@ async fn scheduled_backups_run_when_due_and_keep_the_newest() {
     assert_eq!(backups.len(), 1, "{jobs}");
     assert_eq!(backups[0]["user"], stl_server::backup_schedule::USER);
 }
+
+/// A scheduled backup that fails is not queued again every minute, but the next day.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_scheduled_backup_waits_for_the_next_day() {
+    let (lib, _ed, _root) = library().await;
+    let admin = lib.user("admin", Role::Admin);
+    std::fs::write(lib.dir.path().join("backups"), b"a file: no backup can be written").unwrap();
+    for (schedule, weekday) in [("daily", 0), ("weekly", 2)] {
+        let body = json!({"backup_schedule": schedule, "backup_hour": 0, "backup_weekday": weekday});
+        let r = call(&lib.state, "PATCH", "/api/settings/library", Some(&admin), Some(body)).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
+    }
+    let failed = async || {
+        let jobs = call(&lib.state, "GET", "/api/jobs", Some(&admin), None).await.json();
+        jobs.as_array().unwrap().iter().filter(|j| j["kind"] == "backup" && j["state"] == "failed").count()
+    };
+    let wait_for = async |n: usize| {
+        for _ in 0..200 {
+            if failed().await >= n {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        // Many more looks at the schedule.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(failed().await, n);
+    };
+    stl_server::backup_schedule::start_every(&lib.state, Duration::from_millis(20));
+    wait_for(1).await;
+    lib.state.backup_tried.fetch_sub(86_400, std::sync::atomic::Ordering::Relaxed);
+    wait_for(2).await;
+}

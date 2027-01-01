@@ -24,6 +24,19 @@ fn slashed(path: &str) -> String {
     if t.is_empty() && s.starts_with('/') { "/".into() } else { t.to_string() }
 }
 
+/// A name Windows keeps for a device (`CON`, `NUL`, `COM1`…, also with an extension), on
+/// every system: Windows clients and path maps could not open what has it.
+pub fn is_reserved_on_windows(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or("").trim_end().to_uppercase();
+    if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") {
+        return true;
+    }
+    let mut chars = stem.chars();
+    let prefix: String = chars.by_ref().take(3).collect();
+    let rest: Vec<char> = chars.collect();
+    matches!(prefix.as_str(), "COM" | "LPT") && matches!(rest.as_slice(), ['1'..='9' | '¹' | '²' | '³'])
+}
+
 /// How two absolute paths compare here (NFC, case folded on Windows).
 pub fn path_key(path: &str) -> String {
     let s: String = slashed(path).nfc().collect();

@@ -1,11 +1,13 @@
 //! Scheduled backups: with `backup_schedule` set (library setting), a background pass
 //! queues an ordinary `backup` job, submitted by [`USER`], once the latest scheduled
-//! moment has passed without a scheduled backup made after it. Times are in UTC.
+//! moment has passed without a scheduled backup made after it. One that fails or is stopped is
+//! tried again the next day, also of a weekly schedule. Times are in UTC.
 //! Scheduled backups are named `…_auto.7z`; after one, the oldest beyond
 //! `backup_keep` are deleted ([`prune`]). Backups made by hand are never deleted.
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::Library;
@@ -141,9 +143,11 @@ fn check_at(lib: &Arc<Library>, now: i64) -> Option<JobInfo> {
     }
     let (every, hour) = schedule(&LibrarySettings::load(&lib.config.data_dir))?;
     let dir = crate::api::backups::dir(&lib.config.data_dir);
-    if !due(every, hour, now, last_backup(&dir)) || busy(&lib.jobs.list()) {
+    let tried = lib.backup_tried.load(Ordering::Relaxed);
+    if !due(every, hour, now, last_backup(&dir)) || !due(Every::Day, hour, now, Some(tried)) || busy(&lib.jobs.list()) {
         return None;
     }
+    lib.backup_tried.store(now, Ordering::Relaxed);
     tracing::info!("a scheduled backup is due");
     Some(lib.submit_job(JobRequest::Backup { scheduled: true }, USER))
 }

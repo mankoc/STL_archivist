@@ -109,6 +109,17 @@ async fn verify_search_folder_and_merge_moved() {
     run(&lib, &ed, json!({"kind": "crawl", "folder": path_s(&elsewhere)})).await;
     assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM models"), 3);
     std::fs::remove_file(away.join("Knight.zip")).unwrap();
+
+    // Search in Folder leaves an archive to the record it has, and goes on with the others.
+    let dragon: i64 = scalar(&lib, "SELECT id FROM models WHERE title = 'Dragon'");
+    std::fs::rename(root.join("Studio").join("Dragon.zip"), elsewhere.join("Dragon.zip")).unwrap();
+    let v = run(&lib, &ed, json!({"kind": "search_folder", "folder": path_s(&elsewhere), "ids": [knight, dragon]})).await;
+    assert_eq!(v["job"]["message"], "1 archive(s) found and relocated", "{v}");
+    assert_eq!(rows(&v)[0]["id"], dragon);
+    assert!(v["log"].to_string().contains("Knight.zip is in the library already"), "{}", v["log"]);
+    let path: String = scalar(&lib, &format!("SELECT archive_path FROM models_view WHERE id = {knight}"));
+    assert_eq!(path, path_s(&away.join("Knight.zip")), "as it was");
+
     let v = run(&lib, &ed, json!({"kind": "find_moved", "ids": [knight]})).await;
     let moved = rows(&v);
     assert_eq!(moved.len(), 1);
