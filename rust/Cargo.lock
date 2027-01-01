@@ -5318,7 +5318,7 @@ checksum = "ff7589a1859b09232522bb9edf076ca7fcf14ded96685d3fa629db73023ffbb7"
 
 [[package]]
 name = "stl-core"
-version = "2026.53.13"
+version = "2026.53.14"
 dependencies = [
  "avif-parse",
  "base64 0.22.1",
@@ -5354,7 +5354,7 @@ dependencies = [
 
 [[package]]
 name = "stl-desktop"
-version = "2026.53.13"
+version = "2026.53.14"
 dependencies = [
  "apple-native-keyring-store",
  "getrandom 0.2.17",
@@ -5376,7 +5376,7 @@ dependencies = [
 
 [[package]]
 name = "stl-proc"
-version = "2026.53.13"
+version = "2026.53.14"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -5384,7 +5384,7 @@ dependencies = [
 
 [[package]]
 name = "stl-server"
-version = "2026.53.13"
+version = "2026.53.14"
 dependencies = [
  "argon2",
  "axum",
@@ -5427,7 +5427,7 @@ dependencies = [
 
 [[package]]
 name = "stl-viewer"
-version = "2026.53.13"
+version = "2026.53.14"
 dependencies = [
  "console_error_panic_hook",
  "glam",
