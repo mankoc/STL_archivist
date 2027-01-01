@@ -1,7 +1,7 @@
 {
   "name": "stllibrary-web",
   "private": true,
-  "version": "2026.53.12",
+  "version": "2026.53.13",
   "type": "module",
   "description": "StlArchivist web client",
   "scripts": {
