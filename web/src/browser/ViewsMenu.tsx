@@ -1,15 +1,23 @@
 // The Views menu: open a saved view (its address and columns), save the current one under
-// a name, delete one (views.ts).
+// a name, delete one (views.ts); for administrators, make it all a user sees (LimitUserModal).
 import { ActionIcon, Button, Group, Menu, Modal, Stack, Text, TextInput } from "@mantine/core";
-import { IconBookmark, IconBookmarkPlus, IconX } from "@tabler/icons-react";
+import { IconBookmark, IconBookmarkPlus, IconUserCog, IconX } from "@tabler/icons-react";
 import { useState } from "react";
 
+import type { Schemas } from "../api/client";
+import { hasRole, useUser } from "../auth/user";
 import { useUserSetting, useWriteSetting } from "../settings/useUserSetting";
 import { type ColumnChoice, COLUMN_ORDER_KEY, HIDDEN_COLUMNS_KEY, SHOWN_COLUMNS_KEY } from "./columns";
+import { isEmpty } from "./filters";
+import { LimitUserModal } from "./LimitUserModal";
 import type { LibraryState } from "./urlState";
 import { MAX_NAME, MAX_VIEWS, SAVED_VIEWS_KEY, type SavedView, viewOf, viewsFrom, withoutView, withView } from "./views";
 
-export function ViewsMenu({ state, columns }: { state: LibraryState; columns: ColumnChoice }) {
+/** `query`: what lists the models now, `total` of them (undefined while they load). */
+export function ViewsMenu({ state, columns, query, total }: { state: LibraryState; columns: ColumnChoice; query: Schemas["ModelQuery"]; total: number | undefined }) {
+  const admin = hasRole(useUser(), "admin");
+  const [limiting, setLimiting] = useState(false);
+  const filtered = !isEmpty(query.filter ?? {}) || (query.search ?? "").trim() !== "";
   const [views, setViews] = useUserSetting(SAVED_VIEWS_KEY, viewsFrom);
   const write = useWriteSetting();
   const [naming, setNaming] = useState<string | null>(null);
@@ -69,8 +77,20 @@ export function ViewsMenu({ state, columns }: { state: LibraryState; columns: Co
           <Menu.Item leftSection={<IconBookmarkPlus size={14} />} onClick={() => setNaming("")} data-testid="save-view">
             Save the current view…
           </Menu.Item>
+          {admin && (
+            <Menu.Item
+              leftSection={<IconUserCog size={14} />}
+              disabled={!filtered || total === undefined}
+              title={filtered ? undefined : "Filter the library first"}
+              onClick={() => setLimiting(true)}
+              data-testid="limit-user-item"
+            >
+              Limit a user to these models…
+            </Menu.Item>
+          )}
         </Menu.Dropdown>
       </Menu>
+      {limiting && total !== undefined && <LimitUserModal query={query} total={total} onClose={() => setLimiting(false)} />}
       <Modal opened={naming != null} onClose={() => setNaming(null)} title="Save the current view" size="sm">
         <Stack>
           <Text size="xs" c="dimmed">

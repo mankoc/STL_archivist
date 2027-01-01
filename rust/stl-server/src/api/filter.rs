@@ -7,6 +7,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
+use stl_core::storage::pool::Pool;
 use stl_core::storage::queries::{self, FilterValue, Key};
 use utoipa::ToSchema;
 
@@ -222,7 +223,7 @@ impl From<queries::FilterTree> for FilterTree {
 /// Every value list and count the filter pane shows.
 #[utoipa::path(post, path = "/api/filter-tree", tag = "library", request_body = FilterTreeRequest,
     responses((status = 200, body = FilterTree), (status = 400, body = crate::error::ErrorBody)))]
-pub async fn tree(State(lib): State<AppState>, _me: CurrentUser, Json(req): Json<FilterTreeRequest>) -> Result<Response, ApiError> {
+pub async fn tree(State(lib): State<AppState>, me: CurrentUser, Json(req): Json<FilterTreeRequest>) -> Result<Response, ApiError> {
     let spec = req.filter.as_ref().map(FilterSpecDto::to_spec).transpose()?.filter(|s| !s.is_empty());
     for s in &req.show {
         if !queries::SHOW.contains(&s.as_str()) {
@@ -231,7 +232,7 @@ pub async fn tree(State(lib): State<AppState>, _me: CurrentUser, Json(req): Json
     }
     let show = queries::Show(req.show.iter().cloned().collect());
     let Some(spec) = spec else {
-        let tree = lib.run(move |lib| Ok(unfiltered_tree(lib, show, req.counts)?)).await?;
+        let tree = lib.run(move |lib| Ok(unfiltered_tree(lib, me.db(lib), me.tree_cache(lib), show, req.counts)?)).await?;
         return Ok(Json(&*tree).into_response());
     };
     let tree = lib
@@ -239,8 +240,8 @@ pub async fn tree(State(lib): State<AppState>, _me: CurrentUser, Json(req): Json
             // After a change of the library both are to be made: side by side. In a thread of its own,
             // as a worker of the sections must not wait for the one that holds the kept tree.
             let (tree, whole) = std::thread::scope(|threads| {
-                let whole = req.counts.then(|| threads.spawn(|| unfiltered_tree(lib, show.clone(), true)));
-                (queries::scoped_tree(&lib.db, &spec, &show, req.counts), whole.map(|t| t.join().expect("no panic")))
+                let whole = req.counts.then(|| threads.spawn(|| unfiltered_tree(lib, me.db(lib), me.tree_cache(lib), show.clone(), true)));
+                (queries::scoped_tree(me.db(lib), &spec, &show, req.counts), whole.map(|t| t.join().expect("no panic")))
             });
             let mut tree = FilterTree::from(tree?);
             if let Some(whole) = whole {
@@ -264,17 +265,17 @@ struct CachedTree {
     tree: Arc<FilterTree>,
 }
 
-/// [`TreeCache`]'s answer, computed when missing or stale. Held while computing,
+/// The tree of what `db` sees, from its `cache`, computed when missing or stale. Held while computing,
 /// so a request arriving meanwhile (the start-up warm-up and the first page) waits
 /// for it instead of reading the disk a second time.
-fn unfiltered_tree(lib: &crate::Library, show: queries::Show, counts: bool) -> rusqlite::Result<Arc<FilterTree>> {
-    let mut slot = lib.tree_cache.0.lock().unwrap_or_else(|e| e.into_inner());
+fn unfiltered_tree(lib: &crate::Library, db: &Pool, cache: &TreeCache, show: queries::Show, counts: bool) -> rusqlite::Result<Arc<FilterTree>> {
+    let mut slot = cache.0.lock().unwrap_or_else(|e| e.into_inner());
     let generation = lib.generation.load(std::sync::atomic::Ordering::SeqCst);
     let key: BTreeSet<String> = show.0.iter().cloned().collect();
     if let Some(c) = slot.as_ref().filter(|c| c.generation == generation && c.show == key && c.counts == counts) {
         return Ok(Arc::clone(&c.tree));
     }
-    let tree: Arc<FilterTree> = Arc::new(queries::filter_tree(&lib.db, &show, counts)?.into());
+    let tree: Arc<FilterTree> = Arc::new(queries::filter_tree(db, &show, counts)?.into());
     // Computed from what the database held at `generation` (a change since makes it stale).
     *slot = Some(CachedTree { generation, show: key, counts, tree: Arc::clone(&tree) });
     Ok(tree)
@@ -283,7 +284,7 @@ fn unfiltered_tree(lib: &crate::Library, show: queries::Show, counts: bool) -> r
 /// Fill [`TreeCache`] with what the web client's filter pane asks for first.
 pub fn warm_tree(lib: &crate::Library) {
     let show = queries::Show(queries::SHOW.iter().map(|s| s.to_string()).collect());
-    if let Err(e) = unfiltered_tree(lib, show, true) {
+    if let Err(e) = unfiltered_tree(lib, &lib.db, &lib.tree_cache, show, true) {
         tracing::warn!("filter pane warm-up: {e}");
     }
 }

@@ -839,7 +839,7 @@
         "tags": [
           "jobs"
         ],
-        "summary": "The event stream: [`ServerEvent`] JSON text frames (job progress and logs,\nlibrary changes). Authenticates like any route (the session cookie works\nfor browsers, which cannot set headers on a WebSocket); a handshake whose\n`Origin` is not this server's is refused.",
+        "summary": "The event stream: [`ServerEvent`] JSON text frames (job progress and logs,\nlibrary changes; for a user limited to part of the library, no jobs).\nAuthenticates like any route (the session cookie works\nfor browsers, which cannot set headers on a WebSocket); a handshake whose\n`Origin` is not this server's is refused.",
         "operationId": "get_events",
         "responses": {
           "101": {
@@ -1175,7 +1175,7 @@
         "tags": [
           "jobs"
         ],
-        "summary": "Queued, running and recently finished jobs, oldest first.",
+        "summary": "Queued, running and recently finished jobs, oldest first (none for a user limited to part of\nthe library: they can name any archive).",
         "operationId": "get_jobs",
         "responses": {
           "200": {
@@ -4925,7 +4925,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/User"
+                    "$ref": "#/components/schemas/UserRow"
                   }
                 }
               }
@@ -5078,6 +5078,110 @@
             }
           },
           "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/{id}/access": {
+      "put": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Limit a viewer or editor to part of the library: the models this filter and search find, as\nthe library is at each request. They see nothing of the others, editors change only what they\nsee, and neither starts jobs or changes what models share. The `sort` is ignored.",
+        "operationId": "put_users_by_id_access",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Give a user the whole library again.",
+        "operationId": "delete_users_by_id_access",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "",
             "content": {
               "application/json": {
@@ -11912,7 +12016,8 @@
           "id",
           "name",
           "role",
-          "disabled"
+          "disabled",
+          "limited"
         ],
         "properties": {
           "disabled": {
@@ -11921,6 +12026,10 @@
           "id": {
             "type": "integer",
             "format": "int64"
+          },
+          "limited": {
+            "type": "boolean",
+            "description": "Has only part of the library: the models an administrator's filter finds."
           },
           "name": {
             "type": "string"
@@ -11959,6 +12068,37 @@
           }
         },
         "additionalProperties": false
+      },
+      "UserRow": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/User"
+          },
+          {
+            "type": "object",
+            "required": [
+              "access_broken"
+            ],
+            "properties": {
+              "access": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ModelQuery",
+                    "description": "The filter they are limited to (`limited`)."
+                  }
+                ]
+              },
+              "access_broken": {
+                "type": "boolean",
+                "description": "They see no model until the filter is set again: what it names was deleted or renamed."
+              }
+            }
+          }
+        ],
+        "description": "A user as administrators see them."
       },
       "VariantSize": {
         "type": "object",

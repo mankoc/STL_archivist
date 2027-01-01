@@ -186,6 +186,7 @@ pub(super) fn import_library(
     })();
     replaced.map_err(|e| format!("{e}; nothing was changed"))?;
     lib.db.close();
+    lib.limits.forget();
     lib.job_log(job, format!("Database replaced ({}).", steps.took()));
     let taken = lib.thumbs.take_refs(&staged);
     staged.close();

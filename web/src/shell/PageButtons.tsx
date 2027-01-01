@@ -13,7 +13,8 @@ import {
   IconTools,
 } from "@tabler/icons-react";
 
-import { type Page } from "./route";
+import { useUser } from "../auth/user";
+import { hasPage, type Page } from "./route";
 
 type PageButton = { value: Page; label: string; icon: typeof IconBooks };
 
@@ -55,9 +56,11 @@ export function PageButtons({ page, onPage, small, underWay, toolsOpen, onToolsO
   toolsOpen: boolean;
   onToolsOpen: (open: boolean) => void;
 }) {
+  const { limited } = useUser();
+  const pages = PAGE_BUTTONS.filter((p) => hasPage(p.value, limited));
   const tool = TOOLS.find((t) => t.value === page);
   const shown = [...PAGE_BUTTONS, ...TOOLS].find((p) => p.value === page) ?? (page === "settings" ? { value: page, label: "Settings", icon: IconSettings } : { value: page, label: "Help", icon: IconHelp });
-  const toolItems = TOOLS.map((t) => (
+  const toolItems = TOOLS.filter((t) => hasPage(t.value, limited)).map((t) => (
     <Menu.Item key={t.value} leftSection={<t.icon size={14} />} onClick={() => onPage(t.value)} fw={page === t.value ? 600 : undefined}>
       {t.label}
     </Menu.Item>
@@ -70,7 +73,7 @@ export function PageButtons({ page, onPage, small, underWay, toolsOpen, onToolsO
         </Button>
       </Menu.Target>
       <Menu.Dropdown>
-        {PAGE_BUTTONS.map((p) => (
+        {pages.map((p) => (
           <Menu.Item
             key={p.value}
             leftSection={<p.icon size={14} />}
@@ -87,7 +90,7 @@ export function PageButtons({ page, onPage, small, underWay, toolsOpen, onToolsO
     </Menu>
   ) : (
     <Group gap={4} wrap="nowrap" style={{ overflowX: "auto", minWidth: 0 }} data-testid="pages">
-      {PAGE_BUTTONS.map((p) => (
+      {pages.map((p) => (
         <Button
           key={p.value}
           h={40}

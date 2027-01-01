@@ -6,6 +6,7 @@ import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useState } from "react";
 
+import { canManage, useUser } from "../auth/user";
 import { showError } from "../notify";
 import { jobResultQuery, JOBS_QUERY, postJob } from "../jobs/queries";
 
@@ -33,6 +34,7 @@ export function AiPatternButton({ folder, ids, onPattern }: { folder?: string; i
     setNote(`Reads ${r.fits} of ${r.sampled} sampled archive paths. Check the sample below.`);
     setJobId(null);
   }, [detail.data]);
+  const manage = canManage(useUser());
   const ask = async () => {
     setNote(null);
     try {
@@ -41,6 +43,7 @@ export function AiPatternButton({ folder, ids, onPattern }: { folder?: string; i
       showError(err, "Infer pattern");
     }
   };
+  if (!manage) return null;
   return (
     <>
       <Button size="xs" variant="light" onClick={ask} loading={jobId != null} style={{ alignSelf: "flex-start" }} data-testid="ai-pattern"

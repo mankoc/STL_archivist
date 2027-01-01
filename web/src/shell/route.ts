@@ -9,6 +9,14 @@ export const PAGES = ["library", "find", "duplicates", "libraries", "jobs", "sta
 /** One of `PAGES`. */
 export type Page = (typeof PAGES)[number];
 
+/** The pages about the whole library: a user limited to part of it does not have them. */
+const WHOLE_LIBRARY: ReadonlySet<Page> = new Set(["libraries", "jobs", "duplicates"]);
+
+/** Whether a user has `page` (`limited`: they see part of the library only). */
+export function hasPage(page: Page, limited: boolean): boolean {
+  return !limited || !WHOLE_LIBRARY.has(page);
+}
+
 /** Pages (or settings tabs) that became something else: where their links lead now. */
 const MOVED: Record<string, string> = {
   maintenance: "settings/maintenance",

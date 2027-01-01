@@ -127,7 +127,7 @@ fn object(columns: &[String], values: Vec<Value>) -> Value {
     responses(
         (status = 200, description = "The file: `text/csv` or `application/json`", content_type = "application/octet-stream"),
         (status = 400, body = crate::error::ErrorBody)))]
-pub async fn export(State(lib): State<AppState>, _me: CurrentUser, Json(req): Json<ExportRequest>) -> Result<Response, ApiError> {
+pub async fn export(State(lib): State<AppState>, me: CurrentUser, Json(req): Json<ExportRequest>) -> Result<Response, ApiError> {
     let csv = match req.format.as_str() {
         "csv" => true,
         "json" => false,
@@ -139,7 +139,7 @@ pub async fn export(State(lib): State<AppState>, _me: CurrentUser, Json(req): Js
     }
     let ids = match (req.ids, req.query) {
         (Some(ids), _) => ids,
-        (None, Some(q)) => super::models::ids(State(lib.clone()), _me, Json(q)).await?.0.ids,
+        (None, Some(q)) => super::models::ids(State(lib.clone()), me.clone(), Json(q)).await?.0.ids,
         (None, None) => return Err(ApiError::bad_request("give ids or a query")),
     };
 
@@ -154,7 +154,7 @@ pub async fn export(State(lib): State<AppState>, _me: CurrentUser, Json(req): Js
         }
         let mut first = true;
         for batch in ids.chunks(MAX_ROWS) {
-            let rows = match table_rows(&lib, batch, &req.warnings) {
+            let rows = match table_rows(&lib, &me, batch, &req.warnings) {
                 Ok(rows) => rows,
                 Err(e) => {
                     tracing::warn!("export: {}", e.message);

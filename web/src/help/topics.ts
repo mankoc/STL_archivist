@@ -535,6 +535,13 @@ export const TOPICS: Topic[] = [
         ["Library settings, users, components, backups, compacting, deleting all", "", "", "✓"],
       ] } },
       { p: "Administrators manage accounts on **Settings → Users**: add users with a role, change roles, set a new password, disable or delete accounts. Everyone changes their own password from the menu under their name." },
+      { h: "Showing a user only part of the library" },
+      { p: "An administrator can limit a viewer or editor to the models a filter finds: on the **Library** page set the filters, the search or the folder, then choose **Views → Limit a user to these models…**. The user sees only those models and what belongs to them (files, pictures, tags, creators, folders, counts); the rest is as if it did not exist. An editor can still edit the models they see. Limited users start no jobs, remove nothing, and have no Libraries, Jobs and Duplicates pages." },
+      { list: [
+        "The filter is kept, not the list: a model tagged or added later appears or disappears as the filter says. Prefer a filter for what the user **may** see (the tag `kids`) to one that leaves things out, which shows new models without that tag.",
+        "When a tag, creator, collection, sculptor or library named in the filter is deleted, or a tag or creator is renamed, the user sees nothing until you set the limit again: **Settings → Users** then says *Sees nothing*.",
+        "**Settings → Users** shows what each user sees: **Part of it** opens the Library with their filter, the button beside it gives them the whole library again.",
+      ] },
     ],
   },
   {

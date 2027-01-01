@@ -21,3 +21,9 @@ const RANK = { viewer: 0, editor: 1, admin: 2 } as const;
 export function hasRole(user: User, role: User["role"]): boolean {
   return RANK[user.role] >= RANK[role];
 }
+
+/** Whether `user` starts jobs, removes models and changes what models share (tags, names, libraries):
+ * editors do, but for one limited to part of the library, who only edits the models they see. */
+export function canManage(user: User): boolean {
+  return hasRole(user, "editor") && !user.limited;
+}

@@ -19,6 +19,20 @@ import { currentHash } from "../shell/route";
 import { settingsTab } from "./tabs";
 import { Users } from "./UsersTab";
 
+/** The tabs, by the name in their address. */
+const LABELS: Record<string, string> = {
+  account: "Account",
+  library: "Library",
+  archives: "Archive files",
+  tags: "Tags & names",
+  maintenance: "Maintenance",
+  sidecars: "Sidecars",
+  backups: "Backups & transfer",
+  workers: "Workers",
+  components: "Components",
+  users: "Users",
+};
+
 const LookupsPage = lazy(() => import("../lookups/LookupsPage").then((m) => ({ default: m.LookupsPage })));
 
 export function SettingsPage() {
@@ -27,8 +41,12 @@ export function SettingsPage() {
   const editor = hasRole(user, "editor");
   const components = admin || inDesktopShell();
   const tabs = [
-    "account", "library", "archives", "tags", "maintenance", "sidecars", ...(admin ? ["backups"] : []), "workers",
-    ...(components ? ["components"] : []), ...(admin ? ["users"] : []),
+    "account",
+    // The rest is about the whole library.
+    ...(user.limited ? [] : [
+      "library", "archives", "tags", "maintenance", "sidecars", ...(admin ? ["backups"] : []), "workers",
+      ...(components ? ["components"] : []), ...(admin ? ["users"] : []),
+    ]),
   ];
   const [tab, setTab] = useState(() => settingsTab(location.hash, tabs));
   // A link to another tab (`#/settings/tags`, or `#/lookups` that leads there) while the page shows.
@@ -53,16 +71,9 @@ export function SettingsPage() {
       keepMounted={false}
     >
       <Tabs.List mb="md">
-        <Tabs.Tab value="account">Account</Tabs.Tab>
-        <Tabs.Tab value="library">Library</Tabs.Tab>
-        <Tabs.Tab value="archives">Archive files</Tabs.Tab>
-        <Tabs.Tab value="tags">Tags &amp; names</Tabs.Tab>
-        <Tabs.Tab value="maintenance">Maintenance</Tabs.Tab>
-        <Tabs.Tab value="sidecars">Sidecars</Tabs.Tab>
-        {admin && <Tabs.Tab value="backups">Backups &amp; transfer</Tabs.Tab>}
-        <Tabs.Tab value="workers">Workers</Tabs.Tab>
-        {components && <Tabs.Tab value="components">Components</Tabs.Tab>}
-        {admin && <Tabs.Tab value="users">Users</Tabs.Tab>}
+        {tabs.map((t) => (
+          <Tabs.Tab key={t} value={t}>{LABELS[t]}</Tabs.Tab>
+        ))}
       </Tabs.List>
       <Tabs.Panel value="account">
         <Stack maw={520}>

@@ -130,7 +130,8 @@ Version: 2026.53.11
 - **Sync** — pull another server's library into this one, or push this one to it, with
   folder rules for both sides; after the first sync only the changed rows and new
   thumbnails travel
-- **Users** — viewer, editor and administrator roles; per-user preferences (up to 200 settings of
+- **Users** — viewer, editor and administrator roles; a viewer or editor can be limited to the models a
+  filter finds (*Views → Limit a user to these models…*); per-user preferences (up to 200 settings of
   2 MB in all per user); a sign-in lasts 30 days unused and 90 days at most, a password change
   signs the user out everywhere else, and *Settings → Account → Sign out everywhere else* does
   it on request

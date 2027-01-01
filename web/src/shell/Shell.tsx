@@ -15,7 +15,7 @@ import { onJobEvent, useJobNotices } from "./JobNotices";
 import { UserContext } from "../auth/user";
 import { BrowserPage } from "../browser/BrowserPage";
 import { PAGE_KEYS } from "../browser/shortcuts";
-import { type Page, usePage } from "./route";
+import { hasPage, type Page, usePage } from "./route";
 import { SMALL_SCREEN } from "./screen";
 import { STATUS_BAR_HEIGHT, StatusBar } from "./StatusBar";
 import { CommandPalette } from "./CommandPalette";
@@ -43,7 +43,9 @@ export function Shell({ user }: { user: Schemas["User"] }) {
   const underWay = activeCount(jobs.data);
   const [passwordOpen, password] = useDisclosure(false);
   const [aboutOpen, about] = useDisclosure(false);
-  const [page, setPage] = usePage();
+  const [address, goTo] = usePage();
+  const page = hasPage(address, user.limited) ? address : "library";
+  const setPage = (p: Page) => hasPage(p, user.limited) && goTo(p);
   const [toolsOpen, setToolsOpen] = useState(false);
   // A small screen: every page in one menu (Alt+4 opens it), and no name beside the avatar.
   const small = useMediaQuery(SMALL_SCREEN) ?? false;

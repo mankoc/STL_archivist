@@ -372,7 +372,8 @@ export interface paths {
         };
         /**
          * The event stream: [`ServerEvent`] JSON text frames (job progress and logs,
-         *     library changes). Authenticates like any route (the session cookie works
+         *     library changes; for a user limited to part of the library, no jobs).
+         *     Authenticates like any route (the session cookie works
          *     for browsers, which cannot set headers on a WebSocket); a handshake whose
          *     `Origin` is not this server's is refused.
          */
@@ -519,7 +520,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Queued, running and recently finished jobs, oldest first. */
+        /**
+         * Queued, running and recently finished jobs, oldest first (none for a user limited to part of
+         *     the library: they can name any archive).
+         */
         get: operations["get_jobs"];
         put?: never;
         /**
@@ -1826,6 +1830,28 @@ export interface paths {
          *     administrator cannot be demoted or disabled.
          */
         patch: operations["patch_users_by_id"];
+        trace?: never;
+    };
+    "/api/users/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Limit a viewer or editor to part of the library: the models this filter and search find, as
+         *     the library is at each request. They see nothing of the others, editors change only what they
+         *     see, and neither starts jobs or changes what models share. The `sort` is ignored.
+         */
+        put: operations["put_users_by_id_access"];
+        post?: never;
+        /** Give a user the whole library again. */
+        delete: operations["delete_users_by_id_access"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/views/folder": {
@@ -4215,6 +4241,8 @@ export interface components {
             disabled: boolean;
             /** Format: int64 */
             id: number;
+            /** @description Has only part of the library: the models an administrator's filter finds. */
+            limited: boolean;
             name: string;
             role: components["schemas"]["Role"];
         };
@@ -4224,6 +4252,12 @@ export interface components {
             /** @description A new password; ends the user's sessions. */
             password?: string | null;
             role?: null | components["schemas"]["Role"];
+        };
+        /** @description A user as administrators see them. */
+        UserRow: components["schemas"]["User"] & {
+            access?: null | components["schemas"]["ModelQuery"];
+            /** @description They see no model until the filter is set again: what it names was deleted or renamed. */
+            access_broken: boolean;
         };
         /** @description A component's variant and its download size. */
         VariantSize: {
@@ -8031,7 +8065,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["User"][];
+                    "application/json": components["schemas"]["UserRow"][];
                 };
             };
             403: {
@@ -8144,6 +8178,78 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    put_users_by_id_access: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelQuery"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_users_by_id_access: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

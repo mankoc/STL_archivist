@@ -49,8 +49,8 @@ fn number(v: &Value) -> f64 {
 
 /// Counts, sums and rankings for the Statistics view.
 #[utoipa::path(get, path = "/api/stats/library", tag = "statistics", responses((status = 200, body = LibraryStats)))]
-pub async fn library(State(lib): State<AppState>, _me: CurrentUser) -> Result<Json<LibraryStats>, ApiError> {
-    let s = lib.run(|lib| Ok(lib.db.with(stats::library)?)).await?;
+pub async fn library(State(lib): State<AppState>, me: CurrentUser) -> Result<Json<LibraryStats>, ApiError> {
+    let s = lib.run(move |lib| Ok(me.db(lib).with(stats::library)?)).await?;
     Ok(Json(LibraryStats {
         scalars: s.scalars.iter().map(|(k, v)| (k.to_string(), number(v))).collect(),
         rankings: s
@@ -122,12 +122,12 @@ fn label(key: &str, v: Value) -> String {
 /// How the models spread over one column's values, most frequent first.
 #[utoipa::path(get, path = "/api/stats/column", tag = "statistics", params(ColumnQuery),
     responses((status = 200, body = ColumnStats), (status = 400, body = crate::error::ErrorBody)))]
-pub async fn column(State(lib): State<AppState>, _me: CurrentUser, Query(q): Query<ColumnQuery>) -> Result<Json<ColumnStats>, ApiError> {
+pub async fn column(State(lib): State<AppState>, me: CurrentUser, Query(q): Query<ColumnQuery>) -> Result<Json<ColumnStats>, ApiError> {
     if !COLUMN_KEYS.contains(&q.key.as_str()) {
         return Err(ApiError::bad_request(format!("unknown column {:?}", q.key)));
     }
     let key = q.key.clone();
-    let (raw, total) = lib.run(move |lib| Ok(lib.db.with(|c| stats::column(c, &key, q.top))?)).await?;
+    let (raw, total) = lib.run(move |lib| Ok(me.db(lib).with(|c| stats::column(c, &key, q.top))?)).await?;
     let rows = raw.into_iter().map(|(v, count)| ColumnRow { label: label(&q.key, v), count }).collect();
     Ok(Json(ColumnStats { rows, total }))
 }

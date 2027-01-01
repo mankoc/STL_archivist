@@ -524,7 +524,7 @@ pub async fn serve(lib: Arc<Library>, me: crate::auth::CurrentUser, mut socket: 
             },
             _ = ping.tick() => {
                 // A user disabled, demoted or signed out since connecting gets no more work.
-                if !crate::auth::still_allowed(&lib, &me.token, crate::accounts::Role::Editor).await {
+                if crate::auth::still_allowed(&lib, &me.token, crate::accounts::Role::Editor).await.is_none_or(|u| u.limited) {
                     tracing::info!(user = %me.user.name, "compute worker disconnected: its session no longer allows it");
                     break;
                 }

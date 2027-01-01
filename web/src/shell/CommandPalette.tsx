@@ -35,7 +35,7 @@ export function CommandPalette() {
   });
   const folders = (libraries.data ?? []).flatMap((l) => l.folders.map((f) => ({ library: l.folders.length > 1 ? `${l.name} (${f.name})` : l.name, root: f.root })));
   const found = debounced.length >= 2 && debounced === query.trim() ? (models.data ?? []) : [];
-  const items = paletteItems(user.role, query, folders, found.map((r) => ({ id: r.id, title: r.title ?? "", creator: r.creator })));
+  const items = paletteItems(user, query, folders, found.map((r) => ({ id: r.id, title: r.title ?? "", creator: r.creator })));
 
   const run = async (r: PaletteRun) => {
     if ("go" in r) location.hash = r.go;

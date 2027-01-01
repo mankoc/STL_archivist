@@ -57,6 +57,17 @@ pub struct ModelQuery {
     pub sort: Option<Sort>,
 }
 
+impl ModelQuery {
+    /// The filter and the search as the core takes them; what is not valid is refused.
+    pub fn parts(&self) -> Result<(queries::FilterSpec, queries::Search), ApiError> {
+        if let Some(f) = self.search_fields.iter().find(|f| !queries::SEARCH_FIELDS.contains(&f.as_str())) {
+            return Err(ApiError::bad_request(format!("cannot search in {f:?}")));
+        }
+        let search = queries::Search { text: self.search.clone(), fields: self.search_fields.clone(), fuzzy: self.fuzzy };
+        Ok((self.filter.to_spec()?, search))
+    }
+}
+
 /// The ids of the models found, in order.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct IdList {
@@ -66,26 +77,22 @@ pub struct IdList {
 /// The ids of the models matching the query, in display order.
 #[utoipa::path(post, path = "/api/models/ids", tag = "library", request_body = ModelQuery,
     responses((status = 200, body = IdList), (status = 400, body = crate::error::ErrorBody)))]
-pub async fn ids(State(lib): State<AppState>, _me: CurrentUser, Json(q): Json<ModelQuery>) -> Result<Json<IdList>, ApiError> {
-    let spec = q.filter.to_spec()?;
+pub async fn ids(State(lib): State<AppState>, me: CurrentUser, Json(q): Json<ModelQuery>) -> Result<Json<IdList>, ApiError> {
+    let (spec, search) = q.parts()?;
     if let Some(s) = &q.sort
         && s.column != warnings::IMPORTANCE
         && !queries::SORT_COLUMNS.contains(&s.column.as_str())
     {
         return Err(ApiError::bad_request(format!("cannot sort by {:?}", s.column)));
     }
-    if let Some(f) = q.search_fields.iter().find(|f| !queries::SEARCH_FIELDS.contains(&f.as_str())) {
-        return Err(ApiError::bad_request(format!("cannot search in {f:?}")));
-    }
-    let search = queries::Search { text: q.search, fields: q.search_fields, fuzzy: q.fuzzy };
     let ids = lib
         .run(move |lib| {
             let sort = q.sort.as_ref().map(|s| (s.column.as_str(), s.descending));
             let Some((warnings::IMPORTANCE, descending)) = sort else {
-                return Ok(lib.db.with(|c| queries::table_ids(c, &spec, &search, sort))?);
+                return Ok(me.db(lib).with(|c| queries::table_ids(c, &spec, &search, sort))?);
             };
             let patterns = presupport_patterns(lib)?;
-            Ok(lib.db.with(|c| {
+            Ok(me.db(lib).with(|c| {
                 let ids = queries::table_ids(c, &spec, &search, None)?;
                 warnings::by_importance(c, ids, &spec.warning_codes(), &patterns, descending)
             })?)
@@ -201,13 +208,14 @@ impl From<queries::PageRow> for Row {
     }
 }
 
-/// The table rows of `ids`, with their importance for the warnings `codes` when there are any.
-pub fn table_rows(lib: &Library, ids: &[i64], codes: &[String]) -> Result<Vec<Row>, ApiError> {
-    let mut rows: Vec<Row> = lib.db.with(|c| queries::page_rows(c, ids))?.into_iter().map(Row::from).collect();
+/// The table rows of `ids` that `me` may see, with their importance for the warnings `codes` when
+/// there are any.
+pub fn table_rows(lib: &Library, me: &CurrentUser, ids: &[i64], codes: &[String]) -> Result<Vec<Row>, ApiError> {
+    let mut rows: Vec<Row> = me.db(lib).with(|c| queries::page_rows(c, ids))?.into_iter().map(Row::from).collect();
     let codes: Vec<&str> = codes.iter().filter_map(|c| warnings::code_of(c)).collect();
     if !codes.is_empty() {
         let patterns = presupport_patterns(lib)?;
-        let sizes = lib.db.with(|c| warnings::importance(c, ids, &codes, &patterns))?;
+        let sizes = me.db(lib).with(|c| warnings::importance(c, ids, &codes, &patterns))?;
         rows.iter_mut().for_each(|r| r.warning_importance = sizes.get(&r.id).copied());
     }
     Ok(rows)
@@ -222,11 +230,11 @@ pub struct Rows {
 /// Rows for `ids`, in that order; unknown ids are skipped.
 #[utoipa::path(post, path = "/api/models/rows", tag = "library", request_body = RowsRequest,
     responses((status = 200, body = Rows), (status = 400, body = crate::error::ErrorBody)))]
-pub async fn rows(State(lib): State<AppState>, _me: CurrentUser, Json(req): Json<RowsRequest>) -> Result<Json<Rows>, ApiError> {
+pub async fn rows(State(lib): State<AppState>, me: CurrentUser, Json(req): Json<RowsRequest>) -> Result<Json<Rows>, ApiError> {
     if req.ids.len() > MAX_ROWS {
         return Err(ApiError::bad_request(format!("at most {MAX_ROWS} rows per request")));
     }
-    let rows = lib.run(move |lib| table_rows(lib, &req.ids, &req.warnings)).await?;
+    let rows = lib.run(move |lib| table_rows(lib, &me, &req.ids, &req.warnings)).await?;
     Ok(Json(Rows { rows }))
 }
 

@@ -25,6 +25,13 @@ export function EmptyState({ kind, editor, onClear }: { kind: EmptyKind; editor:
       </Center>
     );
   }
+  if (kind === "limited") {
+    return (
+      <Center p="xl" data-testid="empty-limited">
+        <Text c="dimmed">This account sees part of the library, and no model is in that part now. An administrator chooses it.</Text>
+      </Center>
+    );
+  }
   const first = kind === "no-libraries";
   return (
     <Center p="xl" data-testid={first ? "welcome" : "empty-library"}>

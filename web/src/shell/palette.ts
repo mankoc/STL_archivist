@@ -4,6 +4,7 @@ import { EMPTY } from "../browser/filters";
 import { keyLabel, PAGE_KEYS } from "../browser/shortcuts";
 import { EMPTY_STATE, encodeLibrary } from "../browser/urlState";
 import type { JobRequest } from "../jobs/jobs";
+import { hasPage, pageFromHash } from "./route";
 
 /** What choosing an entry does: go to an address, start a job, or open a model. */
 export type PaletteRun =
@@ -33,10 +34,11 @@ const pageKey = (page: string) => {
   return k ? keyLabel(k.hotkey) : undefined;
 };
 
-/** The pages and settings tabs `role` may open. */
-function pages(role: Role): PaletteItem[] {
+/** The pages and settings tabs `role` may open (`limited`: with part of the library only). */
+function pages(role: Role, limited: boolean): PaletteItem[] {
+  const allowed = (id: string) => hasPage(pageFromHash(`#/${id}`), limited) && !(limited && id.startsWith("settings/"));
   const page = (id: string, label: string, go: string, keywords: string[] = [], least: Role = "viewer"): PaletteItem[] =>
-    at(role, least) ? [{ id: `page:${id}`, group: "Pages", label, run: { go }, keys: pageKey(id), keywords }] : [];
+    at(role, least) && allowed(id) ? [{ id: `page:${id}`, group: "Pages", label, run: { go }, keys: pageKey(id), keywords }] : [];
   return [
     ...page("library", "Library", "#/library", ["models", "browse", "table"]),
     ...page("libraries", "Libraries", "#/libraries", ["folders", "crawl", "patterns"]),
@@ -92,7 +94,7 @@ export function matches(item: PaletteItem, query: string): boolean {
 
 /** The palette's entries for `query`: the library search for it, the models the server found
  *  for it (already matched), then the pages and actions whose words it has. */
-export function paletteItems(role: Role, query: string, folders: CrawlTarget[], models: { id: number; title: string; creator?: string | null }[]): PaletteItem[] {
+export function paletteItems({ role, limited }: { role: Role; limited: boolean }, query: string, folders: CrawlTarget[], models: { id: number; title: string; creator?: string | null }[]): PaletteItem[] {
   const q = query.trim();
   const search: PaletteItem[] = q
     ? [{ id: "search", group: "Search", label: `Search the library for “${q}”`, run: { go: encodeLibrary({ ...EMPTY_STATE, filter: EMPTY, search: q }) } }]
@@ -100,7 +102,7 @@ export function paletteItems(role: Role, query: string, folders: CrawlTarget[], 
   const found: PaletteItem[] = q
     ? models.map((m) => ({ id: `model:${m.id}`, group: "Models", label: m.title || `Model ${m.id}`, description: m.creator ?? undefined, run: { model: m.id } }))
     : [];
-  const rest = [...pages(role), ...actions(role, folders)].filter((i) => !q || matches(i, q));
+  const rest = [...pages(role, limited), ...(limited ? [] : actions(role, folders))].filter((i) => !q || matches(i, q));
   // A page or action the words name comes first (Enter on "jobs" opens Jobs); otherwise Enter searches.
   return [...rest, ...search, ...found];
 }

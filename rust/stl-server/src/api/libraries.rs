@@ -109,8 +109,8 @@ fn folder_exists(lib: &crate::Library, id: i64) -> Result<Folder, ApiError> {
 
 /// Every library with its folders, by name.
 #[utoipa::path(get, path = "/api/libraries", tag = "libraries", responses((status = 200, body = Vec<LibraryInfo>)))]
-pub async fn list(State(lib): State<AppState>, _me: CurrentUser) -> Result<Json<Vec<LibraryInfo>>, ApiError> {
-    let rows = lib.run(|lib| Ok(lib.db.with(libraries::groups)?)).await?;
+pub async fn list(State(lib): State<AppState>, me: CurrentUser) -> Result<Json<Vec<LibraryInfo>>, ApiError> {
+    let rows = lib.run(move |lib| Ok(me.db(lib).with(libraries::groups)?)).await?;
     Ok(Json(rows.into_iter().map(LibraryInfo::from).collect()))
 }
 
@@ -190,8 +190,9 @@ pub async fn change(State(lib): State<AppState>, me: CurrentUser, Path(id): Path
     }
     let info = lib
         .run(move |lib| {
-            library(lib, id)?;
-            lib.db.with_tx(|tx| libraries::rename_group(tx, id, &name))?;
+            let old = library(lib, id)?.name;
+            let new = lib.db.with_tx(|tx| libraries::rename_group(tx, id, &name))?;
+            crate::limits::renamed(lib, &old, &new)?;
             library(lib, id)
         })
         .await?;

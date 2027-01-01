@@ -96,6 +96,11 @@ pub struct User {
     pub name: String,
     pub role: Role,
     pub disabled: bool,
+    /// Has only part of the library: the models an administrator's filter finds.
+    pub limited: bool,
+    /// That filter as stored (a `ModelQuery` as JSON; an administrator's own is not used).
+    #[serde(skip)]
+    pub access: Option<String>,
 }
 
 /// Why an account operation was refused.
@@ -138,14 +143,20 @@ pub fn ensure_schema(conn: &Connection) -> rusqlite::Result<()> {
     if !has_worker {
         conn.execute_batch("ALTER TABLE sessions ADD COLUMN worker INTEGER NOT NULL DEFAULT 0")?;
     }
+    // The filter a user is limited to; an older server ignores it, and shows them everything.
+    let has_access: bool = conn.query_row("SELECT count(*) > 0 FROM pragma_table_info('users') WHERE name = 'access'", [], |r| r.get(0))?;
+    if !has_access {
+        conn.execute_batch("ALTER TABLE users ADD COLUMN access TEXT")?;
+    }
     Ok(())
 }
 
 fn user_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<User> {
-    Ok(User { id: r.get(0)?, name: r.get(1)?, role: Role::parse(&r.get::<_, String>(2)?), disabled: r.get(3)? })
+    let (role, access): (_, Option<String>) = (Role::parse(&r.get::<_, String>(2)?), r.get(4)?);
+    Ok(User { id: r.get(0)?, name: r.get(1)?, role, disabled: r.get(3)?, limited: role != Role::Admin && access.is_some(), access })
 }
 
-const USER_COLS: &str = "id, name, role, disabled";
+const USER_COLS: &str = "id, name, role, disabled, access";
 
 fn clean_name(name: &str) -> Result<String> {
     let name = name.trim();
@@ -257,6 +268,16 @@ pub fn update_user(conn: &Connection, id: i64, role: Option<Role>, disabled: Opt
     get_user(conn, id)
 }
 
+/// Limit a user to the models the filter `access` finds (a `ModelQuery` as JSON), or give them
+/// the whole library again. It goes with a viewer or editor: administrators have all of it.
+pub fn set_access(conn: &Connection, id: i64, access: Option<&str>) -> Result<User> {
+    if access.is_some() && get_user(conn, id)?.role == Role::Admin {
+        return Err(AccountError::Invalid("an administrator has the whole library: give the user another role first".into()));
+    }
+    conn.execute("UPDATE users SET access = ?2 WHERE id = ?1", params![id, access])?;
+    get_user(conn, id)
+}
+
 /// Delete a user with their sessions and settings; the last administrator stays.
 pub fn delete_user(conn: &Connection, id: i64) -> Result<()> {
     let user = get_user(conn, id)?;
@@ -299,7 +320,7 @@ pub fn authenticate(conn: &Connection, name: &str, password: &str) -> Result<Opt
         .query_row(
             &format!("SELECT {USER_COLS}, password_hash FROM users WHERE name = ?1"),
             [name.trim()],
-            |r| Ok((user_from_row(r)?, r.get(4)?)),
+            |r| Ok((user_from_row(r)?, r.get("password_hash")?)),
         )
         .optional()?;
     match row {
@@ -369,10 +390,10 @@ fn live_session(conn: &Connection, token: &str, worker_ok: bool) -> Result<Optio
     let t = now();
     let row: Option<(User, i64, bool, i64)> = conn
         .query_row(
-            "SELECT u.id, u.name, u.role, u.disabled, s.last_used, s.worker, s.created_at FROM sessions s \
+            "SELECT u.id, u.name, u.role, u.disabled, u.access, s.last_used, s.worker, s.created_at FROM sessions s \
              JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?1",
             [&hash],
-            |r| Ok((user_from_row(r)?, r.get(4)?, r.get(5)?, r.get(6)?)),
+            |r| Ok((user_from_row(r)?, r.get(5)?, r.get(6)?, r.get(7)?)),
         )
         .optional()?;
     let Some((user, last_used, worker, created_at)) = row else { return Ok(None) };
