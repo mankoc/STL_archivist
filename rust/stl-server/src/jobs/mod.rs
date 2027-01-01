@@ -36,7 +36,7 @@ use finders::*;
 use sidecars::*;
 use transfer::*;
 use upkeep::*;
-pub use request::JobRequest;
+pub use request::{ArchiveNames, JobRequest};
 pub use result::*;
 
 /// Finished jobs kept for listing.
@@ -619,6 +619,7 @@ fn run(lib: &Library, job: &Job) -> Result<String, String> {
         JobRequest::DeleteFiles { ids } => delete_files(lib, job, &ids),
         JobRequest::CheckSupports { ids } => check_supports(lib, job, &ids),
         JobRequest::RemoveArchiveFiles { id, names, check_supports } => remove_archive_files(lib, job, id, &names, check_supports),
+        JobRequest::RemoveFilesFromArchives { archives, check_supports } => remove_files_from_archives(lib, job, &archives, check_supports),
         JobRequest::RenameFiles { ids } => rename_files(lib, job, &ids),
         JobRequest::SortFiles { ids, target_dir, pattern, missing } => {
             sort_files(lib, job, &ids, &target_dir, &pattern, missing.as_deref().unwrap_or(stl_core::sort_files::UNKNOWN))

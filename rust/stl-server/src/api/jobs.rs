@@ -15,6 +15,9 @@ use crate::auth::{CurrentUser, SameOriginUpgrade};
 use crate::jobs::{JobInfo, JobRequest, ServerEvent};
 use crate::{ApiError, AppState};
 
+/// The largest job request: `remove_files_from_archives` names every file, of thousands of archives.
+pub const MAX_REQUEST_BYTES: usize = 64 * 1024 * 1024;
+
 /// Queued, running and recently finished jobs, oldest first.
 #[utoipa::path(get, path = "/api/jobs", tag = "jobs", responses((status = 200, body = Vec<JobInfo>)))]
 pub async fn list(State(lib): State<AppState>, _me: CurrentUser) -> Json<Vec<JobInfo>> {

@@ -45,6 +45,7 @@ export function useModelActions({ open, edit }: Pick<Overlays, "open" | "edit">)
     queueJob: (body, what) => void queueJob(body, what),
     sortFiles: () => open({ kind: "sort" }),
     renameFiles: () => open({ kind: "rename" }),
+    removePresupported: () => open({ kind: "removePresupported" }),
     deleteFiles: () => open({ kind: "confirmDelete" }),
     remove: () => open({ kind: "confirmRemove" }),
     export: (ids) => open({ kind: "export", ids }),

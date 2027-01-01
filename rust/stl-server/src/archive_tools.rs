@@ -334,8 +334,7 @@ fn put_in_place(new: &Path, file: &Path, kept: PathBuf) -> Result<(), String> {
 /// is logged. Files of other types cannot be checked, and one not taken for presupported was
 /// chosen for another reason: both go.
 fn without_supports(lib: &Library, ctl: &Control, log: &dyn Fn(String), path: &str, names: &[String], (marks, settings, opts): (&Marks, &LibrarySettings, &Options)) -> Result<HashSet<String>, String> {
-    let presupported = |n: &str| !marks.dismissed.contains(n) && (marks.found.contains_key(n) || rules::looks_presupported(n, &opts.patterns));
-    let asked: HashSet<&str> = names.iter().map(String::as_str).filter(|n| rules::is_stl(n) && presupported(n)).collect();
+    let asked: HashSet<&str> = names.iter().map(String::as_str).filter(|n| rules::is_stl(n) && marks.presupported(n, &opts.patterns)).collect();
     if asked.is_empty() {
         return Ok(HashSet::new());
     }
@@ -367,8 +366,9 @@ fn without_supports(lib: &Library, ctl: &Control, log: &dyn Fn(String), path: &s
 /// hash, warnings, the images made from the files). The whole archive as it was always goes to
 /// the trash folder, whatever *use trash folder* says of deleted archives. Needs that folder and
 /// *allow archive edit* in the library settings. `check`: presupported files in which no supports
-/// are seen stay ([`without_supports`]). Returns the archive's path and what was done.
-pub fn remove_archive_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), id: i64, names: &[String], check: bool) -> Result<(String, String), String> {
+/// are seen stay ([`without_supports`]). Returns the archive's path, how many files were removed, and
+/// what was done. A total that `ctl` has already, for several archives, stays.
+pub fn remove_archive_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), id: i64, names: &[String], check: bool) -> Result<(String, usize, String), String> {
     let settings = LibrarySettings::load(&lib.config.data_dir);
     if !settings.allow_archive_edit() {
         return Err("removing files from archives is not allowed in Settings → Archive files".into());
@@ -395,7 +395,7 @@ pub fn remove_archive_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), 
     let names: Vec<String> = names.iter().filter(|n| !keep.contains(*n)).cloned().collect();
     let kept_note = if keep.is_empty() { String::new() } else { format!("; {} kept, without supports seen (see the log)", keep.len()) };
     if names.is_empty() {
-        return Ok((path, format!("0 file(s) removed{kept_note}")));
+        return Ok((path, 0, format!("0 file(s) removed{kept_note}")));
     }
 
     // Beside the archive, so that taking its place is a rename; no archive by its name, so
@@ -404,6 +404,9 @@ pub fn remove_archive_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), 
     new.push(stl_core::archive::edit::UNFINISHED);
     let new = PathBuf::from(new);
     log(format!("Writing {} without {} file(s)…", file_name(&path), names.len()));
+    if ctl.progress().1 == 0 {
+        ctl.set_total((md.len() / stl_core::archive::edit::MB).max(1));
+    }
     let files = stl_core::archive::edit::remove_members(&file, &names, &new, ctl).map_err(|e| if ctl.is_stopped() { "nothing was removed".to_string() } else { e })?;
     let size = std::fs::metadata(&new).map_or(0, |m| m.len());
     let placed = (|| {
@@ -432,7 +435,7 @@ pub fn remove_archive_files(lib: &Library, ctl: &Control, log: &dyn Fn(String), 
     lib.drop_thumbs(&drops.unwrap_or_default()).map_err(db_err)?;
     opts.patterns.gave_up().into_iter().for_each(log);
     let mb = |n: u64| format!("{:.1} MB", n as f64 / (1 << 20) as f64);
-    Ok((path, format!("{} file(s) removed, {} before, {} now{kept_note}", names.len(), mb(md.len()), mb(size))))
+    Ok((path, names.len(), format!("{} file(s) removed, {} before, {} now{kept_note}", names.len(), mb(md.len()), mb(size))))
 }
 
 /// Delete Files: move each archive to the trash folder (or delete it), then

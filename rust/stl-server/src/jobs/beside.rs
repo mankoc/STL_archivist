@@ -85,6 +85,7 @@ impl Needs {
             J::UpdateFolders { folders } => only(places(folders.clone())),
             J::Rescan { ids } | J::GenerateThumbnails { ids, .. } | J::CheckSupports { ids } | J::DeleteFiles { ids } => only(models(ids)),
             J::RemoveArchiveFiles { id, .. } => only(models(&[*id])),
+            J::RemoveFilesFromArchives { archives, .. } => only(models(&archives.iter().map(|a| a.id).collect::<Vec<_>>())),
             J::AiFill { ids, .. } | J::AiTag { ids, .. } => Needs { scope: models(ids), ai: true },
             J::AiCheck { .. } | J::AiFields { .. } | J::AiPattern { .. } | J::AiSuggest { .. } => Needs { scope: Scope::Nothing, ai: true },
             J::FindContentDuplicates { .. }

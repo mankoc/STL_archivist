@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// Files in a model's archive.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ArchiveNames {
+    /// The model.
+    pub id: i64,
+    /// The files, as `/api/models/{id}/archive-files` lists them.
+    pub names: Vec<String>,
+}
+
 /// What to run. Crawl settings not given here come from the library's
 /// `settings.json`, as in the desktop app.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -221,6 +231,13 @@ pub enum JobRequest {
         #[serde(default)]
         check_supports: bool,
     },
+    /// `remove_archive_files` for several models (administrators), one archive after the other. An
+    /// archive that cannot be changed stays as it is; the log names it and why.
+    RemoveFilesFromArchives {
+        archives: Vec<ArchiveNames>,
+        #[serde(default)]
+        check_supports: bool,
+    },
     /// Ask the AI tagger for one model's tags and metadata; nothing is saved
     /// (save the reviewed result with `/api/ai/commit/{id}`).
     AiSuggest {
@@ -334,6 +351,7 @@ impl JobRequest {
             | JobRequest::FindMoved { ids }
             | JobRequest::SearchFolder { ids, .. } => ids.clear(),
             JobRequest::RemoveArchiveFiles { names, .. } => names.clear(),
+            JobRequest::RemoveFilesFromArchives { archives, .. } => archives.clear(),
             _ => {}
         }
         brief
@@ -361,6 +379,7 @@ impl JobRequest {
             JobRequest::CheckSupports { .. } => "check_supports",
             JobRequest::DeleteFiles { .. } => "delete_files",
             JobRequest::RemoveArchiveFiles { .. } => "remove_archive_files",
+            JobRequest::RemoveFilesFromArchives { .. } => "remove_files_from_archives",
             JobRequest::SortFiles { .. } => "sort_files",
             JobRequest::RenameFiles { .. } => "rename_files",
             JobRequest::RelocateLibrary { .. } => "relocate_library",
@@ -403,6 +422,7 @@ impl JobRequest {
             | J::ClearLibrary { .. }
             | J::InstallComponents { .. }
             | J::RemoveArchiveFiles { .. }
+            | J::RemoveFilesFromArchives { .. }
             | J::RemoveComponents { .. } => Role::Admin,
             J::AiCheck { .. }
             | J::AiFields { .. }
@@ -466,6 +486,7 @@ impl JobRequest {
 
     /// Reject arguments the job would refuse anyway, before queueing it.
     pub fn validate(&self) -> Result<(), String> {
+        let bad_names = |names: &[String]| names.is_empty() || names.iter().any(|n| n.is_empty() || n.len() > 4096);
         match self {
             JobRequest::FindContentDuplicates { threshold } if !(*threshold > 0.0 && *threshold <= 1.0) => {
                 Err("threshold must be above 0 and at most 1".into())
@@ -501,8 +522,9 @@ impl JobRequest {
             {
                 Err("no records given".into())
             }
-            JobRequest::RemoveArchiveFiles { names, .. } if names.is_empty() || names.iter().any(|n| n.is_empty() || n.len() > 4096) => {
-                Err("names: the files to remove, as the archive lists them".into())
+            JobRequest::RemoveArchiveFiles { names, .. } if bad_names(names) => Err("names: the files to remove, as the archive lists them".into()),
+            JobRequest::RemoveFilesFromArchives { archives, .. } if archives.is_empty() || archives.iter().any(|a| bad_names(&a.names)) => {
+                Err("archives: the models, each with the names of the files to remove, as its archive lists them".into())
             }
             JobRequest::FindImageDuplicates { method, max_distance, threshold, max_models } => {
                 if method != "dhash" && method != "clip" {

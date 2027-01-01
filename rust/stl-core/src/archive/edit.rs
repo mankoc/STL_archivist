@@ -18,7 +18,7 @@ use crate::control::Control;
 pub const UNFINISHED: &str = ".stlarchivist-tmp";
 
 /// Progress is told in megabytes of the archive read.
-const MB: u64 = 1 << 20;
+pub const MB: u64 = 1 << 20;
 
 /// The archive read: it reports the progress, and fails once a stop is requested.
 pub(super) struct Watched<'a> {
@@ -90,7 +90,8 @@ fn split(members: Vec<ArchiveMember>, names: &HashSet<&str>) -> Result<(Vec<Arch
 
 /// Write the archive at `path` without the members `names` to a new file at `dest` (one there
 /// is overwritten), and give the members left. All entries of a name go; so do the entries of
-/// folders left empty. An error (or a stop) leaves no file at `dest`; `path` is only read.
+/// folders left empty. An error (or a stop) leaves no file at `dest`; `path` is only read. The
+/// progress advances by each [`MB`] read; its total is the caller's to set.
 pub fn remove_members(path: &Path, names: &[String], dest: &Path, ctl: &Control) -> Result<Vec<ArchiveMember>, String> {
     let kind = extension(path);
     let text = |e: ArchiveError| e.to_string();
@@ -111,7 +112,6 @@ pub fn remove_members(path: &Path, names: &[String], dest: &Path, ctl: &Control)
 
 fn write(path: &Path, kind: &str, gone: &HashSet<String>, dest: &Path, ctl: &Control) -> Result<(), ArchiveError> {
     let file = File::open(path)?;
-    ctl.set_total((file.metadata()?.len() / MB).max(1));
     let mut old = BufReader::with_capacity(MB as usize, Watched { file, ctl, untold: 0 });
     let out = BufWriter::with_capacity(MB as usize, File::create(dest)?);
     let out = match kind {

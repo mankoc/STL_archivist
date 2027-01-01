@@ -74,6 +74,7 @@ const KIND_LABEL: Record<string, string> = {
   check_supports: "Check for supports",
   delete_files: "Delete files",
   remove_archive_files: "Remove files from an archive",
+  remove_files_from_archives: "Remove files from archives",
   sort_files: "Sort files",
   rename_files: "Rename files",
   ai_suggest: "AI suggestion",

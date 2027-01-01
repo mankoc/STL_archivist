@@ -18,7 +18,8 @@ use crate::archive_tools::WarningDetails;
 use crate::accounts::Role;
 use crate::auth::CurrentUser;
 use crate::library_settings::LibrarySettings;
-use crate::{ApiError, AppState};
+use crate::{ApiError, AppState, Library};
+use super::edit::IdsRequest;
 
 /// A model file in an archive.
 #[derive(Serialize, ToSchema)]
@@ -54,6 +55,14 @@ pub struct ArchiveFile {
     pub supports_found: bool,
 }
 
+/// The library's presupport patterns; the built-in ones when a saved one is not valid.
+fn presupport_patterns(lib: &Library) -> Result<PresupportPatterns, ApiError> {
+    let settings = LibrarySettings::load(&lib.config.data_dir);
+    PresupportPatterns::new(Some(&settings.presupport_patterns()))
+        .or_else(|_| PresupportPatterns::new::<&str>(None))
+        .map_err(|e| ApiError::internal(e.to_string()))
+}
+
 /// Every file inside the model's archive (name, size, CRC-32), as the last
 /// crawl or rescan read the archive's catalog; empty until then.
 #[utoipa::path(get, path = "/api/models/{id}/archive-files", tag = "library", params(("id" = i64, Path)),
@@ -62,11 +71,7 @@ pub async fn archive_files(State(lib): State<AppState>, _me: CurrentUser, Path(i
     let files = lib
         .run(move |lib| {
             let (rows, marks) = lib.db.with(|c| Ok::<_, rusqlite::Error>((model_views::archive_files(c, id)?, supports::marks(c, id)?)))?;
-            let settings = LibrarySettings::load(&lib.config.data_dir);
-            // A saved pattern that is not valid: the built-in ones.
-            let patterns = PresupportPatterns::new(Some(&settings.presupport_patterns()))
-                .or_else(|_| PresupportPatterns::new::<&str>(None))
-                .map_err(|e| ApiError::internal(e.to_string()))?;
+            let patterns = presupport_patterns(lib)?;
             let file = |(name, size, crc): (String, Option<i64>, i64)| ArchiveFile {
                 presupported: rules::looks_presupported(&name, &patterns) || marks.found.contains_key(&name),
                 not_presupported: marks.dismissed.contains(&name),
@@ -79,6 +84,61 @@ pub async fn archive_files(State(lib): State<AppState>, _me: CurrentUser, Path(i
         })
         .await?;
     Ok(Json(files))
+}
+
+/// A presupported file in an archive.
+#[derive(Serialize, ToSchema)]
+pub struct PresupportedFile {
+    /// The member's name in the archive (`/` separators).
+    pub name: String,
+    /// Uncompressed size, when the archive records it.
+    pub size: Option<i64>,
+}
+
+/// An archive with presupported `.stl` files.
+#[derive(Serialize, ToSchema)]
+pub struct PresupportedArchive {
+    /// The model.
+    pub id: i64,
+    pub archive_path: String,
+    /// Its presupported `.stl` files, by name.
+    pub files: Vec<PresupportedFile>,
+    /// Every model file in the archive is presupported: none without supports is left once these go.
+    pub only_presupported: bool,
+}
+
+/// The presupported `.stl` files of the models that have the presupport warning, for
+/// `remove_files_from_archives`. Left out: models without the warning or whose archive is missing,
+/// and files marked as not presupported.
+#[utoipa::path(post, path = "/api/models/presupported-files", tag = "library", request_body = IdsRequest,
+    responses((status = 200, body = Vec<PresupportedArchive>), (status = 400, body = crate::error::ErrorBody)))]
+pub async fn presupported_files(State(lib): State<AppState>, _me: CurrentUser, Json(req): Json<IdsRequest>) -> Result<Json<Vec<PresupportedArchive>>, ApiError> {
+    if req.ids.len() > 100_000 {
+        return Err(ApiError::bad_request("at most 100000 models"));
+    }
+    let archives = lib
+        .run(move |lib| {
+            let patterns = presupport_patterns(lib)?;
+            let mut out = Vec::new();
+            for (id, archive_path) in lib.db.with(|c| stl_core::storage::warnings::presupported_models(c, &req.ids))? {
+                let (mut rows, marks) = lib.db.with(|c| Ok::<_, rusqlite::Error>((model_views::archive_files(c, id)?, supports::marks(c, id)?)))?;
+                rows.retain(|(name, ..)| rules::is_printable(name));
+                // All entries of a name go together.
+                rows.dedup_by(|b, a| a.0 == b.0);
+                let printable = rows.len();
+                rows.retain(|(name, ..)| marks.presupported(name, &patterns));
+                let only_presupported = rows.len() == printable;
+                // Not the slicer projects.
+                rows.retain(|(name, ..)| name.to_lowercase().ends_with(".stl"));
+                if !rows.is_empty() {
+                    let files = rows.into_iter().map(|(name, size, _)| PresupportedFile { name, size }).collect();
+                    out.push(PresupportedArchive { id, archive_path, files, only_presupported });
+                }
+            }
+            Ok::<_, ApiError>(out)
+        })
+        .await?;
+    Ok(Json(archives))
 }
 
 /// Files that look presupported and are not.

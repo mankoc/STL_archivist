@@ -11,6 +11,8 @@ Notes up to 2026.53.2 were shortened on 2026-12-30. Their full text, with every 
 - **Image column of any size:** drag its header's right edge to make the thumbnails and rows larger or smaller. The browser
   remembers it.
 - **Outdated warnings say so:** a presupport or nested archive warning that no file matches any more is shown as out of date.
+- **Remove presupported files from many archives at once:** select the models, then *Actions → Remove presupported
+  files…*. A dialog lists each archive's files, to untick or look at in the model viewer, and one job removes them.
 
 ## 2026.53.9 — 2026-12-31
 

@@ -3094,6 +3094,50 @@
         }
       }
     },
+    "/api/models/presupported-files": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The presupported `.stl` files of the models that have the presupport warning, for\n`remove_files_from_archives`. Left out: models without the warning or whose archive is missing,\nand files marked as not presupported.",
+        "operationId": "post_models_presupported_files",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PresupportedArchive"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/models/print": {
       "post": {
         "tags": [
@@ -5732,6 +5776,29 @@
           }
         }
       },
+      "ArchiveNames": {
+        "type": "object",
+        "description": "Files in a model's archive.",
+        "required": [
+          "id",
+          "names"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The model."
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The files, as `/api/models/{id}/archive-files` lists them."
+          }
+        },
+        "additionalProperties": false
+      },
       "AuthStatus": {
         "type": "object",
         "description": "What a client needs to know before signing in.",
@@ -8337,6 +8404,31 @@
           },
           {
             "type": "object",
+            "description": "`remove_archive_files` for several models (administrators), one archive after the other. An\narchive that cannot be changed stays as it is; the log names it and why.",
+            "required": [
+              "archives",
+              "kind"
+            ],
+            "properties": {
+              "archives": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ArchiveNames"
+                }
+              },
+              "check_supports": {
+                "type": "boolean"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "remove_files_from_archives"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Ask the AI tagger for one model's tags and metadata; nothing is saved\n(save the reviewed result with `/api/ai/commit/{id}`).",
             "required": [
               "id",
@@ -9965,6 +10057,58 @@
           }
         },
         "additionalProperties": false
+      },
+      "PresupportedArchive": {
+        "type": "object",
+        "description": "An archive with presupported `.stl` files.",
+        "required": [
+          "id",
+          "archive_path",
+          "files",
+          "only_presupported"
+        ],
+        "properties": {
+          "archive_path": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PresupportedFile"
+            },
+            "description": "Its presupported `.stl` files, by name."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The model."
+          },
+          "only_presupported": {
+            "type": "boolean",
+            "description": "Every model file in the archive is presupported: none without supports is left once these go."
+          }
+        }
+      },
+      "PresupportedFile": {
+        "type": "object",
+        "description": "A presupported file in an archive.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The member's name in the archive (`/` separators)."
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Uncompressed size, when the archive records it."
+          }
+        }
       },
       "PreviewFolder": {
         "type": "object",

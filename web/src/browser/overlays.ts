@@ -16,6 +16,8 @@ export type Overlay =
   | { kind: "aiCheck"; ids: number[]; editing?: number }
   | { kind: "confirmRemove" }
   | { kind: "confirmDelete" }
+  /** The presupported files of the selected models' archives, to remove them. */
+  | { kind: "removePresupported" }
   | { kind: "sort" }
   | { kind: "rename" }
   /** The right-click menu: where, and the models it acts on. */

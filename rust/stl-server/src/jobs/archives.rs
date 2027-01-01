@@ -92,9 +92,51 @@ pub(super) fn delete_files(lib: &Library, job: &Job, ids: &[i64]) -> Result<Stri
 /// Take files out of a model's archive.
 pub(super) fn remove_archive_files(lib: &Library, job: &Job, id: i64, names: &[String], check: bool) -> Result<String, String> {
     let log = |line: String| lib.job_log(job, line);
-    let (path, summary) = crate::archive_tools::remove_archive_files(lib, &job.ctl, &log, id, names, check)?;
+    let (path, _, summary) = crate::archive_tools::remove_archive_files(lib, &job.ctl, &log, id, names, check)?;
     job.touch_sidecars([path]);
     Ok(summary)
+}
+
+/// Take files out of several models' archives, one after the other. One that fails stays as it is,
+/// and the others go on.
+pub(super) fn remove_files_from_archives(lib: &Library, job: &Job, archives: &[ArchiveNames], check: bool) -> Result<String, String> {
+    let log = |line: String| lib.job_log(job, line);
+    let ids: Vec<i64> = archives.iter().map(|a| a.id).collect();
+    let paths = lib.db.with(|c| storage::model_editor::archive_paths(c, &ids)).map_err(db_err)?;
+    // The progress after each archive, in megabytes of all of them.
+    let size = |id: &i64| paths.get(id).and_then(|p| std::fs::metadata(stl_core::relpath::on_disk(p)).ok()).map_or(0, |m| m.len());
+    let after: Vec<u64> = ids.iter().scan(0, |sum, id| {
+        *sum += size(id);
+        Some(*sum / stl_core::archive::edit::MB)
+    }).collect();
+    job.ctl.set_total(after.last().map_or(1, |all| (*all).max(1)));
+    let (mut files, mut changed, mut failed) = (0, 0, Vec::new());
+    for (k, (archive, after)) in archives.iter().zip(after).enumerate() {
+        if job.stopped() {
+            break;
+        }
+        update(job, |i| i.phase = Some(format!("Archive {} of {}", k + 1, archives.len())));
+        match crate::archive_tools::remove_archive_files(lib, &job.ctl, &log, archive.id, &archive.names, check) {
+            Ok((path, removed, summary)) => {
+                log(format!("{path}: {summary}"));
+                files += removed;
+                changed += usize::from(removed > 0);
+                job.touch_sidecars([path]);
+            }
+            Err(e) => failed.push(format!("{}: {e}", paths.get(&archive.id).cloned().unwrap_or_else(|| format!("model {}", archive.id)))),
+        }
+        // What is removed is not read, nor is an archive that fails.
+        job.ctl.advance(after.saturating_sub(job.ctl.progress().0));
+    }
+    // At the end, where a log cut short still has them.
+    failed.iter().for_each(|f| log(format!("ERROR {f}")));
+    if changed == 0
+        && let Some(first) = failed.first()
+    {
+        return Err(format!("{} archive(s) failed (see the log): {first}", failed.len()));
+    }
+    let failures = if failed.is_empty() { String::new() } else { format!(", {} failed (see the log)", failed.len()) };
+    Ok(format!("{files} file(s) removed from {changed} of {} archive(s){failures}", archives.len()))
 }
 
 /// Sort Files: plan, move every archive or none, then point the records at

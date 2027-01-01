@@ -166,6 +166,12 @@ impl Marks {
         !self.dismissed.contains(name) && (by_name || self.found.contains_key(name))
     }
 
+    /// Whether the file `name` counts as presupported: it looks so, or supports were found in it, and
+    /// nobody said that it is not.
+    pub fn presupported(&self, name: &str, patterns: &PresupportPatterns) -> bool {
+        self.count(name, looks_presupported(name, patterns))
+    }
+
     /// Without what was found in files that are others now, in an archive with the files `members`.
     pub fn current(&self, members: &[crate::archive::ArchiveMember]) -> Marks {
         let mut marks = self.clone();
