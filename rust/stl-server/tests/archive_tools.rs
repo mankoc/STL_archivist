@@ -533,6 +533,70 @@ async fn presupported_files_without_supports_can_stay() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn presupported_files_of_several_archives_go_in_one_job() {
+    let lib = empty_library();
+    let (admin, ed) = (lib.user("admin", Role::Admin), lib.user("ed", Role::Editor));
+    let root = lib.dir.path().join("archives");
+    let stl: &[u8] = b"solid s\nendsolid\n";
+    let large = [stl, &vec![b' '; 3 << 20]].concat();
+    // Dragon has both kinds, Elf only presupported files, Gone is no longer on disk, and Knight has none.
+    write_zip(&root.join("Dragon.zip"), &[("sup/arm.stl", stl), ("sup/arm.lys", b"project"), ("leg_supported.stl", &large), ("tail_supported.stl", stl), ("arm.stl", stl)]);
+    write_zip(&root.join("Elf.zip"), &[("elf_supported.stl", stl), ("elf.png", &png([200, 0, 0]))]);
+    write_zip(&root.join("Gone.zip"), &[("gone_supported.stl", stl), ("gone.stl", stl)]);
+    write_zip(&root.join("Knight.zip"), &[("knight.stl", stl)]);
+    run(&lib, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy()})).await;
+    let id = |name: &str| scalar::<i64>(&lib, &format!("SELECT id FROM models WHERE rel_path = '{name}.zip'"));
+    let (dragon, elf, gone, knight) = (id("Dragon"), id("Elf"), id("Gone"), id("Knight"));
+    let marked = json!({"names": ["tail_supported.stl"], "marked": true});
+    assert_eq!(call(&lib.state, "POST", &format!("/api/models/{dragon}/not-presupported"), Some(&ed), Some(marked)).await.status, StatusCode::NO_CONTENT);
+    lib.state.db.with(|c| c.execute("UPDATE models SET is_missing = 1 WHERE id = ?1", [gone])).unwrap();
+
+    // The files, of the models that have any: no false positives, no slicer projects.
+    let mut events = lib.state.jobs.events.subscribe();
+    let ids = json!({"ids": [knight, gone, elf, dragon]});
+    let r = call(&lib.state, "POST", "/api/models/presupported-files", Some(&ed), Some(ids)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let found = r.json();
+    let seen: Vec<(i64, Vec<&str>, bool)> = found.as_array().unwrap().iter().map(|a| {
+        let names = a["files"].as_array().unwrap().iter().map(|f| f["name"].as_str().unwrap()).collect();
+        (a["id"].as_i64().unwrap(), names, a["only_presupported"].as_bool().unwrap())
+    }).collect();
+    assert_eq!(seen, [(dragon, vec!["leg_supported.stl", "sup/arm.stl"], false), (elf, vec!["elf_supported.stl"], true)]);
+    assert!(found[0]["archive_path"].as_str().unwrap().ends_with("Dragon.zip"), "{found}");
+    assert_eq!(found[0]["files"][0]["size"], large.len());
+    assert!(events.try_recv().is_err(), "a look changes nothing");
+
+    let trash = lib.dir.path().join("trash");
+    std::fs::write(lib.dir.path().join("settings.json"), json!({"allow_archive_edit": true, "trash_folder_path": trash.to_string_lossy()}).to_string()).unwrap();
+    let remove = |archives: Value| json!({"kind": "remove_files_from_archives", "archives": archives});
+    let both = json!({"id": dragon, "names": ["leg_supported.stl", "sup/arm.stl"]});
+    let status = async |token: &str, body: Value| call(&lib.state, "POST", "/api/jobs", Some(token), Some(body)).await.status;
+    assert_eq!(status(&ed, remove(json!([both]))).await, StatusCode::FORBIDDEN);
+    assert_eq!(status(&admin, remove(json!([]))).await, StatusCode::BAD_REQUEST);
+    assert_eq!(status(&admin, remove(json!([both, {"id": elf, "names": []}]))).await, StatusCode::BAD_REQUEST);
+
+    // Knight has no such file: it stays as it is, and the archives after it are still done.
+    let knight_before = std::fs::read(root.join("Knight.zip")).unwrap();
+    let wrong = json!({"id": knight, "names": ["other.stl"]});
+    let v = run(&lib, &admin, remove(json!([wrong, both, {"id": elf, "names": ["elf_supported.stl"]}]))).await;
+    assert_eq!(v["job"]["message"], "3 file(s) removed from 2 of 3 archive(s), 1 failed (see the log)");
+    assert_eq!((&v["job"]["done"], &v["job"]["total"]), (&json!(3), &json!(3)), "megabytes of all the archives, though what goes is not read");
+    let last = v["log"].as_array().unwrap().last().unwrap().as_str().unwrap();
+    assert!(last.starts_with("ERROR ") && last.contains("Knight.zip: “other.stl” is not in the archive"), "{v}");
+    let left = |name: &str| stl_core::archive::list_members(&root.join(name)).unwrap().into_iter().map(|m| m.name).collect::<Vec<_>>();
+    assert_eq!(left("Dragon.zip"), ["sup/arm.lys", "tail_supported.stl", "arm.stl"]);
+    assert_eq!(left("Elf.zip"), ["elf.png"]);
+    assert!(std::fs::read(root.join("Knight.zip")).unwrap() == knight_before);
+    assert!(trash.join("Dragon.zip").is_file() && trash.join("Elf.zip").is_file() && !trash.join("Knight.zip").exists());
+    assert_eq!(scalar::<i64>(&lib, "SELECT count(*) FROM models WHERE warning LIKE '%presupported%' AND is_missing IS NOT 1"), 0);
+
+    // All of them failed: so did the job.
+    let v = finish(&lib, &admin, remove(json!([wrong]))).await;
+    assert_eq!(v["job"]["state"], "failed", "{v}");
+    assert!(v["job"]["message"].as_str().unwrap().starts_with("1 archive(s) failed (see the log): "), "{v}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn sort_files_by_pattern() {
     let lib = empty_library();
     let ed = lib.user("ed", Role::Editor);

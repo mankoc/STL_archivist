@@ -19,6 +19,7 @@ import { type ModelActionHandlers, ModelActionItems } from "./ModelActions";
 import { COLUMNS, type Query } from "./ModelTable";
 import { editingId, shown } from "./overlays";
 import { PointerMenu } from "./PointerMenu";
+import { RemovePresupportedModal } from "./RemovePresupportedModal";
 import { RenameModal } from "./RenameModal";
 import type { Selection } from "./selection";
 import { ShortcutsModal } from "./ShortcutsModal";
@@ -80,6 +81,7 @@ export function BrowserOverlays({ overlays, active, editor, actions, selection, 
         />
       )}
       {overlay?.kind === "sort" && <SortModal ids={selected} opened onClose={close("sort")} />}
+      {overlay?.kind === "removePresupported" && <RemovePresupportedModal ids={selected} onClose={close("removePresupported")} />}
       {overlay?.kind === "rename" && <RenameModal ids={selected} onClose={close("rename")} />}
       {overlay?.kind === "export" && (
         <ExportModal

@@ -414,6 +414,38 @@ test("check models for supports", async () => {
   await expect(page.getByText(/1 file\(s\) of 1 model\(s\) checked: 0 with supports/).first()).toBeVisible();
 });
 
+test("remove the presupported files of the selected models", async () => {
+  await page.goto("/#/library");
+  await rows().filter({ hasText: "Knight" }).first().click();
+  await rows().filter({ hasText: "Orc" }).first().click({ modifiers: ["Control"] });
+  await page.getByTestId("actions-menu").click();
+  await page.getByTestId("remove-presupported").click();
+  const dialog = page.getByTestId("remove-presupported-modal");
+  await expect(dialog.getByTestId("presupported-summary")).toContainText("1 file");
+  await expect(dialog.getByTestId("presupported-summary")).toContainText("1 selected model without such files");
+  const tree = dialog.getByTestId("presupported-tree");
+  await expect(tree).toContainText("Orc.zip");
+  const file = tree.getByRole("checkbox", { name: "Select orc_supported.stl" });
+  await expect(file).toBeChecked();
+  // The viewer opens over the dialog, and Esc closes the viewer alone.
+  await tree.getByRole("button", { name: "View Orc.zip" }).click();
+  await expect(page.getByTestId("model-viewer")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("model-viewer")).toHaveCount(0);
+  await expect(tree).toBeVisible();
+  // Unticking the archive unticks its files.
+  const remove = page.getByTestId("confirm-remove-presupported");
+  await tree.getByRole("checkbox", { name: "Select Orc.zip" }).uncheck();
+  await expect(file).not.toBeChecked();
+  await expect(remove).toBeDisabled();
+  await file.check();
+  await remove.click();
+  await expect(tree).toHaveCount(0);
+  await page.goto("/#/jobs");
+  await expect(page.getByText(/1 file\(s\) removed from 1 of 1 archive\(s\)/).first()).toBeVisible();
+  expect(existsSync(`${process.env.E2E_ARCHIVES}-trash/Orc.zip`)).toBeTruthy();
+});
+
 test("open a page and a model from the command palette", async () => {
   await page.goto("/#/library");
   await page.keyboard.press("Control+K");

@@ -13,6 +13,43 @@ import { type DetectedFile, presupportedStl } from "./notPresupported";
 import { trashFolder } from "./removeFiles";
 import { queueJob } from "./useModelActions";
 
+/** The folder that keeps the archives as they were: null when none is set, undefined while that is not known. */
+export function useTrash(): string | null | undefined {
+  const settings = useQuery(SETTINGS_QUERY).data;
+  return settings && trashFolder(settings);
+}
+
+/** Whether the job looks for supports in the presupported files first. Off unless asked for: it unpacks
+ * them, and the whole archive goes to the trash anyway. */
+export function CheckFirst({ checked, onChange }: { checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <Checkbox
+      size="sm"
+      checked={checked}
+      onChange={(e) => onChange(e.currentTarget.checked)}
+      label="Check that presupported files really have supports"
+      description="Looks at the shape of the presupported .stl files first, and keeps those where no supports are seen. The job's log names them."
+      data-testid="check-before-removing"
+    />
+  );
+}
+
+/** What else happens to the `archives` (file names or paths), and where they are kept as they are now. */
+export function RemovalNote({ archives, trash }: { archives: string[]; trash: string | null | undefined }) {
+  const many = archives.length > 1;
+  return (
+    <Alert color="orange" variant="light" p="xs" icon={<IconAlertTriangle size={16} />}>
+      <Text size="xs">
+        {trash
+          ? <>The whole {many ? "archives as they are now are" : "archive as it is now is"} kept in the trash folder, <b>{trash}</b>. </>
+          : trash === null && `Set a trash folder first (Settings → Archive files): the whole ${many ? "archives as they are now are" : "archive as it is now is"} kept there. `}
+        Images made from these files are removed from the {many ? "models" : "model"} too.
+        {archives.some((a) => a.toLowerCase().endsWith(".7z")) && " What is left of a .7z archive may have to be compressed again, which can take minutes."}
+      </Text>
+    </Alert>
+  );
+}
+
 /** Lists `files` of model `id`'s archive (`archive`: its file name) and removes them once confirmed. */
 export function RemoveFilesModal({ id, archive, files, size, onClose, onRemoved }: {
   id: number;
@@ -22,9 +59,7 @@ export function RemoveFilesModal({ id, archive, files, size, onClose, onRemoved 
   onClose: () => void;
   onRemoved: () => void;
 }) {
-  const settings = useQuery(SETTINGS_QUERY);
-  const trash = settings.data ? trashFolder(settings.data) : null;
-  // Off unless asked for: it unpacks the files first. The whole archive goes to the trash anyway.
+  const trash = useTrash();
   const checkable = presupportedStl(files).length > 0;
   const [check, setCheck] = useState(false);
   const remove = () => {
@@ -47,25 +82,8 @@ export function RemoveFilesModal({ id, archive, files, size, onClose, onRemoved 
             ))}
           </Stack>
         </ScrollArea.Autosize>
-        {checkable && (
-          <Checkbox
-            size="sm"
-            checked={check}
-            onChange={(e) => setCheck(e.currentTarget.checked)}
-            label="Check that presupported files really have supports"
-            description="Looks at the shape of the presupported .stl files first, and keeps those where no supports are seen. The job's log names them."
-            data-testid="check-before-removing"
-          />
-        )}
-        <Alert color="orange" variant="light" p="xs" icon={<IconAlertTriangle size={16} />}>
-          <Text size="xs">
-            {trash
-              ? <>The whole archive as it is now is kept in the trash folder, <b>{trash}</b>. </>
-              : settings.data && "Set a trash folder first (Settings → Archive files): the whole archive as it is now is kept there. "}
-            Images made from these files are removed from the model too.
-            {archive.toLowerCase().endsWith(".7z") && " What is left of a .7z archive may have to be compressed again, which can take minutes."}
-          </Text>
-        </Alert>
+        {checkable && <CheckFirst checked={check} onChange={setCheck} />}
+        <RemovalNote archives={[archive]} trash={trash} />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>Cancel</Button>
           <Button color="red" onClick={remove} disabled={!trash} data-testid="confirm-remove-files">

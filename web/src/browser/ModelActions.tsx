@@ -16,6 +16,7 @@ import {
   IconFileZip,
   IconFolderOpen,
   IconFolders,
+  IconFileMinus,
   IconGrain,
   IconLink,
   IconListCheck,
@@ -34,6 +35,7 @@ import { api, unwrap } from "../api/client";
 import { inDesktopShell, meshpeekState, openFolder, openInMeshPeek, openInPacker, packerState } from "../desktop";
 import type { JobRequest } from "../jobs/jobs";
 import { SETTINGS_QUERY } from "../settings/librarySettings";
+import { useRemovable } from "./MarkFileItem";
 import type { PrintChange } from "./marks";
 import { localDay } from "./printing";
 import { keyOf, type ShortcutId } from "./shortcuts";
@@ -61,6 +63,7 @@ export interface ModelActionHandlers {
   queueJob: (body: JobRequest, what: string) => void;
   sortFiles: () => void;
   renameFiles: () => void;
+  removePresupported: () => void;
   deleteFiles: () => void;
   remove: () => void;
   /** Export `ids` as CSV or JSON. */
@@ -71,8 +74,8 @@ export interface ModelActionHandlers {
 /**
  * Menu items for `ids`. The toolbar's (`where: "toolbar"`) leave out editing, its own
  * button; a right-click menu's (`"menu"`) start with Edit… (one model) or Mass edit…
- * and, for one model, its archive. Sorting and renaming files show only when the library
- * settings allow them.
+ * and, for one model, its archive. What changes archives (sorting, renaming and deleting them,
+ * removing files from them) shows only when the library settings allow it.
  */
 export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; where: "toolbar" | "menu"; editor: boolean; on: ModelActionHandlers }) {
   const one = ids.length === 1 ? ids[0] : null;
@@ -80,6 +83,7 @@ export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; wh
   const settings = useQuery(SETTINGS_QUERY).data;
   const moves = settings?.file_sorting_enabled === true;
   const deletes = settings?.allow_file_delete === true;
+  const removable = useRemovable(false);
   return (
     <>
       {menu && editor && (
@@ -124,6 +128,11 @@ export function ModelActionItems({ ids, where, editor, on }: { ids: number[]; wh
               <Menu.Item leftSection={<IconFolders size={14} />} rightSection={key("sort")} onClick={on.sortFiles}>Sort files…</Menu.Item>
               <Menu.Item leftSection={<IconCursorText size={14} />} rightSection={key("rename")} onClick={on.renameFiles}>Rename to match pattern…</Menu.Item>
             </>
+          )}
+          {removable && (
+            <Menu.Item color="red" leftSection={<IconFileMinus size={14} />} onClick={on.removePresupported} data-testid="remove-presupported">
+              Remove presupported files…
+            </Menu.Item>
           )}
           {deletes && <Menu.Item color="red" leftSection={<IconFileX size={14} />} rightSection={key("deleteFiles")} onClick={on.deleteFiles}>Delete files…</Menu.Item>}
           <Menu.Divider />

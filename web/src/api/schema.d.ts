@@ -1192,6 +1192,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/models/presupported-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The presupported `.stl` files of the models that have the presupport warning, for
+         *     `remove_files_from_archives`. Left out: models without the warning or whose archive is missing,
+         *     and files marked as not presupported.
+         */
+        post: operations["post_models_presupported_files"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/models/print": {
         parameters: {
             query?: never;
@@ -2096,6 +2117,16 @@ export interface components {
             /** @description The check for supports (`check_supports`) found some in it. */
             supports_found: boolean;
         };
+        /** @description Files in a model's archive. */
+        ArchiveNames: {
+            /**
+             * Format: int64
+             * @description The model.
+             */
+            id: number;
+            /** @description The files, as `/api/models/{id}/archive-files` lists them. */
+            names: string[];
+        };
         /** @description What a client needs to know before signing in. */
         AuthStatus: {
             /**
@@ -2959,6 +2990,11 @@ export interface components {
             kind: "remove_archive_files";
             names: string[];
         } | {
+            archives: components["schemas"]["ArchiveNames"][];
+            check_supports?: boolean;
+            /** @enum {string} */
+            kind: "remove_files_from_archives";
+        } | {
             /** @description Also ask for the collection and subcollection. */
             collections?: boolean;
             /** Format: int64 */
@@ -3528,6 +3564,29 @@ export interface components {
             below?: boolean;
             /** @description Folders relative to the library folder's root (`""` is the root). */
             folders: string[];
+        };
+        /** @description An archive with presupported `.stl` files. */
+        PresupportedArchive: {
+            archive_path: string;
+            /** @description Its presupported `.stl` files, by name. */
+            files: components["schemas"]["PresupportedFile"][];
+            /**
+             * Format: int64
+             * @description The model.
+             */
+            id: number;
+            /** @description Every model file in the archive is presupported: none without supports is left once these go. */
+            only_presupported: boolean;
+        };
+        /** @description A presupported file in an archive. */
+        PresupportedFile: {
+            /** @description The member's name in the archive (`/` separators). */
+            name: string;
+            /**
+             * Format: int64
+             * @description Uncompressed size, when the archive records it.
+             */
+            size?: number | null;
         };
         /** @description One outermost folder of the sending side, and where a sync puts it. */
         PreviewFolder: {
@@ -6613,6 +6672,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SharedPattern"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_models_presupported_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresupportedArchive"][];
                 };
             };
             400: {

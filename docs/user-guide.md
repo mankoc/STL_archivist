@@ -474,6 +474,16 @@ Select models, then open **Archives** above the table (or right-click a row or i
   model lacks a field the name needs, the folder has no pattern that names files, or the archive is one part
   of a multi-part archive (`.part1.rar`). Names that fit already are left alone, and a number is added to a
   name that is taken. All files are renamed, or none. Shown with the same setting as *Sort files*.
+- **Remove presupported files…** takes the presupported `.stl` files out of all the selected archives in one job
+  (administrators, once *Allow administrators to remove files from inside archives* is on in *Settings → Archive
+  files*). To find such archives, filter by the warning *Models with presupported stl*. A dialog lists them as a tree, each
+  archive with the files that would go: untick a file or a whole archive to keep it; the cube opens the file, or
+  the archive's first model, in the model viewer, and closing that returns to the list. Archives in which every
+  model file is presupported say *nothing else to print* and are not ticked at first. Left out are models without the
+  warning or whose archive is missing, files marked *Not presupported*, and files of other types (slicer projects).
+  *Check that presupported files really have supports*, the trash folder and what happens to each archive are as for
+  one archive (see **Files** in the [details pane](#details-pane)). An archive that cannot be changed stays as it
+  is, and the others go on; the job's log ends with those that failed and why.
 - **Delete files…** deletes the archive files and removes their records. The files are
   moved to the trash folder chosen in *Settings → Archive files*, with a small note (`.json`) for
   recovery (or deleted for good, when the trash folder is turned off there); a file of the same name already there stays, and a number is added to the new one.

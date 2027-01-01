@@ -44,6 +44,18 @@ pub fn code_of(value: &str) -> Option<&'static str> {
     CODES.iter().find(|(code, line)| *code == value || *line == value).map(|(code, _)| *code)
 }
 
+/// `(id, archive path)` of those of the models `ids` that have the presupport warning and whose
+/// archive is not missing, by path.
+pub fn presupported_models(conn: &Connection, ids: &[i64]) -> Result<Vec<(i64, String)>> {
+    let path = super::schema_sql::archive_path_sql("models");
+    let mut st = conn.prepare(&format!(
+        "SELECT id, {path} AS archive FROM models WHERE id IN (SELECT value FROM json_each(?1)) AND is_missing IS NOT 1 \
+         AND archive IS NOT NULL AND id IN (SELECT model_id FROM model_warnings WHERE code = {}) ORDER BY archive",
+        literal(PRESUPPORTED)
+    ))?;
+    st.query_map([super::id_json(ids)], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+}
+
 fn literal(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
 }

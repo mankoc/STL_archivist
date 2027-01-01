@@ -18,12 +18,12 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
   or `GET /api/jobs/{id}`.
 - Writes that change the library are announced on `/api/events` as `library_changed`.
 
-## Endpoints (124)
+## Endpoints (125)
 
 - [Sign-in and sessions](#sign-in-and-sessions) (7)
 - [Users and preferences](#users-and-preferences) (7)
 - [System](#system) (1)
-- [Browsing the library](#browsing-the-library) (13)
+- [Browsing the library](#browsing-the-library) (14)
 - [Editing models](#editing-models) (21)
 - [Lookups (sculptors, collections, tags…)](#lookups-sculptors-collections-tags) (13)
 - [Thumbnails and images](#thumbnails-and-images) (3)
@@ -79,6 +79,7 @@ run `npm run gen:api` (in `web/`) and then `python tools/api_doc.py` after chang
 | `GET /api/folders` | The folders holding catalogued archives (forward slashes), sorted. |  | 200 string[] |  |
 | `POST /api/models/export` | The models, as a file to download. | body: [ExportRequest](#exportrequest) | 200 `application/octet-stream` | 400 |
 | `POST /api/models/ids` | The ids of the models matching the query, in display order. | body: [ModelQuery](#modelquery) | 200 [IdList](#idlist) | 400 |
+| `POST /api/models/presupported-files` | The presupported `.stl` files of the models that have the presupport warning, for `remove_files_from_archives`. Left out: models without the warning or whose archive is missing, and files marked as not presupported. | body: [IdsRequest](#idsrequest) | 200 [PresupportedArchive](#presupportedarchive)[] | 400 |
 | `POST /api/models/rows` | Rows for `ids`, in that order; unknown ids are skipped. | body: [RowsRequest](#rowsrequest) | 200 [Rows](#rows) | 400 |
 | `GET /api/models/{id}` | One model's display fields and its images. | path `id`: integer | 200 [ModelDetail](#modeldetail) | 404 |
 | `GET /api/models/{id}/archive-files` | Every file inside the model's archive (name, size, CRC-32), as the last crawl or rescan read the archive's catalog; empty until then. | path `id`: integer | 200 [ArchiveFile](#archivefile)[] |  |
@@ -389,6 +390,15 @@ One file inside a model's archive.
 | `presupported` | boolean | It looks presupported: by its name, its folders or its type, or its supports were found. |
 | `size` (optional) | integer \| null | Uncompressed size, when the archive records it. |
 | `supports_found` | boolean | The check for supports (`check_supports`) found some in it. |
+
+### ArchiveNames
+
+Files in a model's archive.
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | The model. |
+| `names` | string[] | The files, as `/api/models/{id}/archive-files` lists them. |
 
 ### AuthStatus
 
@@ -1019,6 +1029,7 @@ One of:
 - `kind: "relocate_library"` — `apply`, `fix_case`, `id`, `root`: Move a library's folder to a new root: check every archive there and, with `apply`, set the root (and those of the folders inside it). With `fix_case`, paths found only with another letter case take the spelling on disk. Nothing is re-read.
 - `kind: "delete_files"` — `ids`: Move the models' archive files to the trash folder (or delete them, when that is turned off) and remove the records. Needs *allow file delete*.
 - `kind: "remove_archive_files"` — `check_supports`, `id`, `names`: Remove files (`names`, as `/api/models/{id}/archive-files` lists them) from inside a model's archive (administrators). The archive is written anew without them and replaced; the whole one before always goes to the trash folder. Images made from the files go too. Needs *allow archive edit* and a trash folder. Solid `.rar` archives are refused. With `check_supports`, the shape of the `.stl` files among them that count as presupported is looked at first, and those without supports, or that cannot be read, stay in the archive.
+- `kind: "remove_files_from_archives"` — `archives`, `check_supports`: `remove_archive_files` for several models (administrators), one archive after the other. An archive that cannot be changed stays as it is; the log names it and why.
 - `kind: "ai_suggest"` — `collections`, `id`, `ignore_meta`, `max_tags`: Ask the AI tagger for one model's tags and metadata; nothing is saved (save the reviewed result with `/api/ai/commit/{id}`).
 - `kind: "ai_fields"` — `id`: "AI data": ask the model for as many of one model's editor fields as it can infer; nothing is saved (the editor shows them for review).
 - `kind: "ai_pattern"` — `folder`, `ids`: Ask the model for a path pattern for crawling a folder, from the archive paths below it; nothing is saved.
@@ -1462,6 +1473,26 @@ The folders whose models are meant.
 |---|---|---|
 | `below` (optional) | boolean | The folders below them too (as *Set pattern*'s "Also set on the folders below"). |
 | `folders` | string[] | Folders relative to the library folder's root (`""` is the root). |
+
+### PresupportedArchive
+
+An archive with presupported `.stl` files.
+
+| Field | Type | Description |
+|---|---|---|
+| `archive_path` | string |  |
+| `files` | [PresupportedFile](#presupportedfile)[] | Its presupported `.stl` files, by name. |
+| `id` | integer | The model. |
+| `only_presupported` | boolean | Every model file in the archive is presupported: none without supports is left once these go. |
+
+### PresupportedFile
+
+A presupported file in an archive.
+
+| Field | Type | Description |
+|---|---|---|
+| `name` | string | The member's name in the archive (`/` separators). |
+| `size` (optional) | integer \| null | Uncompressed size, when the archive records it. |
 
 ### PreviewFolder
 

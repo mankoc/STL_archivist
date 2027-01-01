@@ -128,6 +128,7 @@ pub const DOWNLOAD_CHUNK: usize = 256 * 1024;
         archive::files,
         archive::archive_files,
         archive::not_presupported,
+        archive::presupported_files,
         archive::viewable,
         archive::view,
         views::grid,
@@ -258,7 +259,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/images/{id}/thumbnail", get(thumbs::image_thumbnail))
         .route("/api/images/{id}/original", get(thumbs::image_original))
         .route("/api/thumb/{digest}", get(thumbs::thumb))
-        .route("/api/jobs", get(jobs::list).post(jobs::submit).delete(jobs::clear))
+        .route("/api/jobs", get(jobs::list).post(jobs::submit).delete(jobs::clear).layer(DefaultBodyLimit::max(jobs::MAX_REQUEST_BYTES)))
         .route("/api/jobs/{id}", get(jobs::detail).delete(jobs::cancel))
         .route("/api/jobs/{id}/pause", post(jobs::pause))
         .route("/api/jobs/{id}/resume", post(jobs::resume))
@@ -279,6 +280,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/models/{id}/files", get(archive::files))
         .route("/api/models/{id}/archive-files", get(archive::archive_files))
         .route("/api/models/{id}/not-presupported", post(archive::not_presupported))
+        .route("/api/models/presupported-files", post(archive::presupported_files))
         .route("/api/models/{id}/viewable", get(archive::viewable))
         .route("/api/models/{id}/view", post(archive::view))
         .route("/api/views/grid", post(views::grid))
@@ -327,7 +329,8 @@ fn changes(method: &Method, path: &str) -> Option<&'static str> {
     }
     match path {
         // POSTs that only read.
-        "/api/models/ids" | "/api/models/rows" | "/api/models/export" | "/api/models/parse-paths" | "/api/models/pattern" | "/api/filter-tree" => None,
+        "/api/models/ids" | "/api/models/rows" | "/api/models/export" | "/api/models/parse-paths" | "/api/models/pattern"
+        | "/api/models/presupported-files" | "/api/filter-tree" => None,
         p if p.starts_with("/api/libraries/folders/") && p.ends_with("/models") => None,
         p if p.starts_with("/api/models/") && p.ends_with("/view") => None,
         p if p.starts_with("/api/models") || p.starts_with("/api/images") => Some("models"),
