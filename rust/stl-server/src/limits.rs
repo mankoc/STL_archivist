@@ -66,17 +66,24 @@ pub fn new(lib: &Library, mut query: ModelQuery) -> Result<String, ApiError> {
     if spec.is_empty() && search.text.trim().is_empty() {
         return Err(ApiError::bad_request("this filter finds the whole library"));
     }
+    // A crawl moves the records of a renamed folder one by one: they would show until it is done.
+    if ["path", "folder", "subtree"].iter().any(|f| spec.exclude.contains_key(*f)) {
+        return Err(ApiError::bad_request(
+            "a folder that is left out cannot limit a user: its models would show once it is renamed or moved. Choose the folders they may see, or leave out a tag or a library",
+        ));
+    }
     let names: Option<Vec<String>> = lib.db.with(|c| spec.names(c))?.into_iter().collect();
     let names = names.ok_or_else(|| ApiError::bad_request("the filter names something that is not in the library"))?;
     serde_json::to_string(&Access { query, names }).map_err(|e| ApiError::internal(e.to_string()))
 }
 
-/// The filter of a stored limit, for administrators, and whether it still lets its user see
-/// anything: what it names may have been deleted or renamed since.
-pub fn describe(lib: &Library, stored: &str) -> Result<(Option<ModelQuery>, bool), ApiError> {
-    let Some((access, spec, _)) = read(stored) else { return Ok((None, false)) };
-    let now = lib.db.with(|c| spec.names(c))?;
-    Ok((Some(access.query), now.into_iter().eq(access.names.into_iter().map(Some))))
+/// The filter `user` is limited to, for administrators, and whether they see no model at all: what
+/// it names may have been deleted or renamed since.
+pub fn describe(lib: &Library, user: &User) -> Result<(Option<ModelQuery>, bool), ApiError> {
+    let Some((access, ..)) = user.access.as_deref().filter(|_| user.limited).and_then(read) else { return Ok((None, user.limited)) };
+    let Some(limited) = of(lib, user)? else { return Ok((None, false)) };
+    let nothing = limited.db.with(|c| c.query_row("SELECT NOT EXISTS (SELECT 1 FROM models)", [], |r| r.get(0)))?;
+    Ok((Some(access.query), nothing))
 }
 
 /// Keep the limits that name a library, collection, sculptor… working when it is renamed from

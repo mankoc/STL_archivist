@@ -19,8 +19,8 @@ pub struct UserRow {
     pub user: User,
     /// The filter they are limited to (`limited`).
     pub access: Option<ModelQuery>,
-    /// They see no model until the filter is set again: what it names was deleted or renamed.
-    pub access_broken: bool,
+    /// That filter finds no model now: what it names may have been deleted or renamed since.
+    pub sees_nothing: bool,
 }
 
 /// Every user, by name.
@@ -30,8 +30,8 @@ pub async fn list(State(lib): State<AppState>, me: CurrentUser) -> Result<Json<V
     me.require(Role::Admin)?;
     let rows = lib.run(|lib| {
         let row = |user: User| {
-            let (access, works) = user.access.as_deref().filter(|_| user.limited).map_or(Ok((None, true)), |a| limits::describe(lib, a))?;
-            Ok(UserRow { user, access, access_broken: !works })
+            let (access, sees_nothing) = limits::describe(lib, &user)?;
+            Ok(UserRow { user, access, sees_nothing })
         };
         lib.accounts.with(accounts::list_users)?.into_iter().map(row).collect::<Result<Vec<_>, ApiError>>()
     });

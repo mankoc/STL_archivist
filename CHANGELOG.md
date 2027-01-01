@@ -17,7 +17,7 @@ Notes up to 2026.53.2 were shortened on 2026-12-30. Their full text, with every 
   the presupported files or nested archives. Sort by it to find the archives most worth fixing.
 - **Show a user only part of the library:** filter the Library page, then choose *Views → Limit a user to these models…*.
   That viewer or editor sees only what the filter finds, as the library changes. *Settings → Users* shows and removes
-  limits.
+  limits. Choose the folders they may see: a folder that is left out cannot limit a user.
 - **Edit and Download switches per user** in *Settings → Users*: a viewer or editor can be kept from editing (they become
   a viewer) or from downloading and opening the archives.
 

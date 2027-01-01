@@ -194,8 +194,8 @@ function Access({ user, onOpenAll }: { user: Schemas["UserRow"]; onOpenAll: () =
           <Anchor size="sm" href={accessHash(user.access)}>Part of it</Anchor>
         </Tooltip>
       )}
-      {what === "broken" && (
-        <Tooltip multiline w={280} label="Something the filter names was deleted or renamed, so this user sees no model. Set the limit again from the Library page.">
+      {what === "nothing" && (
+        <Tooltip multiline w={280} label="The filter finds no model now: something it names may have been deleted or renamed. Set the limit again from the Library page.">
           <Badge size="sm" color="red" variant="light" tt="none">Sees nothing</Badge>
         </Tooltip>
       )}

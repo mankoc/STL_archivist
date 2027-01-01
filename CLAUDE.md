@@ -152,7 +152,8 @@ stl_database/
 - **Limited users** (`limits.rs`): a viewer or editor can be limited to the models a filter finds. Every route refuses
   them until it is in the lists there (and in `tests/limits.rs`). One that is listed reads the library through
   `me.db(lib)`, never `lib.db`, and calls `me.sees(ids)` before it changes models named in its body. A new table gets its
-  view in `stl_core::storage::limit` (a test names those without). In the web client, `canManage(user)` is an
+  view in `stl_core::storage::limit` (a test names those without), a new facet whose values can be renamed or deleted
+  its line in `NAMED` there. In the web client, `canManage(user)` is an
   editor with the whole library.
 - **Edits:** after a write commits, call `lib.edited(archive_paths)` (or `lib.schedule_sidecars` when no field
   of the models changed); delete

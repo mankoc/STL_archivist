@@ -85,9 +85,13 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   const [viewRequest, setViewRequest] = useState(0);
   // With several models selected, the details of the last clicked one instead of the summary.
   const [showCurrent, setShowCurrent] = useState(false);
-  const [searchOptions, setSearchOptionsState] = useState<SearchOptions>(loadOptions);
+  const [savedOptions, setSavedOptions] = useState<SearchOptions>(loadOptions);
+  // The options a link asked for, until the user chooses others.
+  const [linkOptions, setLinkOptions] = useState(initial.options);
+  const searchOptions = linkOptions ?? savedOptions;
   const setSearchOptions = (o: SearchOptions) => {
-    setSearchOptionsState(o);
+    setLinkOptions(null);
+    setSavedOptions(o);
     saveOptions(o);
   };
   const [sort, setSort] = useState<Sort | null>(initial.sort);
@@ -97,10 +101,11 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
   const [subfolders, setSubfolders] = useState(initial.subfolders);
   const [selection, setSelection] = useState<Selection>(() => opened(NONE, initial.model));
   // The address follows the state, and sets it when it changes (useLibraryAddress.ts).
-  useLibraryAddress(active, { filter, search, sort, model: selection.current, tab, folder, subfolders }, (st) => {
+  useLibraryAddress(active, { filter, search, options: linkOptions, sort, model: selection.current, tab, folder, subfolders }, (st) => {
     setFilter(st.filter);
     setSearch(st.search);
     setSearchBoxText(st.search);
+    setLinkOptions(st.options);
     setSort(st.sort);
     setTab(st.tab);
     setFolder(st.folder);
@@ -221,7 +226,7 @@ export function BrowserPage({ active = true }: { active?: boolean }) {
               Filters
             </Button>
           )}
-          <ViewsMenu state={{ filter, search, sort, model: null, tab, folder, subfolders }} columns={choice}
+          <ViewsMenu state={{ filter, search, options: linkOptions, sort, model: null, tab, folder, subfolders }} columns={choice}
             query={{ filter: listed, search, search_fields: searchOptions.fields, fuzzy: searchOptions.fuzzy, sort: null }} total={ids.isPlaceholderData ? undefined : ids.data?.length} />
           <SearchBox key={searchBox} initial={searchText} inputRef={searchRef} options={searchOptions} onOptions={setSearchOptions} onSearch={setSearch} />
           <Group gap={4} wrap="nowrap">

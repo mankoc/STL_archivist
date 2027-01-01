@@ -35,8 +35,8 @@ impl Pool {
     }
 
     /// Connections that see only the models `spec` and `search` find, as the library is at each
-    /// use, and cannot change them (see `storage::limit`); none once `names`, what `spec` names
-    /// ([`FilterSpec::names`]), are others.
+    /// use, and cannot change them (see `storage::limit`); none once `spec` no longer means what it
+    /// did when its names were `names` ([`FilterSpec::means_the_same`]).
     pub fn limited(path: &Path, spec: FilterSpec, search: Search, names: Vec<String>) -> Self {
         Pool { limit: Some(Box::new(Limit::new(path, spec, search, names))), ..Pool::new(path) }
     }

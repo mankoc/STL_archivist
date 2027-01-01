@@ -1,14 +1,18 @@
 // The Library's state in the address (`#/library?q=dragon&tag=elves&-tag=orcs&sort=-added&model=123`),
 // so that a reload keeps it, it can be bookmarked or sent, and Back closes an open model.
 // Each filter value is a parameter named after its facet (`-facet` excludes it); a value that is
-// not a plain string (an id, a date) is JSON after `~`. Search options stay in localStorage.
+// not a plain string (an id, a date) is JSON after `~`. The search options stay in localStorage; a
+// link that needs its own says them (`fields=title,tags&fuzzy=1`).
 import { EMPTY, type FilterSpec, type FilterValue } from "./filters";
 import type { Sort } from "./ModelTable";
+import { knownFields, type SearchOptions } from "./search";
 
 /** What of the Library page its address holds. */
 export interface LibraryState {
   filter: FilterSpec;
   search: string;
+  /** How the search looks, when the link says it (null: as this browser remembers). */
+  options: SearchOptions | null;
   sort: Sort | null;
   /** The open model (the selection's current one). */
   model: number | null;
@@ -19,10 +23,10 @@ export interface LibraryState {
 }
 
 /** The page without a filter, a search or an open model. */
-export const EMPTY_STATE: LibraryState = { filter: EMPTY, search: "", sort: null, model: null, tab: "filters", folder: null, subfolders: false };
+export const EMPTY_STATE: LibraryState = { filter: EMPTY, search: "", options: null, sort: null, model: null, tab: "filters", folder: null, subfolders: false };
 
 /** Parameters that are not facets. */
-const RESERVED = new Set(["q", "sort", "model", "has", "none", "ids", "tab", "in", "sub"]);
+const RESERVED = new Set(["q", "fields", "fuzzy", "sort", "model", "has", "none", "ids", "tab", "in", "sub"]);
 
 function encodeValue(v: FilterValue): string {
   return typeof v === "string" && !v.startsWith("~") ? v : `~${JSON.stringify(v)}`;
@@ -42,7 +46,11 @@ function decodeValue(s: string): FilterValue | undefined {
 /** The address of `state` (`#/library?…`, or `#/library` when there is nothing to keep). */
 export function encodeLibrary(state: LibraryState): string {
   const p = new URLSearchParams();
-  if (state.search.trim()) p.append("q", state.search);
+  if (state.search.trim()) {
+    p.append("q", state.search);
+    if (state.options) p.append("fields", state.options.fields.join(","));
+    if (state.options?.fuzzy) p.append("fuzzy", "1");
+  }
   const f = state.filter;
   for (const [facet, values] of Object.entries(f.include ?? {})) for (const v of values) p.append(facet, encodeValue(v));
   for (const [facet, values] of Object.entries(f.exclude ?? {})) for (const v of values) p.append(`-${facet}`, encodeValue(v));
@@ -74,6 +82,7 @@ export function decodeLibrary(hash: string): LibraryState {
   let noValue: string[] = [];
   let sort: Sort | null = null;
   let model: number | null = null;
+  const fields = p.get("q") ? p.get("fields") : null;
   const tab = p.get("tab") === "folders" ? "folders" : "filters";
   for (const [name, raw] of p) {
     if (name === "has") hasValue = raw.split(",").filter(Boolean);
@@ -92,6 +101,7 @@ export function decodeLibrary(hash: string): LibraryState {
   return {
     filter: { include, exclude, has_value: hasValue, no_value: noValue, ids },
     search: p.get("q") ?? "",
+    options: fields == null ? null : { fields: knownFields(fields.split(",")), fuzzy: p.get("fuzzy") === "1" },
     sort,
     model,
     tab,
