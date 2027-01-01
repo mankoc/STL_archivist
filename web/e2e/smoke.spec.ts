@@ -3,7 +3,7 @@
 // one needs (the library, then its edits), so they run in order.
 import { existsSync } from "node:fs";
 
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { ADMIN, MODELS, PASSWORD } from "./fixtures";
 
@@ -191,6 +191,31 @@ test("keys, menus and dialogs of the Library page", async () => {
   await expect(page.getByTestId("folders-to-check")).toBeVisible();
   await page.getByTestId("pane-tab").getByText("Filters", { exact: true }).click();
   await expect(rows()).toHaveCount(MODELS.length);
+});
+
+test("menus stay inside a small window", async () => {
+  const size = page.viewportSize()!;
+  const inside = async (menu: Locator) => {
+    await expect(async () => {
+      const box = (await menu.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    }).toPass({ timeout: 5_000 });
+    const last = menu.getByTestId("remove-models");
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+  };
+  // A window the menu fits in, but neither below nor above the pointer, and one lower than the menu.
+  for (const height of [620, 400]) {
+    await page.setViewportSize({ width: 1000, height });
+    await rows().first().click({ button: "right" });
+    await inside(page.getByTestId("row-menu"));
+    await page.getByTestId("actions-menu").click();
+    await inside(page.getByRole("menu"));
+  }
+  await page.setViewportSize(size);
 });
 
 test("sort by a column and edit a cell", async () => {

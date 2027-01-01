@@ -4,6 +4,10 @@ Notes up to 2026.53.2 were shortened on 2026-12-30. Their full text, with every 
 [earlier changelog](https://github.com/mankoc/STL_archivist/blob/8711f3f/CHANGELOG.md) and on the
 [releases page](https://github.com/mankoc/STL_archivist/releases).
 
+## Unreleased
+
+- **Menus in a small window** stay inside it: they move to fit, and scroll when they are higher than the window.
+
 ## 2026.53.14 — 2027-01-01
 
 - **Show a user only part of the library:** filter the Library page, then choose *Views → Limit a user to these models…*.

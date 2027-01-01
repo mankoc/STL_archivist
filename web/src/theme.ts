@@ -34,7 +34,12 @@ export const theme = createTheme({
     Paper: Paper.extend({ defaultProps: { radius: "lg" } }),
     Alert: Alert.extend({ defaultProps: { radius: "lg" } }),
     Modal: Modal.extend({ defaultProps: { radius: "lg" } }),
-    Menu: Menu.extend({ defaultProps: { radius: "md" } }),
+    // In a small window a menu slides along its button or the pointer to fit, and scrolls when it is
+    // higher than the window (less the 5px Mantine keeps free at each edge).
+    Menu: Menu.extend({
+      defaultProps: { radius: "md", middlewares: { shift: { crossAxis: true } } },
+      styles: { dropdown: { maxHeight: "calc(100dvh - 10px)", overflowY: "auto" } },
+    }),
     Popover: Popover.extend({ defaultProps: { radius: "md" } }),
     Tooltip: Tooltip.extend({ defaultProps: { radius: "md" } }),
     Notification: Notification.extend({ defaultProps: { radius: "lg" } }),
