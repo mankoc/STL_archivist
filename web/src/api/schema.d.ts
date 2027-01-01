@@ -4260,8 +4260,8 @@ export interface components {
         /** @description A user as administrators see them. */
         UserRow: components["schemas"]["User"] & {
             access?: null | components["schemas"]["ModelQuery"];
-            /** @description They see no model until the filter is set again: what it names was deleted or renamed. */
-            access_broken: boolean;
+            /** @description That filter finds no model now: what it names may have been deleted or renamed since. */
+            sees_nothing: boolean;
         };
         /** @description A component's variant and its download size. */
         VariantSize: {

@@ -31,13 +31,17 @@ export const DEFAULT_OPTIONS: SearchOptions = { fields: DEFAULT_FIELDS, fuzzy: f
 
 const KEY = "stl.search";
 
+/** Those of `fields` the server can search, in menu order (none: the defaults). */
+export function knownFields(fields: string[]): string[] {
+  const known = SEARCH_FIELDS.map((f) => f.value).filter((f) => fields.includes(f));
+  return known.length ? known : DEFAULT_FIELDS;
+}
+
 /** Stored options, keeping only known fields (none left: the defaults). */
 export function parseOptions(raw: string | null): SearchOptions {
   try {
     const v = JSON.parse(raw ?? "") as Partial<SearchOptions>;
-    const known = new Set(SEARCH_FIELDS.map((f) => f.value));
-    const fields = Array.isArray(v.fields) ? SEARCH_FIELDS.map((f) => f.value).filter((f) => known.has(f) && v.fields!.includes(f)) : [];
-    return { fields: fields.length ? fields : DEFAULT_FIELDS, fuzzy: v.fuzzy === true };
+    return { fields: knownFields(Array.isArray(v.fields) ? v.fields : []), fuzzy: v.fuzzy === true };
   } catch {
     return DEFAULT_OPTIONS;
   }

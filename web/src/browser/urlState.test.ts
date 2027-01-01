@@ -49,6 +49,15 @@ describe("the Library's address", () => {
     expect(encodeLibrary(state({ folder: "F:/x" })), "the Filters tab keeps no folder").toBe("#/library");
   });
 
+  it("keeps a link's own search options, only with a search", () => {
+    const s = state({ search: "elf", options: { fields: ["title", "tags"], fuzzy: true } });
+    expect(encodeLibrary(s)).toBe("#/library?q=elf&fields=title%2Ctags&fuzzy=1");
+    expect(decodeLibrary(encodeLibrary(s))).toEqual(s);
+    expect(encodeLibrary({ ...s, search: " " })).toBe("#/library");
+    expect(decodeLibrary("#/library?q=elf").options, "as the browser remembers").toBeNull();
+    expect(decodeLibrary("#/library?q=elf&fields=title,nope").options).toEqual({ fields: ["title"], fuzzy: false });
+  });
+
   it("leaves out what it does not understand", () => {
     const d = decodeLibrary("#/library?model=abc&tag=~{broken&sort=&ids=1,x,3");
     expect(d.model).toBeNull();

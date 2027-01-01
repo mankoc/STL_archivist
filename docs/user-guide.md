@@ -727,11 +727,13 @@ The filter is kept, not the list of models: a model that is tagged, moved or add
 disappears as the filter says. So:
 
 - Prefer a filter for what the user **may** see (the tag `kids`, the library *Family*) to one that leaves
-  things out: new models without the tag that is left out would show.
+  things out: new models without the tag that is left out would show. A folder that is left out cannot limit a
+  user, because its models would show once it is renamed.
 - An editor who may edit the tags or fields the filter looks at can change what it finds.
-- When a tag, creator, collection, sculptor or library named in the filter is deleted, or a tag or creator is
-  renamed, the user sees **nothing** until you set the limit again, so that they never see something else by
-  mistake. **Settings → Users** then says *Sees nothing* beside them.
+- When a tag, creator, collection, sculptor, scale or library that the filter **leaves out** is deleted, or a tag or
+  creator it leaves out is renamed, the user sees **nothing** until you set the limit again, so that they never see
+  something else by mistake. When one the filter **asks for** is gone, the user still sees what the rest of it finds.
+- **Settings → Users** says *Sees nothing* beside a user whose filter finds no model now.
 
 **Settings → Users** shows what each user sees: **Part of it** opens the Library with that user's filter,
 and the button beside it gives them the whole library again. Administrators always have all of it.

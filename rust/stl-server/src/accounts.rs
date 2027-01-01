@@ -140,19 +140,17 @@ pub fn now() -> i64 {
 /// Create the tables if missing, and add the columns later versions brought.
 pub fn ensure_schema(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(SCHEMA)?;
-    // A compute worker's session: it opens the worker connection and nothing else.
-    let has_worker: bool = conn.query_row("SELECT count(*) > 0 FROM pragma_table_info('sessions') WHERE name = 'worker'", [], |r| r.get(0))?;
-    if !has_worker {
-        conn.execute_batch("ALTER TABLE sessions ADD COLUMN worker INTEGER NOT NULL DEFAULT 0")?;
-    }
-    // The filter a user is limited to; an older server ignores it, and shows them everything.
-    let has_access: bool = conn.query_row("SELECT count(*) > 0 FROM pragma_table_info('users') WHERE name = 'access'", [], |r| r.get(0))?;
-    if !has_access {
-        conn.execute_batch("ALTER TABLE users ADD COLUMN access TEXT")?;
-    }
-    let has_no_download: bool = conn.query_row("SELECT count(*) > 0 FROM pragma_table_info('users') WHERE name = 'no_download'", [], |r| r.get(0))?;
-    if !has_no_download {
-        conn.execute_batch("ALTER TABLE users ADD COLUMN no_download INTEGER NOT NULL DEFAULT 0")?;
+    for (table, column, kind) in [
+        // A compute worker's session: it opens the worker connection and nothing else.
+        ("sessions", "worker", "INTEGER NOT NULL DEFAULT 0"),
+        // The filter a user is limited to; an older server ignores it, and shows them everything.
+        ("users", "access", "TEXT"),
+        ("users", "no_download", "INTEGER NOT NULL DEFAULT 0"),
+    ] {
+        let there: bool = conn.query_row("SELECT count(*) > 0 FROM pragma_table_info(?1) WHERE name = ?2", [table, column], |r| r.get(0))?;
+        if !there {
+            conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;
+        }
     }
     Ok(())
 }

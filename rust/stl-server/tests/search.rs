@@ -6,7 +6,7 @@ use crate::common::{LOCAL, call, empty_library, send_from};
 use serde_json::json;
 use stl_server::accounts::Role;
 
-fn png(seed: u8) -> Vec<u8> {
+pub(crate) fn png(seed: u8) -> Vec<u8> {
     let img = image::RgbImage::from_fn(96, 72, |x, y| image::Rgb([(x as u8).wrapping_mul(seed), (y as u8).wrapping_mul(3), seed]));
     let mut out = std::io::Cursor::new(Vec::new());
     img.write_to(&mut out, image::ImageFormat::Png).unwrap();
@@ -40,7 +40,7 @@ async fn statistics() {
     assert_eq!(call(&lib.state, "GET", "/api/stats/column?key=nope", Some(&token), None).await.status, StatusCode::BAD_REQUEST);
 }
 
-fn upload(uri: &str, token: &str, data: &[u8]) -> Request<Body> {
+pub(crate) fn upload(uri: &str, token: &str, data: &[u8]) -> Request<Body> {
     let boundary = "XboundaryX";
     let mut body = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"q.png\"\r\n\r\n").into_bytes();
     body.extend_from_slice(data);

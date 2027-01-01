@@ -12099,7 +12099,7 @@
           {
             "type": "object",
             "required": [
-              "access_broken"
+              "sees_nothing"
             ],
             "properties": {
               "access": {
@@ -12113,9 +12113,9 @@
                   }
                 ]
               },
-              "access_broken": {
+              "sees_nothing": {
                 "type": "boolean",
-                "description": "They see no model until the filter is set again: what it names was deleted or renamed."
+                "description": "That filter finds no model now: what it names may have been deleted or renamed since."
               }
             }
           }

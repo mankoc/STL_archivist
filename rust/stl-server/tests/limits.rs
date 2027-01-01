@@ -8,7 +8,8 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use stl_server::accounts::{self, Role};
 
-use crate::common::{TestLib, call, empty_library};
+use crate::common::{LOCAL, TestLib, call, empty_library, send_from};
+use crate::search::{png, upload};
 
 /// Dragon (id 1, image 10, tag elves) and Orc (id 2, image 20, tag orcs) that share nothing, an
 /// administrator and an editor limited to what is not tagged orcs.
@@ -86,6 +87,21 @@ async fn no_answer_tells_of_other_models() {
     assert_eq!(call(&lib.state, "GET", "/api/models/1", Some(&ed), None).await.json()["fields"]["title"], "Dragon");
 }
 
+/// Find by Image: the same picture is in both models.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picture_finds_only_what_they_see() {
+    let (lib, admin, ed) = fixture().await;
+    let picture = png(7);
+    let hash = format!("2:{:032x}", stl_core::dhash::dhash(&picture).unwrap());
+    lib.state.db.with(|c| c.execute("UPDATE images SET dhash = ?1", [hash])).unwrap();
+    for (token, found) in [(&admin, json!([1, 2])), (&ed, json!([1]))] {
+        let v = send_from(&lib.state, LOCAL, upload("/api/search/image", token, &picture)).await.json();
+        let mut ids: Vec<i64> = v["matches"].as_array().unwrap().iter().map(|m| m["model_id"].as_i64().unwrap()).collect();
+        ids.sort_unstable();
+        assert_eq!(json!(ids), found, "{v}");
+    }
+}
+
 /// Every route of the API, asked with the ids of what `ed` cannot see: what is not refused is
 /// named here. A new route is refused until it is in the lists of `limits.rs`, and then here.
 #[tokio::test(flavor = "multi_thread")]
@@ -110,7 +126,7 @@ async fn every_other_route_refuses_them() {
         // Their account.
         "post /api/auth/logout", "post /api/auth/logout-others", "put /api/auth/password",
         "get /api/me/settings", "put /api/me/settings/{key}", "delete /api/me/settings/{key}",
-        // What `no_answer_tells_of_other_models` and the tests below look at.
+        // What the other tests here look at.
         "get /api/system/info", "get /api/folders", "get /api/libraries", "get /api/stats/library", "get /api/stats/column",
         "get /api/editor/choices", "get /api/editor/subcollections", "get /api/settings/library", "get /api/events", "get /api/jobs",
         "post /api/models/ids", "post /api/models/rows", "post /api/models/export", "post /api/models/parse-paths", "post /api/models/pattern",
@@ -155,6 +171,7 @@ async fn administrators_set_limits() {
         (json!({"filter": {"include": {"nope": ["x"]}}}), "unknown facet"),
         (json!({"filter": {"include": {"sculptor": [99]}}}), "not in the library"),
         (json!({"search": "x", "search_fields": ["nope"]}), "cannot search"),
+        (json!({"filter": {"exclude": {"path": ["F:/orc"]}}}), "a folder that is left out"),
     ] {
         let (status, v) = limit(&lib, &admin, query.clone()).await;
         assert!(status == StatusCode::BAD_REQUEST && v["error"].as_str().unwrap().contains(why), "{query}: {status} {v}");
@@ -169,7 +186,7 @@ async fn administrators_set_limits() {
     assert_eq!(found(&lib, &ed).await, json!([2]), "at once");
     let users = call(&lib.state, "GET", "/api/users", Some(&admin), None).await.json();
     assert_eq!((&users[1]["access"]["filter"]["include"], &users[1]["access"]["search"]), (&json!({"library": [2]}), &json!("orc")), "{users}");
-    assert_eq!((&users[0]["access"], &users[1]["access_broken"]), (&Value::Null, &json!(false)));
+    assert_eq!((&users[0]["access"], &users[1]["sees_nothing"]), (&Value::Null, &json!(false)));
     let status = call(&lib.state, "GET", "/api/auth/status", Some(&ed), None).await.json();
     assert_eq!((&status["user"]["limited"], &status["user"]["access"]), (&json!(true), &Value::Null), "they do not learn the filter: {status}");
 
@@ -194,7 +211,7 @@ async fn a_limit_never_changes_its_meaning() {
         assert!(r.status.is_success(), "{uri}: {}", r.json());
         assert_eq!(found(&lib, &ed).await, json!([2]), "{uri}");
     }
-    let broken = async || call(&lib.state, "GET", "/api/users", Some(&admin), None).await.json()[1]["access_broken"].clone();
+    let broken = async || call(&lib.state, "GET", "/api/users", Some(&admin), None).await.json()[1]["sees_nothing"].clone();
     assert_eq!(broken().await, false);
     // The collection goes and another one takes its id.
     lib.state.db.with(|c| c.execute("UPDATE collections SET name = 'Secret' WHERE id = 2", [])).unwrap();

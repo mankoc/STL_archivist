@@ -55,25 +55,40 @@ const NAMED: &[(&str, &str, &str)] = &[
     ("subcollection", "subcollections", "name"),
     ("category", "categories", "name"),
     ("release", "releases", "name"),
+    ("scale", "scales", "name"),
     ("tag", "tags", "name"),
     ("creator", "models", "creator"),
 ];
 
 impl FilterSpec {
-    /// The names of the libraries, sculptors, collections…, tags and creators the filter is about,
-    /// always in the same order; `None` for what does not exist. An id is used again after a
-    /// deletion, and a filter that excludes a tag lets its models in when the tag is renamed: while
-    /// these names are as they were, the filter still means what it did.
+    /// The names of the libraries, sculptors, collections…, scales, tags and creators the filter is
+    /// about, always in the same order; `None` for what does not exist.
     pub fn names(&self, conn: &Connection) -> Result<Vec<Option<String>>> {
+        Ok(self.named(conn)?.into_iter().map(|(_, name)| name).collect())
+    }
+
+    /// Whether the filter still means what it did when its [`names`](Self::names) were `then`. An id
+    /// is used again after a deletion, and a filter that leaves out a tag lets its models in when the
+    /// tag is renamed. Something the filter asks for may go: it finds nothing by it.
+    pub fn means_the_same(&self, conn: &Connection, then: &[String]) -> Result<bool> {
+        let now = self.named(conn)?;
+        Ok(now.len() == then.len() && now.iter().zip(then).all(|((left_out, now), then)| now.as_ref().map_or(!left_out, |n| n == then)))
+    }
+
+    /// The [`names`](Self::names), each with whether the filter leaves it out.
+    fn named(&self, conn: &Connection) -> Result<Vec<(bool, Option<String>)>> {
         let mut out = Vec::new();
-        for (facet, table, name) in NAMED {
-            for value in [&self.include, &self.exclude].into_iter().filter_map(|side| side.get(*facet)).flatten() {
-                let (column, value) = match value {
-                    FilterValue::Int(id) => ("id", rusqlite::types::Value::from(*id)),
-                    FilterValue::Text(text) => (*name, text.clone().into()),
-                    FilterValue::Date(..) => continue,
-                };
-                out.push(conn.query_row(&format!("SELECT {name} FROM {table} WHERE {column} = ?1 LIMIT 1"), [value], |r| r.get(0)).optional()?);
+        for (left_out, side) in [(false, &self.include), (true, &self.exclude)] {
+            for (facet, table, name) in NAMED {
+                for value in side.get(*facet).into_iter().flatten() {
+                    let (column, value) = match value {
+                        FilterValue::Int(id) => ("id", rusqlite::types::Value::from(*id)),
+                        FilterValue::Text(text) => (*name, text.clone().into()),
+                        FilterValue::Date(..) => continue,
+                    };
+                    let sql = format!("SELECT {name} FROM {table} WHERE {column} = ?1 LIMIT 1");
+                    out.push((left_out, conn.query_row(&sql, [value], |r| r.get(0)).optional()?));
+                }
             }
         }
         Ok(out)
@@ -119,8 +134,7 @@ impl Limit {
             return Ok(());
         }
         let ids = self.whole.with(|c| {
-            let same = self.spec.names(c)?.iter().map(Option::as_deref).eq(self.names.iter().map(|n| Some(n.as_str())));
-            if same { queries::table_ids(c, &self.spec, &self.search, None) } else { Ok(Vec::new()) }
+            if self.spec.means_the_same(c, &self.names)? { queries::table_ids(c, &self.spec, &self.search, None) } else { Ok(Vec::new()) }
         })?;
         let tx = conn.unchecked_transaction()?;
         tx.execute("DELETE FROM temp.visible_models", [])?;
@@ -226,6 +240,66 @@ mod tests {
         // Ben goes, and the next sculptor takes the id; the tag is renamed.
         conn.execute_batch("UPDATE sculptors SET name = 'Cid' WHERE id = 2; UPDATE tags SET name = 'orks' WHERE name = 'orcs';").unwrap();
         assert!(texts(&ben, "SELECT title FROM models").is_empty() && texts(&no_orcs, "SELECT title FROM models").is_empty());
+    }
+
+    /// Every kind of value that can go: left out, it closes the limit; asked for, the others still count.
+    #[test]
+    fn what_goes_closes_only_a_filter_that_leaves_it_out() {
+        for (facet, table, name) in NAMED {
+            let (_dir, path) = library();
+            let conn = crate::storage::open(&path).unwrap();
+            // Each model has a value of its own in every facet: 1 and 2.
+            conn.execute_batch(
+                "PRAGMA foreign_keys = OFF;
+                 INSERT INTO collections (id, name) VALUES (1, 'c1'), (2, 'c2');
+                 INSERT INTO subcollections (id, name, collection_id) VALUES (1, 's1', 1), (2, 's2', 2);
+                 INSERT INTO categories (id, name) VALUES (1, 'k1'), (2, 'k2');
+                 INSERT INTO releases (id, name) VALUES (1, 'r1'), (2, 'r2');
+                 INSERT INTO scales (id, name) VALUES (1, '28mm'), (2, '75mm');
+                 INSERT INTO model_scales (model_id, scale_id) VALUES (1, 1), (2, 2);
+                 UPDATE models SET collection_id = id, subcollection_id = id, category_id = id, release_id = id;",
+            )
+            .unwrap();
+            let value = |i: i64| match *facet {
+                "tag" => FilterValue::Text(["elves", "orcs"][i as usize - 1].into()),
+                "creator" => FilterValue::Text(["Studio", "Other"][i as usize - 1].into()),
+                _ => FilterValue::Int(i),
+            };
+            let limited = |spec: FilterSpec| {
+                let names = spec.names(&conn).unwrap().into_iter().collect::<Option<Vec<_>>>().unwrap();
+                Pool::limited(&path, spec, Search::default(), names)
+            };
+            let (mut asked, mut left_out) = (FilterSpec::default(), FilterSpec::default());
+            asked.include.insert((*facet).into(), vec![value(1), value(2)]);
+            left_out.exclude.insert((*facet).into(), vec![value(2)]);
+            let (asked, left_out) = (limited(asked), limited(left_out));
+            let titles = |pool: &Pool| texts(pool, "SELECT title FROM models ORDER BY id");
+            assert_eq!((titles(&asked), titles(&left_out)), (vec!["Dragon".into(), "Orc".into()], vec!["Dragon".to_string()]), "{facet}");
+            // Value 2 goes, and the Orc has none any more.
+            let gone = match *facet {
+                "creator" => "UPDATE models SET creator = NULL WHERE id = 2".to_string(),
+                "library" => "UPDATE libraries SET group_id = NULL WHERE id = 2; DELETE FROM library_groups WHERE id = 2".into(),
+                "tag" | "scale" => format!("DELETE FROM model_{table} WHERE model_id = 2; DELETE FROM {table} WHERE id = 2"),
+                _ => format!("UPDATE models SET {facet}_id = NULL WHERE id = 2; DELETE FROM {table} WHERE id = 2"),
+            };
+            conn.execute_batch(&gone).unwrap();
+            assert_eq!((titles(&asked), titles(&left_out)), (vec!["Dragon".to_string()], vec![]), "{facet}: {name} of {table} is gone");
+        }
+    }
+
+    /// Find by Image with embeddings, whose table has no view of its own.
+    #[test]
+    fn similar_images_are_of_visible_models() {
+        let (_dir, path) = library();
+        let dim = crate::storage::schema_sql::EMBED_DIM as usize;
+        let mut conn = crate::storage::open(&path).unwrap();
+        let vector: Vec<u8> = (0..dim).flat_map(|i| if i == 0 { 1f32 } else { 0f32 }.to_le_bytes()).collect();
+        let tx = conn.transaction().unwrap();
+        crate::storage::vectors::store(&tx, dim, &[(10, vector.clone()), (20, vector.clone())]).unwrap();
+        tx.commit().unwrap();
+        let found = |c: &Connection| crate::storage::vectors::find_similar_models(c, &vector, 0.5, 10).map(|(f, _)| f.into_iter().map(|m| m.1).collect::<Vec<_>>());
+        assert_eq!(found(&conn).unwrap().len(), 2);
+        assert_eq!(without_orcs(&path).with(found).unwrap(), [1]);
     }
 
     /// A new table is either put behind a view here, or says nothing of the models and is named below.
