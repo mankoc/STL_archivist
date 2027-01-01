@@ -6674,7 +6674,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The fields, in this order: `id`, `title`, `creator`, `source`, `sculptor`,\n`collection`, `subcollection`, `category`, `release`, `release_year`,\n`release_month`, `sequence`, `tags`, `scales`, `presupports`, `warning`,\n`archive_path`, `archive_folder`, `library`, `library_id`, `rel_path`,\n`archive_size`, `compression_rate`, `archive_hash`, `images`, `is_missing`,\n`created_at`, `updated_at`, `to_print`, `needs_check`, `printed_count`,\n`last_printed`, `rating`, `url`, `description`. Empty: title, creator, sculptor,\ncollection, category, release, tags, archive path and size."
+            "description": "The fields, in this order: `id`, `title`, `creator`, `source`, `sculptor`,\n`collection`, `subcollection`, `category`, `release`, `release_year`,\n`release_month`, `sequence`, `tags`, `scales`, `presupports`, `warning`,\n`archive_path`, `archive_folder`, `library`, `library_id`, `rel_path`,\n`archive_size`, `compression_rate`, `archive_hash`, `images`, `is_missing`,\n`created_at`, `updated_at`, `to_print`, `needs_check`, `printed_count`,\n`last_printed`, `rating`, `url`, `description`, `warning_importance` (see `warnings`).\nEmpty: title, creator, sculptor, collection, category, release, tags, archive path and size."
           },
           "format": {
             "type": "string",
@@ -6701,6 +6701,13 @@
                 "description": "The models to export when `ids` is absent, in its order."
               }
             ]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Warnings (the filter tree's codes) `warning_importance` is worked out for, as in\n`/api/models/rows`."
           }
         },
         "additionalProperties": false
@@ -10872,6 +10879,14 @@
               "string",
               "null"
             ]
+          },
+          "warning_importance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many bytes the request's `warnings` are about: the files that raise them (presupported\nfiles, nested archives), or the whole archive for a warning about the archive itself.\nAbsent without such a warning, or when no stored file raises it."
           }
         }
       },
@@ -10903,6 +10918,13 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Warnings (the filter tree's codes) to work out `warning_importance` for; others are ignored."
           }
         },
         "additionalProperties": false
@@ -11675,7 +11697,7 @@
         "properties": {
           "column": {
             "type": "string",
-            "description": "One of `title`, `creator`, `source`, `sculptor_name`, `collection_name`,\n`subcollection_name`, `sequence`, `release_name`, `archive_path`,\n`presupports`, `created_at`, `archive_size`, `compression_rate`, `category_name`,\n`library_name`, `release_date` (the release year, then its month), `rating`,\n`printed_count`, `last_printed`."
+            "description": "One of `title`, `creator`, `source`, `sculptor_name`, `collection_name`,\n`subcollection_name`, `sequence`, `release_name`, `archive_path`,\n`presupports`, `created_at`, `archive_size`, `compression_rate`, `category_name`,\n`library_name`, `release_date` (the release year, then its month), `rating`,\n`printed_count`, `last_printed`, `warning_importance` (for the warnings `filter` asks for;\nby id when it asks for none)."
           },
           "descending": {
             "type": "boolean"

@@ -1,5 +1,6 @@
 // Highlighting rows by their stored warnings (Settings → Appearance), and why a warning is raised.
 import { formatSize } from "../format";
+import type { FilterSpec } from "./filters";
 
 /** The per-user setting (`/api/me/settings`): highlight rows with warnings. */
 export const HIGHLIGHT_WARNINGS = "highlight_warnings";
@@ -31,6 +32,14 @@ export function warningLabel(value: string): string {
 export function warningCodes(counted: string[]): string[] {
   const known = Object.keys(WARNING_LABELS);
   return [...known.filter((c) => counted.includes(c)), ...counted.filter((c) => !known.includes(c)).sort()];
+}
+
+/** The warnings `filter` asks for (all of them for "any warning"): what the Warning importance
+ * column is about (`FilterSpec::warning_codes` in stl-core). */
+export function filteredWarnings(filter: FilterSpec): string[] {
+  const chosen = filter.include?.warning;
+  if (chosen) return chosen.filter((v) => typeof v === "string");
+  return filter.has_value?.includes("warning") ? Object.keys(WARNING_LABELS) : [];
 }
 
 /** A row's colour from its warnings (one per line): red for an unreadable archive, else yellow. */

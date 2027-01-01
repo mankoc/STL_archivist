@@ -22,6 +22,7 @@ const FIELDS: Record<string, string[]> = {
   path: ["archive_path"],
   library: ["library"],
   warning: ["warning"],
+  warning_importance: ["warning_importance"],
   sequence: ["sequence"],
   images: ["images"],
   compression: ["compression_rate"],

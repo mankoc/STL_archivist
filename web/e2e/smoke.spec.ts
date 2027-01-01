@@ -387,6 +387,19 @@ test("mark a file as not presupported", async () => {
   await expect(pane.getByTestId("warning-sections")).toContainText("Models with presupported stl");
 });
 
+test("a warning filter adds the Warning importance column", async () => {
+  await page.goto("/#/library");
+  await expect(rows().first()).toBeVisible();
+  const header = page.getByRole("button", { name: "Warning importance" });
+  await expect(header).toHaveCount(0);
+  await page.goto("/#/library?warning=presupported");
+  await expect(rows().filter({ hasText: "Orc" }).locator("[data-column=warning_importance]")).toHaveText(/^\d.* (B|KB)$/);
+  await header.click();
+  await header.click();
+  await expect(page).toHaveURL(/sort=-warning_importance/);
+  await expect(rows().first().locator("[data-column=warning_importance]")).toHaveText(/\d/);
+});
+
 test("select the presupported files from the warning", async () => {
   await page.goto("/#/library");
   await rows().filter({ hasText: "Orc" }).first().click();

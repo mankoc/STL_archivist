@@ -9,13 +9,14 @@ use axum::extract::{ConnectInfo, Path, State};
 use axum::http::HeaderMap;
 use rusqlite::types::Value;
 use serde::{Deserialize, Serialize};
-use stl_core::storage::{model_files, queries};
+use stl_core::storage::{model_files, queries, warnings};
 use utoipa::ToSchema;
 
+use super::archive::presupport_patterns;
 use super::filter::FilterSpecDto;
 use super::thumbs::thumbnail_url;
 use crate::auth::CurrentUser;
-use crate::{ApiError, AppState};
+use crate::{ApiError, AppState, Library};
 
 /// Most rows one `/api/models/rows` request may ask for.
 pub const MAX_ROWS: usize = 2000;
@@ -28,7 +29,8 @@ pub struct Sort {
     /// `subcollection_name`, `sequence`, `release_name`, `archive_path`,
     /// `presupports`, `created_at`, `archive_size`, `compression_rate`, `category_name`,
     /// `library_name`, `release_date` (the release year, then its month), `rating`,
-    /// `printed_count`, `last_printed`.
+    /// `printed_count`, `last_printed`, `warning_importance` (for the warnings `filter` asks for;
+    /// by id when it asks for none).
     pub column: String,
     #[serde(default)]
     pub descending: bool,
@@ -67,6 +69,7 @@ pub struct IdList {
 pub async fn ids(State(lib): State<AppState>, _me: CurrentUser, Json(q): Json<ModelQuery>) -> Result<Json<IdList>, ApiError> {
     let spec = q.filter.to_spec()?;
     if let Some(s) = &q.sort
+        && s.column != warnings::IMPORTANCE
         && !queries::SORT_COLUMNS.contains(&s.column.as_str())
     {
         return Err(ApiError::bad_request(format!("cannot sort by {:?}", s.column)));
@@ -78,7 +81,14 @@ pub async fn ids(State(lib): State<AppState>, _me: CurrentUser, Json(q): Json<Mo
     let ids = lib
         .run(move |lib| {
             let sort = q.sort.as_ref().map(|s| (s.column.as_str(), s.descending));
-            Ok(lib.db.with(|c| queries::table_ids(c, &spec, &search, sort))?)
+            let Some((warnings::IMPORTANCE, descending)) = sort else {
+                return Ok(lib.db.with(|c| queries::table_ids(c, &spec, &search, sort))?);
+            };
+            let patterns = presupport_patterns(lib)?;
+            Ok(lib.db.with(|c| {
+                let ids = queries::table_ids(c, &spec, &search, None)?;
+                warnings::by_importance(c, ids, &spec.warning_codes(), &patterns, descending)
+            })?)
         })
         .await?;
     Ok(Json(IdList { ids }))
@@ -89,6 +99,9 @@ pub async fn ids(State(lib): State<AppState>, _me: CurrentUser, Json(q): Json<Mo
 #[serde(deny_unknown_fields)]
 pub struct RowsRequest {
     pub ids: Vec<i64>,
+    /// Warnings (the filter tree's codes) to work out `warning_importance` for; others are ignored.
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }
 
 /// One table row.
@@ -139,6 +152,10 @@ pub struct Row {
     pub library: String,
     /// The archive's path relative to its library (`/` form).
     pub rel_path: String,
+    /// How many bytes the request's `warnings` are about: the files that raise them (presupported
+    /// files, nested archives), or the whole archive for a warning about the archive itself.
+    /// Absent without such a warning, or when no stored file raises it.
+    pub warning_importance: Option<i64>,
 }
 
 impl From<queries::PageRow> for Row {
@@ -179,8 +196,21 @@ impl From<queries::PageRow> for Row {
             library_id: r.library_id,
             library: r.library_name,
             rel_path: r.rel_path,
+            warning_importance: None,
         }
     }
+}
+
+/// The table rows of `ids`, with their importance for the warnings `codes` when there are any.
+pub fn table_rows(lib: &Library, ids: &[i64], codes: &[String]) -> Result<Vec<Row>, ApiError> {
+    let mut rows: Vec<Row> = lib.db.with(|c| queries::page_rows(c, ids))?.into_iter().map(Row::from).collect();
+    let codes: Vec<&str> = codes.iter().filter_map(|c| warnings::code_of(c)).collect();
+    if !codes.is_empty() {
+        let patterns = presupport_patterns(lib)?;
+        let sizes = lib.db.with(|c| warnings::importance(c, ids, &codes, &patterns))?;
+        rows.iter_mut().for_each(|r| r.warning_importance = sizes.get(&r.id).copied());
+    }
+    Ok(rows)
 }
 
 /// Table rows, in the order asked for.
@@ -196,8 +226,8 @@ pub async fn rows(State(lib): State<AppState>, _me: CurrentUser, Json(req): Json
     if req.ids.len() > MAX_ROWS {
         return Err(ApiError::bad_request(format!("at most {MAX_ROWS} rows per request")));
     }
-    let rows = lib.run(move |lib| Ok(lib.db.with(|c| queries::page_rows(c, &req.ids))?)).await?;
-    Ok(Json(Rows { rows: rows.into_iter().map(Row::from).collect() }))
+    let rows = lib.run(move |lib| table_rows(lib, &req.ids, &req.warnings)).await?;
+    Ok(Json(Rows { rows }))
 }
 
 /// An image of a model.

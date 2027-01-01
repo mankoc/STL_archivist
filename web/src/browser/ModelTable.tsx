@@ -12,8 +12,8 @@ import { api, type Schemas, unwrap } from "../api/client";
 import { baseName, formatDate, formatSize } from "../format";
 import type { FilterSpec } from "./filters";
 import { stars } from "./printing";
-import { type ColumnChoice, visible } from "./columns";
-import { rowTone, warningLines } from "./warnings";
+import { type ColumnChoice, IMPORTANCE_COLUMN, visible } from "./columns";
+import { filteredWarnings, rowTone, warningLines } from "./warnings";
 import { type SavedCell, savedText, shownPath, webHref } from "./cells";
 import { loadWidth, saveWidth, THUMB_COLUMN_WIDTH, thumbSize } from "./paneWidth";
 import { blockIds, blocksFor } from "./rowBlocks";
@@ -74,6 +74,7 @@ export const THUMB_COLUMN = "thumb";
 export const COLUMNS: Column[] = [
   { id: THUMB_COLUMN, header: "Image", size: THUMB_COLUMN_WIDTH.fallback, render: (r, o) => <ThumbCell url={o.thumbs.get(r.id)} title={r.title ?? baseName(r.archive_path)} /> },
   { id: "title", header: "Title", size: 280, sortKey: "title", render: (r) => <TitleCell row={r} />, field: "title", text: text("title") },
+  { id: IMPORTANCE_COLUMN, header: "Warning importance", size: 200, sortKey: "warning_importance", render: (r) => r.warning_importance != null && formatSize(r.warning_importance) },
   { id: "creator", header: "Creator", size: 140, sortKey: "creator", render: (r) => r.creator, field: "creator", text: text("creator") },
   { id: "source", header: "Type", size: 110, sortKey: "source", render: (r) => r.source, field: "source", text: text("source") },
   { id: "date", header: "Date", size: 80, sortKey: "release_date", render: (r) => formatDate(r.release_year, r.release_month), field: "date", text: (r) => formatDate(r.release_year, r.release_month) },
@@ -109,6 +110,13 @@ export const COLUMNS: Column[] = [
   { id: "folder", header: "Folder", size: 300, optional: true, render: (r) => r.archive_folder },
   { id: "hash", header: "Archive hash", size: 200, optional: true, render: (r) => r.archive_hash },
 ];
+
+const DEFAULT_CHOICE: ColumnChoice = { hidden: [], shown: [], order: [] };
+
+/** The columns the table shows, in order: the user's choice, for what `filter` lists. */
+export function shownColumns(filter: FilterSpec, choice = DEFAULT_CHOICE): Column[] {
+  return visible(COLUMNS, choice).filter((c) => c.id !== IMPORTANCE_COLUMN || filteredWarnings(filter).length > 0);
+}
 
 const ROW_HEIGHT = 30;
 /** The ids while they load (one array, so that effects keep still). */
@@ -230,7 +238,8 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
     [THUMB_COLUMN]: loadWidth(THUMB_COLUMN_WIDTH.key, THUMB_COLUMN_WIDTH.fallback, THUMB_COLUMN_WIDTH.min),
   }));
 
-  const shown = useMemo(() => visible(COLUMNS, choice ?? { hidden: [], shown: [], order: [] }), [choice]);
+  const shown = useMemo(() => shownColumns(query.filter, choice), [query.filter, choice]);
+  const warnings = shown.some((c) => c.id === IMPORTANCE_COLUMN) ? filteredWarnings(query.filter) : [];
   const withThumbs = shown.some((c) => c.id === THUMB_COLUMN);
   // Columns past the right edge: a shadow there says so.
   const [moreRight, setMoreRight] = useState(false);
@@ -285,8 +294,8 @@ export function ModelTable({ query, onSort, selection, onRowClick, onRowContextM
     queries: blocks.map((b) => {
       const blockIdList = blockIds(all, b);
       return {
-        queryKey: ["rows", blockIdList],
-        queryFn: async () => unwrap(await api.POST("/api/models/rows", { body: { ids: blockIdList } })).rows,
+        queryKey: ["rows", blockIdList, warnings],
+        queryFn: async () => unwrap(await api.POST("/api/models/rows", { body: { ids: blockIdList, warnings } })).rows,
         staleTime: 30_000,
       };
     }),

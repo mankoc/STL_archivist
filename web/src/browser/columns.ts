@@ -13,6 +13,8 @@ export const COLUMN_ORDER_KEY = "table_column_order";
 export const ALWAYS_SHOWN = "title";
 /** The Image column: on the left unless the user moves it. */
 export const FIRST_COLUMN = "thumb";
+/** How much data the filtered warnings are about: only there with a warning filter, after the title. */
+export const IMPORTANCE_COLUMN = "warning_importance";
 
 /** The user's changes to the default columns. */
 export interface ColumnChoice {
@@ -38,11 +40,14 @@ export function idsFrom(value: unknown): string[] {
 export function choiceFrom(settings: Record<string, unknown> | undefined): ColumnChoice {
   const stored = settings?.[COLUMN_ORDER_KEY];
   const order = Array.isArray(stored) ? stored.filter((v): v is string => typeof v === "string") : [];
+  // Columns that came later take their default place, also in an order saved before them.
+  if (order.length && !order.includes(FIRST_COLUMN)) order.unshift(FIRST_COLUMN);
+  const title = order.indexOf(ALWAYS_SHOWN);
+  if (title >= 0 && !order.includes(IMPORTANCE_COLUMN)) order.splice(title + 1, 0, IMPORTANCE_COLUMN);
   return {
     hidden: idsFrom(settings?.[HIDDEN_COLUMNS_KEY]),
     shown: idsFrom(settings?.[SHOWN_COLUMNS_KEY]),
-    // The Image column came later: first, also in an order saved before it.
-    order: order.length && !order.includes(FIRST_COLUMN) ? [FIRST_COLUMN, ...order] : order,
+    order,
   };
 }
 

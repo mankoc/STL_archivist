@@ -533,6 +533,44 @@ async fn presupported_files_without_supports_can_stay() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn warning_importance_sorts_lists_and_exports() {
+    let lib = empty_library();
+    let ed = lib.user("ed", Role::Editor);
+    let root = lib.dir.path().join("archives");
+    write_zip(&root.join("Small.zip"), &[("a_supported.stl", &[b' '; 100]), ("a.stl", &[b' '; 5000])]);
+    write_zip(&root.join("Large.zip"), &[("b_supported.stl", &[b' '; 700]), ("sup/c.stl", &[b' '; 50]), ("more.zip", &[b' '; 9000])]);
+    write_zip(&root.join("None.zip"), &[("c.stl", &[b' '; 100])]);
+    run(&lib, &ed, json!({"kind": "crawl", "folder": root.to_string_lossy()})).await;
+    let id = |name: &str| scalar::<i64>(&lib, &format!("SELECT id FROM models WHERE rel_path = '{name}.zip'"));
+    let (small, large, none) = (id("Small"), id("Large"), id("None"));
+    let post = async |uri: &str, body: Value| {
+        let r = call(&lib.state, "POST", uri, Some(&ed), Some(body)).await;
+        assert_eq!(r.status, StatusCode::OK, "{uri}");
+        r
+    };
+    let presupported = json!({"include": {"warning": ["presupported"]}});
+    let sorted = async |filter: &Value, descending: bool| {
+        post("/api/models/ids", json!({"filter": filter, "sort": {"column": "warning_importance", "descending": descending}})).await.json()["ids"].clone()
+    };
+    assert_eq!(sorted(&presupported, true).await, json!([large, small]));
+    assert_eq!(sorted(&presupported, false).await, json!([small, large]));
+    assert_eq!(sorted(&json!({}), true).await.as_array().unwrap().len(), 3, "without a warning filter: every model, by id");
+
+    let sizes = async |warnings: Value| {
+        let rows = post("/api/models/rows", json!({"ids": [small, large, none], "warnings": warnings})).await.json();
+        rows["rows"].as_array().unwrap().iter().map(|r| r["warning_importance"].as_i64()).collect::<Vec<_>>()
+    };
+    assert_eq!(sizes(json!(["presupported"])).await, [Some(100), Some(750), None]);
+    assert_eq!(sizes(json!(["presupported", "nested", "unknown"])).await, [Some(100), Some(9750), None]);
+    assert_eq!(sizes(json!([])).await, [None, None, None]);
+
+    let export = json!({"query": {"filter": presupported, "sort": {"column": "warning_importance", "descending": true}},
+        "format": "csv", "columns": ["id", "warning_importance"], "warnings": ["presupported"]});
+    let csv = String::from_utf8(post("/api/models/export", export).await.body).unwrap();
+    assert!(csv.ends_with(&format!("{large},750\r\n{small},100\r\n")), "{csv}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn presupported_files_of_several_archives_go_in_one_job() {
     let lib = empty_library();
     let (admin, ed) = (lib.user("admin", Role::Admin), lib.user("ed", Role::Editor));

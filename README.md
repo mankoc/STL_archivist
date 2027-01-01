@@ -66,7 +66,8 @@ Version: 2026.53.11
   ⚠ before titles with warnings, keyboard shortcuts (↑/↓, Space, Enter, Ctrl+M, F2…; ? lists them), a command palette on every page (Ctrl+K: go to a page, crawl a library, back up, open a model by name), a details pane
   that folds away, sums up a multi-selection and divides its height as you drag,
   search in chosen fields (optionally fuzzy: accents ignored, typos tolerated) or by field with boolean operators (`title="batman" OR creator="loot studios"`), a sortable virtualised table with in-place editing (suggesting the values in the library), selectable columns and
-  (optionally) rows with warnings highlighted, paths relative to their library, links in the
+  (optionally) rows with warnings highlighted, a *Warning importance* column while filtering by warning (how much data it is about, to fix the
+  largest first), paths relative to their library, links in the
   URL column, folders of the filter tree crawled or
   rescanned from their right-click menu, an
   image grid, a detail pane with thumbnails (dragged into order; the first, or one chosen with

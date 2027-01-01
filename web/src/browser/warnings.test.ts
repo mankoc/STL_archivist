@@ -1,10 +1,30 @@
-import { rowTone, warningCodes, warningLabel, warningLines, warningsByFile, whyText } from "./warnings";
+import { EMPTY } from "./filters";
+import { shownColumns } from "./ModelTable";
+import { filteredWarnings, rowTone, warningCodes, warningLabel, warningLines, warningsByFile, whyText } from "./warnings";
 
 describe("warning codes", () => {
   it("names codes and keeps older values", () => {
     expect(warningLabel("no_images")).toBe("Archive without images");
     expect(warningLabel("Archive with supports")).toBe("Archive with supports");
     expect(warningCodes(["zzz", "unreadable", "presupported"])).toEqual(["presupported", "unreadable", "zzz"]);
+  });
+});
+
+describe("warning importance", () => {
+  const ids = (filter: typeof EMPTY, hidden: string[] = []) => shownColumns(filter, { hidden, shown: [], order: [] }).map((c) => c.id);
+
+  it("is about the warnings the filter asks for", () => {
+    expect(filteredWarnings(EMPTY)).toEqual([]);
+    expect(filteredWarnings({ ...EMPTY, include: { warning: ["nested"] }, has_value: ["warning"] })).toEqual(["nested"]);
+    expect(filteredWarnings({ ...EMPTY, has_value: ["warning"] })).toContain("presupported");
+    expect(filteredWarnings({ ...EMPTY, exclude: { warning: ["nested"] }, has_value: ["tag"] })).toEqual([]);
+  });
+
+  it("is a column only with a warning filter, unless hidden", () => {
+    const filter = { ...EMPTY, include: { warning: ["nested"] } };
+    expect(ids(EMPTY)).not.toContain("warning_importance");
+    expect(ids(filter).slice(0, 3)).toEqual(["thumb", "title", "warning_importance"]);
+    expect(ids(filter, ["warning_importance"])).not.toContain("warning_importance");
   });
 });
 

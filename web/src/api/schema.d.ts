@@ -2460,8 +2460,8 @@ export interface components {
              *     `archive_path`, `archive_folder`, `library`, `library_id`, `rel_path`,
              *     `archive_size`, `compression_rate`, `archive_hash`, `images`, `is_missing`,
              *     `created_at`, `updated_at`, `to_print`, `needs_check`, `printed_count`,
-             *     `last_printed`, `rating`, `url`, `description`. Empty: title, creator, sculptor,
-             *     collection, category, release, tags, archive path and size.
+             *     `last_printed`, `rating`, `url`, `description`, `warning_importance` (see `warnings`).
+             *     Empty: title, creator, sculptor, collection, category, release, tags, archive path and size.
              */
             columns?: string[];
             /**
@@ -2472,6 +2472,11 @@ export interface components {
             /** @description The models, in this order (a selection). Without it, those `query` finds. */
             ids?: number[] | null;
             query?: null | components["schemas"]["ModelQuery"];
+            /**
+             * @description Warnings (the filter tree's codes) `warning_importance` is worked out for, as in
+             *     `/api/models/rows`.
+             */
+            warnings?: string[];
         };
         /**
          * @description Include/exclude values per facet (`creator`, `tag`, `path`, `date`,
@@ -3839,6 +3844,13 @@ export interface components {
             updated_at?: string | null;
             url?: string | null;
             warning?: string | null;
+            /**
+             * Format: int64
+             * @description How many bytes the request's `warnings` are about: the files that raise them (presupported
+             *     files, nested archives), or the whole archive for a warning about the archive itself.
+             *     Absent without such a warning, or when no stored file raises it.
+             */
+            warning_importance?: number | null;
         };
         /** @description Table rows, in the order asked for. */
         Rows: {
@@ -3847,6 +3859,8 @@ export interface components {
         /** @description The models whose table rows are wanted. */
         RowsRequest: {
             ids: number[];
+            /** @description Warnings (the filter tree's codes) to work out `warning_importance` for; others are ignored. */
+            warnings?: string[];
         };
         /** @description A field a pattern read, and its value. */
         SampleField: {
@@ -4120,7 +4134,8 @@ export interface components {
              *     `subcollection_name`, `sequence`, `release_name`, `archive_path`,
              *     `presupports`, `created_at`, `archive_size`, `compression_rate`, `category_name`,
              *     `library_name`, `release_date` (the release year, then its month), `rating`,
-             *     `printed_count`, `last_printed`.
+             *     `printed_count`, `last_printed`, `warning_importance` (for the warnings `filter` asks for;
+             *     by id when it asks for none).
              */
             column: string;
             descending?: boolean;

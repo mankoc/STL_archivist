@@ -8,7 +8,7 @@ import { showError } from "../notify";
 import { count } from "../plural";
 import { AiCheckDrawer } from "./AiCheckDrawer";
 import { AiTaggerDrawer } from "./AiTaggerDrawer";
-import { type ColumnChoice, visible } from "./columns";
+import type { ColumnChoice } from "./columns";
 import { ConfirmModal } from "./ConfirmModal";
 import { EditorDrawer } from "./EditorDrawer";
 import { exportFields } from "./exporting";
@@ -16,7 +16,7 @@ import { ExportModal } from "./ExportModal";
 import { FolderMenu, FolderPatternModal } from "./FolderMenu";
 import { MassEditDrawer } from "./MassEditDrawer";
 import { type ModelActionHandlers, ModelActionItems } from "./ModelActions";
-import { COLUMNS, type Query } from "./ModelTable";
+import { type Query, shownColumns } from "./ModelTable";
 import { editingId, shown } from "./overlays";
 import { PointerMenu } from "./PointerMenu";
 import { RemovePresupportedModal } from "./RemovePresupportedModal";
@@ -26,6 +26,7 @@ import { ShortcutsModal } from "./ShortcutsModal";
 import { SortModal } from "./SortModal";
 import { queueJob } from "./useModelActions";
 import type { Overlays } from "./useOverlays";
+import { filteredWarnings } from "./warnings";
 
 export function BrowserOverlays({ overlays, active, editor, actions, selection, selected, onRemoved, total, query, columns }: {
   overlays: Overlays;
@@ -88,7 +89,8 @@ export function BrowserOverlays({ overlays, active, editor, actions, selection, 
           selected={overlay.ids}
           total={total}
           query={{ filter: query.filter, search: query.search, search_fields: query.searchFields, fuzzy: query.fuzzy, sort: query.sort }}
-          fields={exportFields(visible(COLUMNS, columns).map((c) => c.id))}
+          fields={exportFields(shownColumns(query.filter, columns).map((c) => c.id))}
+          warnings={filteredWarnings(query.filter)}
           onClose={close("export")}
         />
       )}
