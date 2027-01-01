@@ -231,6 +231,12 @@ Drag the filter pane's right edge to resize it (a double-click resets it). The d
   columns are on until you hide them; *More columns* lists further fields, off until you turn
   them on: Warning, Sequence, Images, Compression, To print, Missing, Added, Updated, URL,
   Description, Folder and Archive hash.
+- **Warning importance** appears after the title while the *Warnings* filter asks for a warning, and says
+  how much data that warning is about, to find the archives most worth fixing: for presupported files and nested archives
+  the size of those files together (unpacked), for the other warnings the size of the whole archive. With several
+  warnings chosen, the files are added up, or the whole archive counts when that is more. Click its header
+  twice for the largest first. It is empty when no file in the stored list raises the warning any more, or the archive's file
+  list was never read (Rescan reads it).
 - **Moving a column:** point at its header in the table; a grip (⋮⋮) shows at the left of
   its name. Press the grip, drag it onto the header of the column whose place it should take
   (that header is outlined while you are over it) and let go: the column moves there and the

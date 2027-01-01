@@ -16,7 +16,10 @@ export async function saveCell(queryClient: QueryClient, id: number, field: stri
   unwrap(await api.PATCH("/api/models/cells", { body: { edits: [{ id, field, value }] } }));
   // It is saved also when this fails.
   const fresh = await api.POST("/api/models/rows", { body: { ids: [id] } }).catch(() => undefined);
-  for (const row of fresh?.data?.rows ?? []) queryClient.setQueriesData<Row[]>({ queryKey: ["rows"] }, (old) => old && withRow(old, row));
+  for (const row of fresh?.data?.rows ?? []) {
+    // Its warning importance depends on each view's filter: kept as it was.
+    queryClient.setQueriesData<Row[]>({ queryKey: ["rows"] }, (old) => old && withRow(old, { ...row, warning_importance: old.find((r) => r.id === id)?.warning_importance }));
+  }
 }
 
 /** The values a cell of `field` suggests (`suggest.ts`), and whether it is a list. */

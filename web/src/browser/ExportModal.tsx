@@ -7,7 +7,7 @@ import { count } from "../plural";
 import { downloadExport, type ExportRequest } from "./exporting";
 import { showError } from "../notify";
 
-export function ExportModal({ selected, total, query, fields, onClose }: {
+export function ExportModal({ selected, total, query, fields, warnings, onClose }: {
   /** The models chosen (a selection, or a right-click's), when there are any. */
   selected: number[] | null;
   /** How many models the table lists. */
@@ -15,6 +15,8 @@ export function ExportModal({ selected, total, query, fields, onClose }: {
   /** The table's query: what "every model listed" means. */
   query: NonNullable<ExportRequest["query"]>;
   fields: string[];
+  /** The filtered warnings, for the Warning importance column. */
+  warnings: string[];
   onClose: () => void;
 }) {
   const [format, setFormat] = useState<"csv" | "json">("csv");
@@ -24,7 +26,7 @@ export function ExportModal({ selected, total, query, fields, onClose }: {
     setBusy(true);
     try {
       const target = scope === "selected" && selected?.length ? { ids: selected } : { query };
-      await downloadExport({ ...target, format, columns: fields });
+      await downloadExport({ ...target, format, columns: fields, warnings });
       onClose();
     } catch (err) {
       showError(err, "Export");

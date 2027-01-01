@@ -9,15 +9,14 @@ use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::Value;
-use stl_core::storage::queries;
 use utoipa::ToSchema;
 
-use super::models::{MAX_ROWS, ModelQuery, Row};
+use super::models::{MAX_ROWS, ModelQuery, Row, table_rows};
 use crate::auth::CurrentUser;
 use crate::{ApiError, AppState};
 
 /// The columns an export can have: the table row's fields.
-pub const COLUMNS: [&str; 35] = [
+pub const COLUMNS: [&str; 36] = [
     "id",
     "title",
     "creator",
@@ -34,6 +33,7 @@ pub const COLUMNS: [&str; 35] = [
     "scales",
     "presupports",
     "warning",
+    "warning_importance",
     "archive_path",
     "archive_folder",
     "library",
@@ -77,10 +77,14 @@ pub struct ExportRequest {
     /// `archive_path`, `archive_folder`, `library`, `library_id`, `rel_path`,
     /// `archive_size`, `compression_rate`, `archive_hash`, `images`, `is_missing`,
     /// `created_at`, `updated_at`, `to_print`, `needs_check`, `printed_count`,
-    /// `last_printed`, `rating`, `url`, `description`. Empty: title, creator, sculptor,
-    /// collection, category, release, tags, archive path and size.
+    /// `last_printed`, `rating`, `url`, `description`, `warning_importance` (see `warnings`).
+    /// Empty: title, creator, sculptor, collection, category, release, tags, archive path and size.
     #[serde(default)]
     pub columns: Vec<String>,
+    /// Warnings (the filter tree's codes) `warning_importance` is worked out for, as in
+    /// `/api/models/rows`.
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }
 
 /// One CSV field: quoted when it holds a separator, a quote or a line break. Text a
@@ -150,16 +154,16 @@ pub async fn export(State(lib): State<AppState>, _me: CurrentUser, Json(req): Js
         }
         let mut first = true;
         for batch in ids.chunks(MAX_ROWS) {
-            let rows = match lib.db.with(|c| queries::page_rows(c, batch)) {
+            let rows = match table_rows(&lib, batch, &req.warnings) {
                 Ok(rows) => rows,
                 Err(e) => {
-                    tracing::warn!("export: {e}");
-                    let _ = tx.blocking_send(Err(std::io::Error::other(e.to_string())));
+                    tracing::warn!("export: {}", e.message);
+                    let _ = tx.blocking_send(Err(std::io::Error::other(e.message)));
                     return;
                 }
             };
             let mut chunk = String::new();
-            for row in rows.into_iter().map(Row::from) {
+            for row in rows {
                 let values = pick(&row, &columns);
                 if csv {
                     chunk.push_str(&csv_line(&values));
@@ -192,6 +196,7 @@ pub async fn export(State(lib): State<AppState>, _me: CurrentUser, Json(req): Js
 mod tests {
     use super::*;
     use serde_json::json;
+    use stl_core::storage::queries;
 
     #[test]
     fn quotes_what_needs_it() {

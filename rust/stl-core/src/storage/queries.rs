@@ -100,6 +100,15 @@ impl FilterSpec {
             && self.ids.is_none()
     }
 
+    /// The codes of the warnings the filter asks for: those chosen, or all of them for "any warning".
+    pub fn warning_codes(&self) -> Vec<&'static str> {
+        match self.include.get("warning") {
+            Some(values) => Self::texts(values).filter_map(super::warnings::code_of).collect(),
+            None if self.has_value.contains("warning") => super::warnings::CODES.iter().map(|(code, _)| *code).collect(),
+            None => Vec::new(),
+        }
+    }
+
     fn texts(values: &[FilterValue]) -> impl Iterator<Item = &str> {
         values.iter().filter_map(|v| if let FilterValue::Text(s) = v { Some(s.as_str()) } else { None })
     }

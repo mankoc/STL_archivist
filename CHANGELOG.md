@@ -13,6 +13,8 @@ Notes up to 2026.53.2 were shortened on 2026-12-30. Their full text, with every 
 - **Outdated warnings say so:** a presupport or nested archive warning that no file matches any more is shown as out of date.
 - **Remove presupported files from many archives at once:** select the models, then *Actions → Remove presupported
   files…*. A dialog lists each archive's files, to untick or look at in the model viewer, and one job removes them.
+- **Warning importance:** filter by a warning and the table gets a column with how much data it is about, such as the size of
+  the presupported files or nested archives. Sort by it to find the archives most worth fixing.
 
 ## 2026.53.9 — 2026-12-31
 

@@ -697,10 +697,11 @@ What to export, and how.
 
 | Field | Type | Description |
 |---|---|---|
-| `columns` (optional) | string[] | The fields, in this order: `id`, `title`, `creator`, `source`, `sculptor`, `collection`, `subcollection`, `category`, `release`, `release_year`, `release_month`, `sequence`, `tags`, `scales`, `presupports`, `warning`, `archive_path`, `archive_folder`, `library`, `library_id`, `rel_path`, `archive_size`, `compression_rate`, `archive_hash`, `images`, `is_missing`, `created_at`, `updated_at`, `to_print`, `needs_check`, `printed_count`, `last_printed`, `rating`, `url`, `description`. Empty: title, creator, sculptor, collection, category, release, tags, archive path and size. |
+| `columns` (optional) | string[] | The fields, in this order: `id`, `title`, `creator`, `source`, `sculptor`, `collection`, `subcollection`, `category`, `release`, `release_year`, `release_month`, `sequence`, `tags`, `scales`, `presupports`, `warning`, `archive_path`, `archive_folder`, `library`, `library_id`, `rel_path`, `archive_size`, `compression_rate`, `archive_hash`, `images`, `is_missing`, `created_at`, `updated_at`, `to_print`, `needs_check`, `printed_count`, `last_printed`, `rating`, `url`, `description`, `warning_importance` (see `warnings`). Empty: title, creator, sculptor, collection, category, release, tags, archive path and size. |
 | `format` | string | `csv` (UTF-8 with a byte order mark, so spreadsheets read it as such) or `json` (an array of objects). |
 | `ids` (optional) | integer[] \| null | The models, in this order (a selection). Without it, those `query` finds. |
 | `query` (optional) | null \| [ModelQuery](#modelquery) |  |
+| `warnings` (optional) | string[] | Warnings (the filter tree's codes) `warning_importance` is worked out for, as in `/api/models/rows`. |
 
 ### FilterSpecDto
 
@@ -1731,6 +1732,7 @@ One table row.
 | `updated_at` (optional) | string \| null |  |
 | `url` (optional) | string \| null |  |
 | `warning` (optional) | string \| null |  |
+| `warning_importance` (optional) | integer \| null | How many bytes the request's `warnings` are about: the files that raise them (presupported files, nested archives), or the whole archive for a warning about the archive itself. Absent without such a warning, or when no stored file raises it. |
 
 ### Rows
 
@@ -1747,6 +1749,7 @@ The models whose table rows are wanted.
 | Field | Type | Description |
 |---|---|---|
 | `ids` | integer[] |  |
+| `warnings` (optional) | string[] | Warnings (the filter tree's codes) to work out `warning_importance` for; others are ignored. |
 
 ### SampleField
 
@@ -1947,7 +1950,7 @@ The order of the models.
 
 | Field | Type | Description |
 |---|---|---|
-| `column` | string | One of `title`, `creator`, `source`, `sculptor_name`, `collection_name`, `subcollection_name`, `sequence`, `release_name`, `archive_path`, `presupports`, `created_at`, `archive_size`, `compression_rate`, `category_name`, `library_name`, `release_date` (the release year, then its month), `rating`, `printed_count`, `last_printed`. |
+| `column` | string | One of `title`, `creator`, `source`, `sculptor_name`, `collection_name`, `subcollection_name`, `sequence`, `release_name`, `archive_path`, `presupports`, `created_at`, `archive_size`, `compression_rate`, `category_name`, `library_name`, `release_date` (the release year, then its month), `rating`, `printed_count`, `last_printed`, `warning_importance` (for the warnings `filter` asks for; by id when it asks for none). |
 | `descending` (optional) | boolean |  |
 
 ### SortRequest

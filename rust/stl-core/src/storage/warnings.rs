@@ -7,13 +7,17 @@
 //! `migrate`) makes the triggers and fills the table again when they were missing or made
 //! otherwise.
 
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use rayon::prelude::*;
 use rusqlite::{Connection, Result};
 
 use super::crawl::{WARNING_LOW_COMPRESSION, WARNING_UNREADABLE};
 use super::names::{WARNING_MISMATCH, WARNING_NEEDS};
-use crate::rules::{WARNING_NESTED, WARNING_NO_IMAGES, WARNING_NO_PRINTABLE, WARNING_PRESUPPORTED};
+use crate::rules::{
+    Checks, Marks, PresupportPatterns, WARNING_NESTED, WARNING_NO_IMAGES, WARNING_NO_PRINTABLE, WARNING_PRESUPPORTED, explain_warnings,
+};
 
 const PRESUPPORTED: &str = "presupported";
 /// The name clients use for [`crate::rules::WARNING_NO_IMAGES`].
@@ -54,6 +58,64 @@ pub fn presupported_models(conn: &Connection, ids: &[i64]) -> Result<Vec<(i64, S
         literal(PRESUPPORTED)
     ))?;
     st.query_map([super::id_json(ids)], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+}
+
+/// What the table sorts by for [`by_importance`]: worked out, not a column of the database.
+pub const IMPORTANCE: &str = "warning_importance";
+
+/// How many bytes the warnings `codes` are about, for each of the models `ids` that has any of them:
+/// the files that raise them (presupported files, nested archives) together, or the whole archive
+/// for a warning about the archive itself, whichever is more. Worked out from the stored file
+/// lists; a model is left out when nothing is known of its files, or none raises the warning now.
+pub fn importance(conn: &Connection, ids: &[i64], codes: &[&str], patterns: &PresupportPatterns) -> Result<HashMap<i64, i64>> {
+    let mut out: HashMap<i64, i64> = HashMap::new();
+    let mut by_files: HashMap<i64, Checks> = HashMap::new();
+    let mut st = conn.prepare(
+        "SELECT w.model_id, w.code, m.archive_size FROM model_warnings w JOIN models m ON m.id = w.model_id \
+         WHERE w.model_id IN (SELECT value FROM json_each(?1))",
+    )?;
+    let mut rows = st.query([super::id_json(ids)])?;
+    while let Some(r) = rows.next()? {
+        let (id, code): (i64, String) = (r.get(0)?, r.get(1)?);
+        if !codes.contains(&code.as_str()) {
+            continue;
+        }
+        if code == PRESUPPORTED || code == NESTED {
+            let none = Checks { presupported: false, no_images: false, nested_archive: false, no_printable: false };
+            let checks = by_files.entry(id).or_insert(none);
+            checks.presupported |= code == PRESUPPORTED;
+            checks.nested_archive |= code == NESTED;
+        } else if let Some(size) = r.get(2)? {
+            out.insert(id, size);
+        }
+    }
+    let (marks, none) = (super::supports::all_marks(conn)?, Marks::default());
+    let ids: Vec<i64> = by_files.keys().copied().collect();
+    let mut st = conn.prepare("SELECT model_id, name, size FROM archive_files WHERE size > 0 AND model_id IN (SELECT value FROM json_each(?1))")?;
+    let listed: Vec<(i64, String, i64)> = st.query_map([super::id_json(&ids)], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_>>()?;
+    // At once on every processor: the patterns are what takes time.
+    let concerned: Vec<(i64, String, i64)> = listed
+        .into_par_iter()
+        .filter(|(id, name, _)| !explain_warnings(&[name], by_files[id], patterns, marks.get(id).unwrap_or(&none)).is_empty())
+        .collect();
+    let mut files: HashMap<i64, i64> = HashMap::new();
+    for (id, _, size) in concerned {
+        *files.entry(id).or_default() += size;
+    }
+    for (id, size) in files {
+        out.entry(id).and_modify(|whole| *whole = size.max(*whole)).or_insert(size);
+    }
+    Ok(out)
+}
+
+/// `ids` by their [`importance`]; those without one last, ties by id.
+pub fn by_importance(conn: &Connection, mut ids: Vec<i64>, codes: &[&str], patterns: &PresupportPatterns, descending: bool) -> Result<Vec<i64>> {
+    let sizes = importance(conn, &ids, codes, patterns)?;
+    ids.sort_by_key(|id| {
+        let size = sizes.get(id).copied();
+        (size.is_none(), if descending { size.map(|s| -s) } else { size }, *id)
+    });
+    Ok(ids)
 }
 
 fn literal(s: &str) -> String {
@@ -174,6 +236,42 @@ mod tests {
         assert!(codes(&conn, 2).is_empty());
         conn.execute("DELETE FROM models WHERE id = 1", []).unwrap();
         assert!(codes(&conn, 1).is_empty(), "removed with the model");
+    }
+
+    #[test]
+    fn importance_is_the_size_of_what_the_warnings_are_about() {
+        let (_dir, conn) = library();
+        let both = format!("{WARNING_PRESUPPORTED}\n{WARNING_NESTED}");
+        for (id, warning) in [(1, both.as_str()), (2, WARNING_PRESUPPORTED), (3, WARNING_NO_IMAGES), (4, WARNING_NESTED), (5, "")] {
+            insert(&conn, id, Some(warning));
+        }
+        conn.execute("UPDATE models SET archive_size = 1000 * id", []).unwrap();
+        for (id, name, size) in [
+            (1, "a_supported.stl", 300), (1, "b_supported.stl", 40), (1, "more.zip", 5), (1, "a.stl", 9000),
+            (2, "a_supported.stl", 70), (2, "false_supported.stl", 800), (2, "found.stl", 600), (2, "more.zip", 7000),
+            (3, "a_supported.stl", 1), (5, "a_supported.stl", 1),
+        ] {
+            conn.execute("INSERT INTO archive_files (model_id, name, size, crc) VALUES (?1, ?2, ?3, 1)", rusqlite::params![id, name, size]).unwrap();
+        }
+        conn.execute("INSERT INTO not_presupported (model_id, name) VALUES (2, 'false_supported.stl')", []).unwrap();
+        conn.execute("INSERT INTO found_supports (model_id, name, crc) VALUES (2, 'found.stl', 1)", []).unwrap();
+        let patterns = PresupportPatterns::new::<&str>(None).unwrap();
+        let sizes = |codes: &[&str]| {
+            let mut v: Vec<(i64, i64)> = importance(&conn, &[1, 2, 3, 4, 5], codes, &patterns).unwrap().into_iter().collect();
+            v.sort_unstable();
+            v
+        };
+        assert_eq!(sizes(&[PRESUPPORTED]), [(1, 340), (2, 670)], "marks count; only models with the warning");
+        assert_eq!(sizes(&[NESTED]), [(1, 5)], "4's file list is not known");
+        assert_eq!(sizes(&[PRESUPPORTED, NESTED, NO_IMAGES]), [(1, 345), (2, 670), (3, 3000)]);
+        assert!(sizes(&[]).is_empty());
+        // A warning about the archive itself counts all of it.
+        conn.execute("UPDATE models SET warning = warning || char(10) || ?1 WHERE id = 1", [WARNING_LOW_COMPRESSION]).unwrap();
+        assert_eq!(sizes(&[PRESUPPORTED, LOW_COMPRESSION]), [(1, 1000), (2, 670)]);
+
+        let sorted = |descending| by_importance(&conn, vec![1, 2, 3, 4, 5], &[PRESUPPORTED, NO_IMAGES], &patterns, descending).unwrap();
+        assert_eq!(sorted(true), [3, 2, 1, 4, 5]);
+        assert_eq!(sorted(false), [1, 2, 3, 4, 5]);
     }
 
     #[test]

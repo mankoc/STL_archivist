@@ -56,7 +56,7 @@ pub struct ArchiveFile {
 }
 
 /// The library's presupport patterns; the built-in ones when a saved one is not valid.
-fn presupport_patterns(lib: &Library) -> Result<PresupportPatterns, ApiError> {
+pub fn presupport_patterns(lib: &Library) -> Result<PresupportPatterns, ApiError> {
     let settings = LibrarySettings::load(&lib.config.data_dir);
     PresupportPatterns::new(Some(&settings.presupport_patterns()))
         .or_else(|_| PresupportPatterns::new::<&str>(None))

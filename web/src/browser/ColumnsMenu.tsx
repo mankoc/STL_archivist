@@ -5,7 +5,7 @@ import { IconColumns } from "@tabler/icons-react";
 
 import { useWriteSetting } from "../settings/useUserSetting";
 import { RELATIVE_PATHS } from "./cells";
-import { ALWAYS_SHOWN, type ColumnChoice, COLUMN_ORDER_KEY, HIDDEN_COLUMNS_KEY, isShown, SHOWN_COLUMNS_KEY, toggle } from "./columns";
+import { ALWAYS_SHOWN, type ColumnChoice, COLUMN_ORDER_KEY, HIDDEN_COLUMNS_KEY, IMPORTANCE_COLUMN, isShown, SHOWN_COLUMNS_KEY, toggle } from "./columns";
 import { COLUMNS } from "./ModelTable";
 
 export function ColumnsMenu({ choice, relativePaths }: { choice: ColumnChoice; relativePaths: boolean }) {
@@ -19,6 +19,7 @@ export function ColumnsMenu({ choice, relativePaths }: { choice: ColumnChoice; r
     <Menu.Item key={c.id} disabled={c.id === ALWAYS_SHOWN} onClick={() => toggleColumn(c)}
       leftSection={<Checkbox size="xs" readOnly checked={isShown(c, choice)} tabIndex={-1} />}>
       {c.header}
+      {c.id === IMPORTANCE_COLUMN && " (with a warning filter)"}
     </Menu.Item>
   );
   return (
