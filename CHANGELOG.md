@@ -6,26 +6,17 @@ Notes up to 2026.53.2 were shortened on 2026-12-30. Their full text, with every 
 
 ## Unreleased
 
-- **Faster syncs:** the receiving server writes only new thumbnails and changed references, and when only the changes
-  are sent, looks on the disk only for new or moved archives. The job log says how long each step took. Update both servers.
-- **Image column of any size:** drag its header's right edge to make the thumbnails and rows larger or smaller. The browser
-  remembers it.
-- **Outdated warnings say so:** a presupport or nested archive warning that no file matches any more is shown as out of date.
-- **Remove presupported files from many archives at once:** select the models, then *Actions → Remove presupported
-  files…*. A dialog lists each archive's files, to untick or look at in the model viewer, and one job removes them.
-- **Warning importance:** filter by a warning and the table gets a column with how much data it is about, such as the size of
-  the presupported files or nested archives. Sort by it to find the archives most worth fixing.
 - **Show a user only part of the library:** filter the Library page, then choose *Views → Limit a user to these models…*.
-  That viewer or editor sees only what the filter finds, as the library changes. *Settings → Users* shows and removes
-  limits. Choose the folders they may see: a folder that is left out cannot limit a user.
-- **Edit and Download switches per user** in *Settings → Users*: a viewer or editor can be kept from editing (they become
-  a viewer) or from downloading and opening the archives.
-- **Downloads and syncs no longer hang:** one that receives nothing for a minute fails, and *Stop* works on it. Before,
-  a lost connection could hold up every other job until the server was restarted.
-- **A failed scheduled backup** is tried again the next day, not every minute.
-- **Search in folder…** skips an archive that already has a record of its own and finds the others, instead of failing.
-- **Sort files** shortens names a disk cannot take, and avoids names Windows reserves, such as `Con`.
-- **Less memory on small servers:** cancelled model viewer loads and sign-ins no longer pile up.
+  *Settings → Users* can also keep a viewer or editor from editing or downloading.
+- **Remove presupported files from many archives at once:** untick the files to keep, or look at them in the model viewer.
+- **Warning importance:** filter by a warning to see how much data it is about, and sort by it to find the archives most
+  worth fixing.
+- **Faster syncs:** the receiving server writes only what changed.
+- **Image column of any size:** drag its header's right edge to resize the thumbnails.
+- **More reliable:** stalled downloads and syncs no longer block other jobs, a failed scheduled backup waits for the next
+  day, and one bad archive or title no longer stops *Search in folder…* or *Sort files*.
+
+**Server owners:** for the faster syncs, update the receiving server.
 
 ## 2026.53.9 — 2026-12-31
 
