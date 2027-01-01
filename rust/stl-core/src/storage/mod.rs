@@ -121,7 +121,7 @@ pub fn open(path: &Path) -> Result<Connection> {
 /// only archives ([`crate::rules::is_archive_name`]), whatever the root.
 /// Also `fuzzy_match(text, query)` ([`crate::fuzzy::Query`]; NULL text: 0), and
 /// `in_bits(bits, id)`: whether bit `id % 8` of byte `id / 8` of a blob is set.
-pub fn add_path_functions(conn: &Connection) -> Result<()> {
+fn add_path_functions(conn: &Connection) -> Result<()> {
     use crate::relpath::is_valid;
     use rusqlite::functions::FunctionFlags;
     let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;

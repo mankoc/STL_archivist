@@ -8,7 +8,7 @@ use unicode_normalization::char::{decompose_canonical, is_combining_mark};
 use crate::strings::Places;
 
 /// Lowercase letters and digits without accents; anything else a space.
-pub fn fold(s: &str) -> String {
+fn fold(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         if c.is_ascii() {
@@ -120,14 +120,13 @@ fn within(word: &[char], text: &str, k: usize) -> bool {
     false
 }
 
-/// Whether every word of `query` matches `text` ([`Query`], for a single text).
-pub fn matches(text: &str, query: &str) -> bool {
-    Query::new(query).matches(text)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn matches(text: &str, query: &str) -> bool {
+        Query::new(query).matches(text)
+    }
 
     #[test]
     fn tolerates_typos_case_and_accents() {
